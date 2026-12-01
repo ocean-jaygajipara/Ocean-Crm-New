@@ -18,93 +18,45 @@ if (!defined('APP_ENV')) {
     define('APP_ENV', env('APP_ENV', 'local'));
 }
 
-if (!defined('APP_URL')) {
-    define('APP_URL', rtrim((string) env('APP_URL', ''), '/'));
-}
-
 /**
- * Resolve APP_BASE once
+ * Resolve APP_BASE once (pure PHP, works identically on local XAMPP & live domains/subfolders)
  * Priority:
- *  1) .env APP_BASE_PATH (best for live subdomain / fixed folder)
- *  2) Auto-detect from SCRIPT_NAME
+ *  1) Project root relative to DOCUMENT_ROOT (exact filesystem match)
+ *  2) Auto-detect from SCRIPT_NAME (alias/symlink fallback)
+ *  3) Optional .env APP_BASE_PATH (CLI fallback only)
  */
 if (!defined('APP_BASE')) {
-    $base = '';
+    $base = null;
 
-    // If .env defines APP_BASE_PATH (even empty), prefer it
-    if (array_key_exists('APP_BASE_PATH', $_ENV) || getenv('APP_BASE_PATH') !== false) {
-        $base = rtrim(str_replace('\\', '/', (string) env('APP_BASE_PATH', '')), '/');
-        if ($base === '/' || $base === '\\' || $base === '.') {
+    $projRoot = realpath(dirname(__DIR__));
+    $docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
+
+    if ($projRoot && $docRoot) {
+        $normProj = rtrim(str_replace('\\', '/', $projRoot), '/');
+        $normDoc = rtrim(str_replace('\\', '/', $docRoot), '/');
+        if (strcasecmp($normProj, $normDoc) === 0) {
             $base = '';
+        } elseif (stripos($normProj, $normDoc . '/') === 0) {
+            $base = substr($normProj, strlen($normDoc));
         }
-    } else {
-        $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+    }
 
-        // Nested masters: /masters or /masters/{slug}
-        if (preg_match('#^(.*?)/masters(?:/[^/]+)?$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
+    if ($base === null && !empty($_SERVER['SCRIPT_NAME'])) {
+        $scriptDir = str_replace('\\', '/', dirname((string) $_SERVER['SCRIPT_NAME']));
+        $moduleRegex = '#^(.*?)/(?:masters(?:/[^/]+)?|inquiry|customers|users|roles|notifications|api|employees|contractor(?:/[^/]+)?|payroll(?:/[^/]+)?|hr|recruitment|leave|attendance|circulars|policies)$#';
+        if (preg_match($moduleRegex, $scriptDir, $m)) {
+            $scriptDir = $m[1] === '' ? '/' : $m[1];
         }
-
-        // Nested employees
-        if (substr($scriptName, -10) === '/employees') {
-            $scriptName = dirname($scriptName);
-        }
-
-        // Nested contractor: /contractor or /contractor/{slug}
-        if (preg_match('#^(.*?)/contractor(?:/[^/]+)?$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
-        }
-
-        // Nested payroll
-        if (preg_match('#^(.*?)/payroll(?:/[^/]+)?$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
-        }
-
-        // Nested HR workspace: /hr
-        if (preg_match('#^(.*?)/hr$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
-        }
-
-        // Nested recruitment (public apply + HR screens)
-        if (preg_match('#^(.*?)/recruitment$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
-        }
-
-        // Nested leave / attendance / circulars / policies
-        if (preg_match('#^(.*?)/(leave|attendance|circulars|policies)$#', $scriptName, $m)) {
-            $scriptName = $m[1] === '' ? '/' : $m[1];
-        }
-
-        $base = rtrim($scriptName, '/');
+        $base = rtrim($scriptDir, '/');
         if ($base === '' || $base === '\\' || $base === '.') {
             $base = '';
         }
     }
 
-    /**
-     * Live host safety (even if .env still has local values):
-     * Drop XAMPP folder prefix when NOT running on localhost.
-     */
-    $httpHost = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
-    $hostName = preg_replace('/:\d+$/', '', $httpHost);
-    $isLocalHost = (
-        $hostName === 'localhost'
-        || $hostName === '127.0.0.1'
-        || strpos($httpHost, 'localhost:') === 0
-        || strpos($httpHost, '127.0.0.1:') === 0
-    );
-
-    if (!$isLocalHost) {
-        if ($base === '/Ocean Crm New') {
+    if ($base === null) {
+        $base = rtrim(str_replace('\\', '/', (string) env('APP_BASE_PATH', '')), '/');
+        if ($base === '/' || $base === '\\' || $base === '.') {
             $base = '';
-        }
-        if (defined('APP_URL') && APP_URL !== '') {
-            $urlHost = parse_url(APP_URL, PHP_URL_HOST);
-            $urlPath = parse_url(APP_URL, PHP_URL_PATH);
-            if ($urlHost && strcasecmp($urlHost, $hostName) === 0
-                && ($urlPath === null || $urlPath === '' || $urlPath === '/')) {
-                $base = '';
-            }
         }
     }
 
@@ -112,8 +64,28 @@ if (!defined('APP_BASE')) {
 }
 
 /**
+ * Resolve current site base URL globally (auto-detects local vs live host + scheme)
+ */
+if (!defined('APP_URL')) {
+    $httpHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    if ($httpHost !== '') {
+        $isHttps = (
+            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
+            || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+        );
+        $scheme = $isHttps ? 'https' : 'http';
+        $encodedBase = implode('/', array_map('rawurlencode', explode('/', ltrim(APP_BASE, '/'))));
+        $basePath = $encodedBase !== '' ? '/' . $encodedBase : '';
+        define('APP_URL', rtrim($scheme . '://' . $httpHost . $basePath, '/'));
+    } else {
+        define('APP_URL', rtrim((string) env('APP_URL', ''), '/'));
+    }
+}
+
+/**
  * Build app URL from project-relative path
- * Example: app_url('employees/index.php?department_id=1')
+ * Example: app_url('inquiry/index.php')
  */
 function app_url($path = '')
 {
@@ -125,15 +97,13 @@ function app_url($path = '')
 }
 
 /**
- * Absolute URL (for emails / QR later) — optional
+ * Absolute URL (for emails / notifications / QR)
  */
 function app_full_url($path = '')
 {
-    $rel = app_url($path);
+    $path = ltrim((string) $path, '/');
     if (APP_URL !== '') {
-        return APP_URL . '/' . ltrim($path, '/');
+        return $path !== '' ? APP_URL . '/' . $path : APP_URL;
     }
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    return $scheme . '://' . $host . $rel;
+    return app_url($path);
 }

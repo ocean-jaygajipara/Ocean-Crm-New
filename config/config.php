@@ -1,21 +1,36 @@
 <?php
 /**
  * ============================================================================
- *  OCEAN CRM — GLOBAL URL, ENVIRONMENT & DATABASE CONFIG
+ *  OCEAN CRM — CORE PHP GLOBAL CONFIG (URL + ENVIRONMENT + DATABASE)
  * ============================================================================
- *  0 = Local (XAMPP)
- *  1 = Live (Server / cPanel)
+ *  IS_LIVE:
+ *    0 = Local (XAMPP)
+ *    1 = Live  (cPanel / Server)
+ *
+ *  Auto-detects localhost/127.0.0.1 as 0 (Local) and live domain as 1 (Live),
+ *  so Git push/pull works on BOTH Local and Live without editing this file.
+ *  (You can also hardcode 0 or 1 below if needed.)
  * ============================================================================
  */
 
 @date_default_timezone_set('Asia/Kolkata');
 
+if (!defined('LOCAL_HOSTS')) {
+    define('LOCAL_HOSTS', ['localhost', '127.0.0.1']);
+}
+
 if (!defined('IS_LIVE')) {
-    define('IS_LIVE', 0); // 0 = Local (XAMPP) | 1 = Live (Server)
+    $httpHost = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $hostOnly = preg_replace('/:\d+$/', '', $httpHost);
+    $autoLive = ($hostOnly === '' && PHP_OS_FAMILY === 'Windows')
+        ? 0
+        : (in_array($hostOnly, LOCAL_HOSTS, true) ? 0 : 1);
+
+    // 0 = Local | 1 = Live
+    define('IS_LIVE', $autoLive);
 }
 
 if (!function_exists('isProduction')) {
-    /** Returns true when IS_LIVE is 1, false when 0 */
     function isProduction()
     {
         return (int) IS_LIVE === 1;
@@ -42,7 +57,7 @@ if (!defined('APP_BASE')) {
     } else {
         // =========================== 0 = LOCAL (XAMPP) ===========================
         $siteConfig = [
-            'base_path'     => '/Ocean Crm New',                         // htdocs folder path
+            'base_path'     => '/Ocean Crm New',                         // XAMPP htdocs folder
             'url'           => 'http://localhost/Ocean%20Crm%20New',     // Local URL
             'db_host'       => 'localhost',
             'db_port'       => '3306',
@@ -53,7 +68,7 @@ if (!defined('APP_BASE')) {
         ];
     }
 
-    // Build APP_URL dynamically from current browser scheme + host (fallback to $siteConfig['url'])
+    // Resolve full URL dynamically from current browser scheme + host
     $httpHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
     if ($httpHost !== '') {
         $isHttps = (
@@ -81,9 +96,9 @@ if (!defined('APP_BASE')) {
 
 if (!function_exists('app_url')) {
     /**
-     * Build root-relative URL from project path
-     * Example: app_url('assets/css/style.css') -> '/assets/css/style.css' (Live)
-     *                                          -> '/Ocean Crm New/assets/css/style.css' (Local)
+     * Root-relative URL helper (fixes CSS/JS/links across root & subfolders)
+     * Live:  app_url('assets/css/style.css') -> '/assets/css/style.css'
+     * Local: app_url('assets/css/style.css') -> '/Ocean Crm New/assets/css/style.css'
      */
     function app_url($path = '')
     {
@@ -97,8 +112,7 @@ if (!function_exists('app_url')) {
 
 if (!function_exists('app_full_url')) {
     /**
-     * Build full absolute URL (for emails / notifications / QR)
-     * Example: app_full_url('inquiry/index.php') -> 'http://oceancrmnew-test.oceanhub.co.in/inquiry/index.php'
+     * Full absolute URL helper (for emails / notifications / QR)
      */
     function app_full_url($path = '')
     {
@@ -109,3 +123,4 @@ if (!function_exists('app_full_url')) {
         return app_url($path);
     }
 }
+

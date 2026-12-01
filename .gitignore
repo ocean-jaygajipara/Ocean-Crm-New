@@ -10,8 +10,7 @@
 .env.production
 .env.*.local
 
-# DB config with live credentials (keep local only)
-config/database.php
+# Legacy env loader (keep local only)
 config/env.php
 
 # OS / editor

@@ -1,7 +1,6 @@
 <?php
 /**
- * App Bootstrap — Loads global URL/DB config, company defaults, and date helpers.
- * Edit URLs & DB credentials in: config/config.php
+ * App Bootstrap — Loads core config (config/config.php), company defaults & date helpers.
  */
 
 require_once __DIR__ . '/config.php';

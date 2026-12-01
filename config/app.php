@@ -42,14 +42,34 @@ if (!defined('APP_BASE')) {
     }
 
     if ($base === null && !empty($_SERVER['SCRIPT_NAME'])) {
-        $scriptDir = str_replace('\\', '/', dirname((string) $_SERVER['SCRIPT_NAME']));
-        $moduleRegex = '#^(.*?)/(?:masters(?:/[^/]+)?|inquiry|customers|users|roles|notifications|api|employees|contractor(?:/[^/]+)?|payroll(?:/[^/]+)?|hr|recruitment|leave|attendance|circulars|policies)$#';
-        if (preg_match($moduleRegex, $scriptDir, $m)) {
-            $scriptDir = $m[1] === '' ? '/' : $m[1];
+        $scriptDir = trim(str_replace('\\', '/', dirname((string) $_SERVER['SCRIPT_NAME'])), '/');
+        $scriptFile = !empty($_SERVER['SCRIPT_FILENAME']) ? realpath($_SERVER['SCRIPT_FILENAME']) : false;
+
+        if ($projRoot && $scriptFile) {
+            $normProj = rtrim(str_replace('\\', '/', $projRoot), '/');
+            $normFile = str_replace('\\', '/', $scriptFile);
+            if (stripos($normFile, $normProj . '/') === 0) {
+                $relDir = trim(str_replace('\\', '/', dirname(substr($normFile, strlen($normProj) + 1))), '/.');
+                if ($relDir === '') {
+                    $base = $scriptDir !== '' ? '/' . $scriptDir : '';
+                } elseif (strcasecmp($scriptDir, $relDir) === 0) {
+                    $base = '';
+                } elseif (strlen($scriptDir) > strlen($relDir) && strcasecmp(substr($scriptDir, -strlen($relDir) - 1), '/' . $relDir) === 0) {
+                    $base = '/' . substr($scriptDir, 0, strlen($scriptDir) - strlen($relDir) - 1);
+                }
+            }
         }
-        $base = rtrim($scriptDir, '/');
-        if ($base === '' || $base === '\\' || $base === '.') {
-            $base = '';
+
+        if ($base === null) {
+            $scriptDirSlash = '/' . $scriptDir;
+            $moduleRegex = '#^(.*?)/(?:masters(?:/[^/]+)?|inquiry|customers|users|roles|notifications|api|employees|contractor(?:/[^/]+)?|payroll(?:/[^/]+)?|hr|recruitment|leave|attendance|circulars|policies)$#';
+            if (preg_match($moduleRegex, $scriptDirSlash, $m)) {
+                $scriptDirSlash = $m[1] === '' ? '/' : $m[1];
+            }
+            $base = rtrim($scriptDirSlash, '/');
+            if ($base === '' || $base === '\\' || $base === '.') {
+                $base = '';
+            }
         }
     }
 

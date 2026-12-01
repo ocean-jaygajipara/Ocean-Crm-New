@@ -31,10 +31,15 @@ if (!defined('APP_ENV')) {
 if (!defined('APP_BASE')) {
     $base = null;
 
+    $hostOnly = preg_replace('/:\d+$/', '', strtolower((string) ($_SERVER['HTTP_HOST'] ?? '')));
+    if ($hostOnly === 'oceancrmnew-test.oceanhub.co.in') {
+        $base = '';
+    }
+
     $projRoot = realpath(dirname(__DIR__));
     $docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
 
-    if ($projRoot && $docRoot) {
+    if ($base === null && $projRoot && $docRoot) {
         $normProj = rtrim(str_replace('\\', '/', $projRoot), '/');
         $normDoc = rtrim(str_replace('\\', '/', $docRoot), '/');
         if (strcasecmp($normProj, $normDoc) === 0) {

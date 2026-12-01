@@ -25,7 +25,7 @@
     var actionCol = typeof window.MASTER_ACTION_COL === 'number' ? window.MASTER_ACTION_COL : 0;
     var label = window.MASTER_LABEL || 'record';
     var colKeys = Array.isArray(window.MASTER_COL_KEYS) ? window.MASTER_COL_KEYS : null;
-    var cascade = window.MASTER_FILTER_CASCADE || { states: [], cities: [], product_subcategories: [] };
+    var cascade = window.MASTER_FILTER_CASCADE || { states: [], cities: [], product_subcategories: [], products: [] };
     var filterState = {
         country_id: '',
         state_id: '',
@@ -33,6 +33,7 @@
         department_id: '',
         product_category_id: '',
         product_subcategory_id: '',
+        product_id: '',
         record_status: 'active',
         q: ''
     };
@@ -69,6 +70,7 @@
         filterState.department_id = (jQuery('#flt_department_id').val() || '').toString();
         filterState.product_category_id = (jQuery('#flt_product_category_id').val() || '').toString();
         filterState.product_subcategory_id = (jQuery('#flt_product_subcategory_id').val() || '').toString();
+        filterState.product_id = (jQuery('#flt_product_id').val() || '').toString();
         filterState.record_status = (jQuery('#flt_record_status').val() || 'active').toString();
         filterState.q = (jQuery('#flt_q').val() || '').toString().trim();
     }
@@ -118,11 +120,17 @@
                 catId,
                 'product_category_id'
             );
+            fillSelect(
+                jQuery('#flt_product_id'),
+                cascade.products || [],
+                catId,
+                'product_category_id'
+            );
         }
     }
 
     // Init dependent selects
-    if (jQuery('#flt_state_id').length || jQuery('#flt_product_subcategory_id').length) {
+    if (jQuery('#flt_state_id').length || jQuery('#flt_product_subcategory_id').length || jQuery('#flt_product_id').length) {
         refreshCascade('init');
     }
     if (jQuery('#flt_city_id').length && !jQuery('#flt_state_id').length) {
@@ -161,6 +169,7 @@
                 d.department_id = filterState.department_id || '';
                 d.product_category_id = filterState.product_category_id || '';
                 d.product_subcategory_id = filterState.product_subcategory_id || '';
+                d.product_id = filterState.product_id || '';
                 d.record_status = filterState.record_status || 'active';
                 d.q = filterState.q || '';
             },
@@ -221,6 +230,7 @@
             department_id: '',
             product_category_id: '',
             product_subcategory_id: '',
+            product_id: '',
             record_status: 'active',
             q: ''
         };
@@ -289,15 +299,10 @@
 
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Are you sure you want to delete "' + delName + '"? You can restore it later from Deleted filter.',
+                    'Delete "' + delName + '"? You will not be able to recover this data!',
                     function () { ajaxMasterAction(delHref, label + ' deleted.'); },
-                    { title: 'Soft Delete?', yesLabel: 'Yes, Delete' }
+                    { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );
-                return;
-            }
-
-            if (window.confirm('Delete "' + delName + '"?')) {
-                ajaxMasterAction(delHref, label + ' deleted.');
             }
             return;
         }
@@ -316,13 +321,13 @@
             ConfirmDelete.ask(
                 'Restore "' + restoreName + '" back to active?',
                 function () { ajaxMasterAction(restoreHref, label + ' restored.'); },
-                { title: 'Restore?', yesLabel: 'Yes, Restore', yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore', iconClass: 'fa-solid fa-rotate-left' }
+                {
+                    title: 'Are you sure?',
+                    yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore',
+                    cancelLabel: 'No, cancel please!',
+                    iconClass: 'fa-solid fa-rotate-left'
+                }
             );
-            return;
-        }
-
-        if (window.confirm('Restore "' + restoreName + '"?')) {
-            ajaxMasterAction(restoreHref, label + ' restored.');
         }
     }, true);
 })();

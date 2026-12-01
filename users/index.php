@@ -11,7 +11,11 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 requireAdmin();
 ensureRoleTables();
 
-$rows = fetchStaffUsers();
+$recordStatus = strtolower(trim((string) ($_GET['record_status'] ?? 'active')));
+if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
+    $recordStatus = 'active';
+}
+$rows = fetchStaffUsers($recordStatus);
 
 $pageTitle = 'Staff Users';
 $useSidebar = true;
@@ -27,7 +31,8 @@ if (isset($_GET['msg'])) {
     $map = [
         'added' => 'Staff user created.',
         'updated' => 'Staff user updated.',
-        'deleted' => 'Staff user deleted.',
+        'deleted' => 'Staff user soft-deleted.',
+        'restored' => 'Staff user restored.',
         'error' => (string) ($_GET['err'] ?? 'Something went wrong.'),
     ];
     $toast = $map[$_GET['msg']] ?? '';
@@ -60,6 +65,17 @@ if (isset($_GET['msg'])) {
                     <p>Team hierarchy (Reports To) · Admin always has full access</p>
                 </div>
             </div>
+        </div>
+
+        <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
+            <?php
+            $rsFilters = ['active' => 'Active', 'deleted' => 'Deleted', 'all' => 'All'];
+            foreach ($rsFilters as $rk => $rl):
+                $href = app_url('users/index.php?record_status=' . $rk);
+                $cls = $recordStatus === $rk ? 'btn-primary' : 'btn-secondary';
+            ?>
+                <a href="<?php echo htmlspecialchars($href); ?>" class="btn-sm <?php echo $cls; ?>"><?php echo htmlspecialchars($rl); ?></a>
+            <?php endforeach; ?>
         </div>
 
         <div class="table-wrap">
@@ -110,19 +126,29 @@ if (isset($_GET['msg'])) {
                                 <?php if ((int) $u['status'] === 1): ?>
                                     <span class="badge badge-success">Active</span>
                                 <?php else: ?>
-                                    <span class="badge badge-muted">Inactive</span>
+                                    <span class="badge badge-muted">Deleted</span>
                                 <?php endif; ?>
                             </td>
                             <td class="actions-cell">
+                                <?php if ((int) $u['status'] === 1): ?>
                                 <a href="<?php echo app_url('users/edit.php?id=' . (int) $u['id']); ?>"
                                    class="btn-sm btn-secondary" title="Edit">
                                     <i class="fa-solid fa-pen"></i>
                                 </a>
                                 <?php if ((int) $u['id'] !== (int) ($_SESSION['user_id'] ?? 0)): ?>
                                 <a href="<?php echo app_url('users/delete.php?id=' . (int) $u['id']); ?>"
-                                   class="btn-sm btn-danger"
-                                   onclick="return confirm('Delete this user?');" title="Delete">
+                                   class="btn-sm btn-danger btn-delete"
+                                   data-name="<?php echo htmlspecialchars(trim((string) (($u['full_name'] ?? '') !== '' ? $u['full_name'] : ($u['username'] ?? 'user')))); ?>"
+                                   title="Delete">
                                     <i class="fa-solid fa-trash"></i>
+                                </a>
+                                <?php endif; ?>
+                                <?php else: ?>
+                                <a href="<?php echo app_url('users/restore.php?id=' . (int) $u['id']); ?>"
+                                   class="btn-sm btn-secondary btn-restore"
+                                   data-name="<?php echo htmlspecialchars(trim((string) (($u['full_name'] ?? '') !== '' ? $u['full_name'] : ($u['username'] ?? 'user')))); ?>"
+                                   title="Restore">
+                                    <i class="fa-solid fa-rotate-left"></i> Restore
                                 </a>
                                 <?php endif; ?>
                             </td>

@@ -30,6 +30,7 @@ logs/
 tmp/
 temp/
 cache/
+storage/db_schema.version
 
 # Uploaded user files (keep folder, ignore contents)
 assets/uploads/logo/*

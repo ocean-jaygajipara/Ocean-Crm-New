@@ -21,11 +21,11 @@ require_once __DIR__ . '/../config/app.php';
                 <i class="fa-solid fa-triangle-exclamation"></i>
             </div>
             <h3 id="confirmDeleteTitle">Are you sure?</h3>
-            <p class="confirm-modal-msg">Are you sure you want to delete this record?</p>
+            <p class="confirm-modal-msg">You will not be able to recover this data!</p>
             <div class="confirm-modal-actions">
-                <button type="button" class="btn-secondary confirm-cancel">Cancel</button>
+                <button type="button" class="btn-secondary confirm-cancel">No, cancel please!</button>
                 <button type="button" class="btn-primary confirm-yes">
-                    <i class="fa-solid fa-trash"></i> Yes, Delete
+                    <i class="fa-solid fa-trash"></i> Yes, delete it!
                 </button>
             </div>
         </div>

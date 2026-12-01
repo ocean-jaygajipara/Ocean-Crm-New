@@ -29,25 +29,61 @@ function getCustomerTypeOptions()
     return getMasterSelectOptions('customer_types');
 }
 
-function generateCustomerNo($conn = null)
+function generateCustomerCode($conn = null)
 {
     if ($conn === null) {
         $conn = getDBConnection();
     }
     ensureCustomerTables($conn);
+    if (!function_exists('getCustomerCodePrefix')) {
+        require_once __DIR__ . '/settings.php';
+    }
+    $code = getCustomerCodePrefix();
     $year = date('Y');
-    $prefix = 'CUST-' . $year . '-';
+    $prefix = $code . '-' . $year . '-';
     $like = $prefix . '%';
-    $stmt = $conn->prepare('SELECT customer_no FROM customers WHERE customer_no LIKE ? ORDER BY id DESC LIMIT 1');
+    $stmt = $conn->prepare('SELECT customer_code FROM customers WHERE customer_code LIKE ? ORDER BY id DESC LIMIT 1');
     $stmt->bind_param('s', $like);
     $stmt->execute();
     $last = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     $next = 1;
-    if ($last && preg_match('/(\d+)$/', (string) ($last['customer_no'] ?? ''), $m)) {
+    if ($last && preg_match('/(\d+)$/', (string) ($last['customer_code'] ?? ''), $m)) {
         $next = ((int) $m[1]) + 1;
     }
     return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+}
+
+/** @deprecated Use generateCustomerCode() */
+function generateCustomerNo($conn = null)
+{
+    return generateCustomerCode($conn);
+}
+
+function findCustomerByCode($code, $excludeId = 0)
+{
+    $conn = getDBConnection();
+    ensureCustomerTables($conn);
+    $code = trim((string) $code);
+    if ($code === '') {
+        return null;
+    }
+    $excludeId = (int) $excludeId;
+    if ($excludeId > 0) {
+        $stmt = $conn->prepare(
+            'SELECT id, customer_code, customer_name FROM customers WHERE customer_code = ? AND id <> ? LIMIT 1'
+        );
+        $stmt->bind_param('si', $code, $excludeId);
+    } else {
+        $stmt = $conn->prepare(
+            'SELECT id, customer_code, customer_name FROM customers WHERE customer_code = ? LIMIT 1'
+        );
+        $stmt->bind_param('s', $code);
+    }
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return $row ?: null;
 }
 
 function getCustomerRow($id)
@@ -71,8 +107,13 @@ function softDeleteCustomer($id)
     $conn = getDBConnection();
     ensureCustomerTables($conn);
     $id = (int) $id;
-    $stmt = $conn->prepare('UPDATE customers SET status = 0 WHERE id = ? AND status = 1');
-    $stmt->bind_param('i', $id);
+    $deletedBy = auditUserId();
+    $stmt = $conn->prepare(
+        'UPDATE customers
+         SET status = 0, deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 1'
+    );
+    $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
     $n = $stmt->affected_rows;
     $stmt->close();
@@ -84,8 +125,13 @@ function restoreCustomer($id)
     $conn = getDBConnection();
     ensureCustomerTables($conn);
     $id = (int) $id;
-    $stmt = $conn->prepare('UPDATE customers SET status = 1 WHERE id = ? AND status = 0');
-    $stmt->bind_param('i', $id);
+    $updatedBy = auditUserId();
+    $stmt = $conn->prepare(
+        'UPDATE customers
+         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 0'
+    );
+    $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
     $n = $stmt->affected_rows;
     $stmt->close();
@@ -142,15 +188,38 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         }
     }
 
+    if (!function_exists('isCustomerCodeAuto')) {
+        require_once __DIR__ . '/settings.php';
+    }
+    $customerCodeAuto = isCustomerCodeAuto();
+    $customerCodeManual = trim((string) ($data['customer_code'] ?? ''));
+
     if ($id > 0) {
+        $existing = getCustomerRow($id);
+        if (!$existing || (int) ($existing['status'] ?? 0) !== 1) {
+            return ['ok' => false, 'error' => 'Customer not found.', 'id' => $id];
+        }
+        $customerCode = (string) ($existing['customer_code'] ?? '');
+        if (!$customerCodeAuto) {
+            if ($customerCodeManual === '') {
+                return ['ok' => false, 'error' => 'Customer Code is required.', 'id' => $id];
+            }
+            $dup = findCustomerByCode($customerCodeManual, $id);
+            if ($dup) {
+                return ['ok' => false, 'error' => 'Customer Code already exists.', 'id' => $id];
+            }
+            $customerCode = $customerCodeManual;
+        }
+        $updatedBy = $userId > 0 ? $userId : auditUserId();
         $stmt = $conn->prepare(
-            'UPDATE customers SET customer_type_id=?, customer_name=?, company_name=?, contact_person=?,
+            'UPDATE customers SET customer_code=?, customer_type_id=?, customer_name=?, company_name=?, contact_person=?,
              email=?, phone=?, whatsapp=?, country_id=?, state_id=?, city_id=?, area_id=?,
-             address=?, remarks=?
+             address=?, remarks=?, updated_by=?
              WHERE id=? AND status=1'
         );
         $stmt->bind_param(
-            'issssssiiiissi',
+            'sissssssiiiissii',
+            $customerCode,
             $customerTypeId,
             $customerName,
             $companyName,
@@ -164,26 +233,37 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             $areaId,
             $address,
             $remarks,
+            $updatedBy,
             $id
         );
         $ok = $stmt->execute();
         $err = $stmt->error;
         $stmt->close();
-        return ['ok' => $ok, 'error' => $err, 'id' => $id];
+        return ['ok' => $ok, 'error' => $err, 'id' => $id, 'customer_code' => $customerCode];
     }
 
-    $customerNo = generateCustomerNo($conn);
-    $createdBy = $userId > 0 ? $userId : 0;
+    if ($customerCodeAuto) {
+        $customerCode = generateCustomerCode($conn);
+    } else {
+        if ($customerCodeManual === '') {
+            return ['ok' => false, 'error' => 'Customer Code is required.', 'id' => 0];
+        }
+        if (findCustomerByCode($customerCodeManual)) {
+            return ['ok' => false, 'error' => 'Customer Code already exists.', 'id' => 0];
+        }
+        $customerCode = $customerCodeManual;
+    }
+    $createdBy = $userId > 0 ? $userId : auditUserId();
     $stmt = $conn->prepare(
         'INSERT INTO customers
-         (customer_no, customer_type_id, customer_name, company_name, contact_person,
+         (customer_code, customer_type_id, customer_name, company_name, contact_person,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address, remarks,
-          inquiry_id, created_by, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)'
+          inquiry_id, created_by, updated_by, status)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)'
     );
     $stmt->bind_param(
-        'sissssssiiiissii',
-        $customerNo,
+        'sissssssiiiissiii',
+        $customerCode,
         $customerTypeId,
         $customerName,
         $companyName,
@@ -198,13 +278,14 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         $address,
         $remarks,
         $inquiryId,
+        $createdBy,
         $createdBy
     );
     $ok = $stmt->execute();
     $err = $stmt->error;
     $newId = (int) $conn->insert_id;
     $stmt->close();
-    return ['ok' => $ok, 'error' => $err, 'id' => $newId];
+    return ['ok' => $ok, 'error' => $err, 'id' => $newId, 'customer_code' => $customerCode];
 }
 
 function getConvertedInquiryStatusId()
@@ -245,25 +326,27 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
     $customerTypeId = (int) $customerTypeId;
     $row = getInquiryRow($inquiryId);
     if (!$row || (int) ($row['status'] ?? 0) !== 1) {
-        return ['ok' => false, 'error' => 'Inquiry not found.', 'customer_id' => 0, 'customer_no' => ''];
+        return ['ok' => false, 'error' => 'Inquiry not found.', 'customer_id' => 0, 'customer_code' => ''];
     }
     if (!canAccessInquiryRecord($row)) {
-        return ['ok' => false, 'error' => 'You do not have access to this inquiry.', 'customer_id' => 0, 'customer_no' => ''];
+        return ['ok' => false, 'error' => 'You do not have access to this inquiry.', 'customer_id' => 0, 'customer_code' => ''];
     }
 
     $existingCustomerId = (int) ($row['customer_id'] ?? 0);
     if ($existingCustomerId > 0) {
         $cust = getCustomerRow($existingCustomerId);
-        return [
-            'ok' => true,
-            'error' => '',
-            'customer_id' => $existingCustomerId,
-            'customer_no' => (string) ($cust['customer_no'] ?? ''),
-            'already' => true,
-        ];
+        if ($cust && (int) ($cust['status'] ?? 0) === 1) {
+            return [
+                'ok' => true,
+                'error' => '',
+                'customer_id' => $existingCustomerId,
+                'customer_code' => (string) ($cust['customer_code'] ?? ''),
+                'already' => true,
+            ];
+        }
     }
 
-    $chk = $conn->prepare('SELECT id, customer_no FROM customers WHERE inquiry_id = ? AND status = 1 LIMIT 1');
+    $chk = $conn->prepare('SELECT id, customer_code FROM customers WHERE inquiry_id = ? AND status = 1 LIMIT 1');
     $chk->bind_param('i', $inquiryId);
     $chk->execute();
     $exist = $chk->get_result()->fetch_assoc();
@@ -275,16 +358,60 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
             'ok' => true,
             'error' => '',
             'customer_id' => $cid,
-            'customer_no' => (string) ($exist['customer_no'] ?? ''),
+            'customer_code' => (string) ($exist['customer_code'] ?? ''),
             'already' => true,
         ];
     }
 
-    $result = saveCustomer([
+    $customerName = trim((string) ($row['customer_name'] ?? ''));
+    $companyName = trim((string) ($row['company_name'] ?? ''));
+    $contactPerson = $customerName;
+
+    $remarkParts = [];
+    $reqDetails = trim((string) ($row['requirement_details'] ?? ''));
+    if ($reqDetails !== '') {
+        $remarkParts[] = $reqDetails;
+    }
+
+    if (function_exists('getInquiryProducts')) {
+        $inqProducts = getInquiryProducts($inquiryId);
+        if (!empty($inqProducts)) {
+            $productMap = function_exists('getInquiryProductOptions') ? getInquiryProductOptions() : [];
+            $prodLines = [];
+            foreach ($inqProducts as $line) {
+                $pid = (int) ($line['product_id'] ?? 0);
+                if ($pid <= 0) {
+                    continue;
+                }
+                $pname = trim((string) ($productMap[$pid] ?? ('#' . $pid)));
+                $qtyVal = (float) ($line['qty'] ?? 1);
+                $qtyStr = fmod($qtyVal, 1.0) === 0.0 ? (string) (int) $qtyVal : rtrim(rtrim(number_format($qtyVal, 2, '.', ''), '0'), '.');
+                $lineReq = trim((string) ($line['requirements'] ?? ''));
+                $itemText = $pname . ' (Qty: ' . $qtyStr . ($lineReq !== '' ? ' - ' . $lineReq : '') . ')';
+                $prodLines[] = $itemText;
+            }
+            if ($prodLines !== []) {
+                $remarkParts[] = 'Products: ' . implode(', ', $prodLines);
+            }
+        }
+    }
+
+    $inqNo = trim((string) ($row['inquiry_no'] ?? ''));
+    $sourceName = '';
+    $sourceId = (int) ($row['inquiry_source_id'] ?? 0);
+    if ($sourceId > 0 && function_exists('getInquirySources')) {
+        $sources = getInquirySources();
+        $sourceName = trim((string) ($sources[$sourceId] ?? ''));
+    }
+
+    if (!function_exists('isCustomerCodeAuto')) {
+        require_once __DIR__ . '/settings.php';
+    }
+    $customerPayload = [
         'customer_type_id' => $customerTypeId,
-        'customer_name' => $row['customer_name'] ?? '',
-        'company_name' => $row['company_name'] ?? '',
-        'contact_person' => '',
+        'customer_name' => $customerName,
+        'company_name' => $companyName,
+        'contact_person' => $contactPerson,
         'email' => $row['email'] ?? '',
         'phone' => $row['phone'] ?? '',
         'whatsapp' => $row['whatsapp'] ?? '',
@@ -293,22 +420,27 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
         'city_id' => $row['city_id'] ?? 0,
         'area_id' => $row['area_id'] ?? 0,
         'address' => $row['address'] ?? '',
-        'remarks' => '',
+        'remarks' => implode("\n", $remarkParts),
         'inquiry_id' => $inquiryId,
-    ], 0, $userId);
+    ];
+    if (!isCustomerCodeAuto()) {
+        $customerPayload['customer_code'] = generateCustomerCode($conn);
+    }
+
+    $result = saveCustomer($customerPayload, 0, $userId);
 
     if (!$result['ok'] || (int) $result['id'] <= 0) {
         return [
             'ok' => false,
             'error' => (string) ($result['error'] ?? 'Failed to create customer.'),
             'customer_id' => 0,
-            'customer_no' => '',
+            'customer_code' => '',
         ];
     }
 
     $customerId = (int) $result['id'];
     $cust = getCustomerRow($customerId);
-    $customerNo = (string) ($cust['customer_no'] ?? '');
+    $customerCode = (string) ($cust['customer_code'] ?? ($result['customer_code'] ?? ''));
 
     $convertedStatusId = getConvertedInquiryStatusId();
     if ($convertedStatusId > 0) {
@@ -325,9 +457,27 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
         'ok' => true,
         'error' => '',
         'customer_id' => $customerId,
-        'customer_no' => $customerNo,
+        'customer_code' => $customerCode,
         'already' => false,
     ];
+}
+
+/**
+ * Non-admin (Sales Person) sees only customers they created.
+ */
+function canAccessCustomerRecord(array $row)
+{
+    if (!function_exists('isAdmin')) {
+        require_once __DIR__ . '/auth.php';
+    }
+    if (isAdmin()) {
+        return true;
+    }
+    $uid = (int) ($_SESSION['user_id'] ?? 0);
+    if ($uid <= 0) {
+        return false;
+    }
+    return (int) ($row['created_by'] ?? 0) === $uid;
 }
 
 function customerAjaxListJson()
@@ -362,6 +512,17 @@ function customerAjaxListJson()
         $where[] = 'c.status = 0';
     }
 
+    // Sales / role users: only own created customers
+    if (!function_exists('isAdmin')) {
+        require_once __DIR__ . '/auth.php';
+    }
+    if (!isAdmin()) {
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $where[] = 'c.created_by = ?';
+        $types .= 'i';
+        $params[] = $uid > 0 ? $uid : 0;
+    }
+
     if ($customerTypeId > 0) {
         $where[] = 'c.customer_type_id = ?';
         $types .= 'i';
@@ -383,7 +544,7 @@ function customerAjaxListJson()
         $params[] = $cityId;
     }
     if ($q !== '') {
-        $where[] = '(c.customer_no LIKE ? OR c.customer_name LIKE ? OR c.company_name LIKE ? OR c.contact_person LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.email LIKE ? OR c.address LIKE ?)';
+        $where[] = '(c.customer_code LIKE ? OR c.customer_name LIKE ? OR c.company_name LIKE ? OR c.contact_person LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.email LIKE ? OR c.address LIKE ?)';
         $types .= 'ssssssss';
         $like = '%' . $q . '%';
         array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
@@ -415,7 +576,7 @@ function customerAjaxListJson()
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
             $isActive = (int) ($row['status'] ?? 1) === 1;
-            $label = $row['customer_name'] ?: ($row['customer_no'] ?? ('#' . $id));
+            $label = $row['customer_name'] ?: ($row['customer_code'] ?? ('#' . $id));
             $viewUrl = app_url('customers/view.php?id=' . $id);
             $editUrl = app_url('customers/edit.php?id=' . $id);
             $delUrl = app_url('customers/delete.php?id=' . $id);
@@ -451,7 +612,7 @@ function customerAjaxListJson()
             if ($menuItems === '') {
                 $actions = '<span class="crm-cell-empty">—</span>';
             } else {
-                $actions = '<div class="crm-action-menu" onclick="event.stopPropagation();">'
+                $actions = '<div class="crm-action-menu">'
                     . '<button type="button" class="crm-action-dots" title="Actions" aria-label="Actions" aria-expanded="false" aria-haspopup="true">'
                     . '<i class="fa-solid fa-ellipsis-vertical"></i></button>'
                     . '<div class="crm-action-dropdown" role="menu" hidden>' . $menuItems . '</div></div>';
@@ -459,7 +620,7 @@ function customerAjaxListJson()
 
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
-                '<span class="code-badge">' . htmlspecialchars((string) $row['customer_no']) . '</span>',
+                '<span class="code-badge">' . htmlspecialchars((string) $row['customer_code']) . '</span>',
                 htmlspecialchars((string) ($typeName !== '' ? $typeName : '—')),
                 '<span class="crm-name-cell">' . htmlspecialchars((string) $row['customer_name']) . '</span>',
                 htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),

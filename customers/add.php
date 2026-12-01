@@ -27,7 +27,7 @@ if (!empty($_SESSION['customer_form_flash']) && is_array($_SESSION['customer_for
 }
 
 $row = [
-    'customer_no' => '',
+    'customer_code' => '',
     'customer_type_id' => 0,
     'customer_name' => '',
     'company_name' => '',

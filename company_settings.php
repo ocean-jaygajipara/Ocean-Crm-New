@@ -28,6 +28,8 @@ $current = [
     'inquiry_no_mode'      => 'auto',
     'employee_code_prefix' => 'EMP',
     'employee_code_mode'   => 'auto',
+    'customer_code_prefix' => 'CUST',
+    'customer_code_mode'   => 'auto',
     'phone_max_length'     => 15,
     'header_details'       => '',
     'footer_details'       => '',
@@ -48,6 +50,11 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['employee_code_prefix'] = $empPfx !== '' ? $empPfx : 'EMP';
     $empMode = strtolower(trim((string) ($row['employee_code_mode'] ?? 'auto')));
     $current['employee_code_mode'] = in_array($empMode, ['auto', 'manual'], true) ? $empMode : 'auto';
+    $custPfx = strtoupper(trim((string) ($row['customer_code_prefix'] ?? 'CUST')));
+    $custPfx = preg_replace('/[^A-Z0-9_-]/', '', $custPfx);
+    $current['customer_code_prefix'] = $custPfx !== '' ? $custPfx : 'CUST';
+    $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
+    $current['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
     $phoneMax = (int) ($row['phone_max_length'] ?? 15);
     if ($phoneMax < 5) {
         $phoneMax = 5;
@@ -63,6 +70,7 @@ $applyCompanyRow = static function (array &$current, array $row) {
 $res = $conn->query(
     "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
+            customer_code_prefix, customer_code_mode,
             phone_max_length, header_details, footer_details
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
@@ -162,6 +170,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($employeeCodeMode, ['auto', 'manual'], true)) {
         $employeeCodeMode = 'auto';
     }
+    $customerCodePrefix = strtoupper(trim((string) ($_POST['customer_code_prefix'] ?? 'CUST')));
+    $customerCodePrefix = preg_replace('/[^A-Z0-9_-]/', '', $customerCodePrefix);
+    if ($customerCodePrefix === '') {
+        $customerCodePrefix = 'CUST';
+    }
+    $customerCodeMode = strtolower(trim((string) ($_POST['customer_code_mode'] ?? 'auto')));
+    if (!in_array($customerCodeMode, ['auto', 'manual'], true)) {
+        $customerCodeMode = 'auto';
+    }
     $phoneMaxLength = (int) ($_POST['phone_max_length'] ?? 15);
     if ($phoneMaxLength < 5) {
         $phoneMaxLength = 5;
@@ -182,6 +199,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $current['inquiry_no_mode'] = $inquiryMode;
         $current['employee_code_prefix'] = $employeeCodePrefix;
         $current['employee_code_mode'] = $employeeCodeMode;
+        $current['customer_code_prefix'] = $customerCodePrefix;
+        $current['customer_code_mode'] = $customerCodeMode;
         $current['phone_max_length'] = $phoneMaxLength;
         $current['header_details'] = $headerDetails;
         $current['footer_details'] = $footerDetails;
@@ -219,6 +238,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['inquiry_no_mode'] = $inquiryMode;
             $current['employee_code_prefix'] = $employeeCodePrefix;
             $current['employee_code_mode'] = $employeeCodeMode;
+            $current['customer_code_prefix'] = $customerCodePrefix;
+            $current['customer_code_mode'] = $customerCodeMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
@@ -246,6 +267,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      inquiry_no_mode = ?,
                      employee_code_prefix = ?,
                      employee_code_mode = ?,
+                     customer_code_prefix = ?,
+                     customer_code_mode = ?,
                      phone_max_length = ?,
                      header_details = ?,
                      footer_details = ?
@@ -253,7 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $legacy = $dashLogo;
             $stmt->bind_param(
-                'sssssssssiss',
+                'sssssssssssiss',
                 $companyName,
                 $loginLogo,
                 $dashLogo,
@@ -263,6 +286,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $inquiryMode,
                 $employeeCodePrefix,
                 $employeeCodeMode,
+                $customerCodePrefix,
+                $customerCodeMode,
                 $phoneMaxLength,
                 $headerDetails,
                 $footerDetails
@@ -282,6 +307,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['inquiry_no_mode'] = $inquiryMode;
             $current['employee_code_prefix'] = $employeeCodePrefix;
             $current['employee_code_mode'] = $employeeCodeMode;
+            $current['customer_code_prefix'] = $customerCodePrefix;
+            $current['customer_code_mode'] = $customerCodeMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
@@ -295,6 +322,7 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
     $res = $conn->query(
         "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
+                customer_code_prefix, customer_code_mode,
                 phone_max_length, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -417,6 +445,35 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             <small class="form-help">
                                 <strong>Auto Generate</strong> — system creates Employee Code on Staff User form.<br>
                                 <strong>Manual</strong> — user enters Employee Code on add/edit form.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="crm-row" style="margin-bottom:8px;">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="customer_code_prefix">Customer Code Prefix</label>
+                            <input type="text" id="customer_code_prefix" name="customer_code_prefix" class="form-control"
+                                   maxlength="20" style="text-transform:uppercase;"
+                                   value="<?php echo htmlspecialchars($current['customer_code_prefix'] ?? 'CUST'); ?>"
+                                   placeholder="CUST">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['customer_code_prefix'] ?? 'CUST') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="customer_code_mode">Customer Code Mode</label>
+                            <select id="customer_code_mode" name="customer_code_mode" class="form-control js-select2">
+                                <?php $custMode = (string) ($current['customer_code_mode'] ?? 'auto'); ?>
+                                <option value="auto" <?php echo $custMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
+                                <option value="manual" <?php echo $custMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
+                            </select>
+                            <small class="form-help">
+                                <strong>Auto Generate</strong> — system creates Customer Code on Customer form.<br>
+                                <strong>Manual</strong> — user enters Customer Code on add/edit form.
                             </small>
                         </div>
                     </div>

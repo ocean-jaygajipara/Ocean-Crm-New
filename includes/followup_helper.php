@@ -1,0 +1,275 @@
+<?php
+/**
+ * Follow-Up helper — CRUD + reminder notifications
+ */
+
+function getFollowUpThroughOptions()
+{
+    return [
+        'Call'  => 'Call',
+        'SMS'   => 'SMS',
+        'Email' => 'Email',
+    ];
+}
+
+function getFollowUps($inquiryId, $limit = 50)
+{
+    $conn = getDBConnection();
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0) {
+        return [];
+    }
+    $stmt = $conn->prepare(
+        'SELECT f.*,
+                u.full_name AS created_by_name,
+                fs.name AS fu_status_name,
+                ins.name AS inq_status_name,
+                fr.name AS reason_name,
+                COALESCE(NULLIF(f.follow_up_through, \'\'), ft.name) AS through_name
+         FROM inquiry_follow_ups f
+         LEFT JOIN users u ON u.id = f.created_by
+         LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 1
+         LEFT JOIN master_inquiry_statuses ins ON ins.id = f.inquiry_status_id AND ins.status = 1
+         LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id AND fr.status = 1
+         LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id AND ft.status = 1
+         WHERE f.inquiry_id = ? AND f.status = 1
+         ORDER BY f.follow_up_date DESC, f.follow_up_time DESC, f.id DESC
+         LIMIT ' . max(1, (int) $limit)
+    );
+    $stmt->bind_param('i', $inquiryId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $rows = [];
+    while ($row = $res->fetch_assoc()) {
+        $rows[] = $row;
+    }
+    $stmt->close();
+    return $rows;
+}
+
+function addFollowUp(array $data)
+{
+    $conn = getDBConnection();
+    $inquiryId = (int) ($data['inquiry_id'] ?? 0);
+    $date = trim((string) ($data['follow_up_date'] ?? ''));
+    if ($inquiryId <= 0 || $date === '') {
+        return 0;
+    }
+
+    $companyName = trim((string) ($data['company_name'] ?? ''));
+    $time = trim((string) ($data['follow_up_time'] ?? ''));
+    $statusId = (int) ($data['follow_up_status_id'] ?? 0);
+    $reasonId = (int) ($data['follow_up_reason_id'] ?? 0);
+    $throughId = (int) ($data['follow_up_through_id'] ?? 0);
+    $throughOpts = getFollowUpThroughOptions();
+    $throughRaw = trim((string) ($data['follow_up_through'] ?? ''));
+    $throughVal = isset($throughOpts[$throughRaw]) ? $throughOpts[$throughRaw] : '';
+    $inqStatusId = (int) ($data['inquiry_status_id'] ?? 0);
+    $details = trim((string) ($data['follow_up_details'] ?? ''));
+    $notes = trim((string) ($data['notes'] ?? ''));
+    if ($details === '' && $notes !== '') {
+        $details = $notes;
+    } elseif ($notes === '' && $details !== '') {
+        $notes = $details;
+    }
+    $createdBy = (int) ($data['created_by'] ?? 0);
+
+    $reminderAt = null;
+    if ($date !== '') {
+        $reminderAt = $date . ' ' . ($time !== '' ? $time : '09:00:00');
+    }
+
+    $stmt = $conn->prepare(
+        'INSERT INTO inquiry_follow_ups
+         (inquiry_id, company_name, follow_up_date, follow_up_time, follow_up_status_id,
+          follow_up_reason_id, follow_up_through_id, follow_up_through, follow_up_details,
+          inquiry_status_id, notes, reminder_at, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $timeVal = $time !== '' ? $time : null;
+    $stmt->bind_param(
+        'isssiiississii',
+        $inquiryId,
+        $companyName,
+        $date,
+        $timeVal,
+        $statusId,
+        $reasonId,
+        $throughId,
+        $throughVal,
+        $details,
+        $inqStatusId,
+        $notes,
+        $reminderAt,
+        $createdBy,
+        $createdBy
+    );
+    $ok = $stmt->execute();
+    $id = (int) $stmt->insert_id;
+    $stmt->close();
+
+    if ($ok && $id > 0) {
+        // Sync inquiry's follow-up date & statuses
+        $sets = ['follow_up_date = ?', 'updated_by = ?'];
+        $updTypes = 'si';
+        $updParams = [$date, $createdBy];
+        if ($statusId > 0) {
+            $sets[] = 'follow_up_status_id = ?';
+            $updTypes .= 'i';
+            $updParams[] = $statusId;
+        }
+        if ($inqStatusId > 0) {
+            $sets[] = 'inquiry_status_id = ?';
+            $updTypes .= 'i';
+            $updParams[] = $inqStatusId;
+        }
+        $updTypes .= 'i';
+        $updParams[] = $inquiryId;
+
+        $stUpd = $conn->prepare('UPDATE inquiries SET ' . implode(', ', $sets) . ' WHERE id = ?');
+        $stUpd->bind_param($updTypes, ...$updParams);
+        $stUpd->execute();
+        $stUpd->close();
+    }
+
+    return $ok ? $id : 0;
+}
+
+function deleteFollowUp($id, $userId = 0)
+{
+    $conn = getDBConnection();
+    $id = (int) $id;
+    $userId = (int) $userId;
+    if ($id <= 0) {
+        return false;
+    }
+    $stmt = $conn->prepare(
+        'UPDATE inquiry_follow_ups SET status = 0, updated_by = ? WHERE id = ?'
+    );
+    $stmt->bind_param('ii', $userId, $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    return (bool) $ok;
+}
+
+/**
+ * Check for due follow-ups and create reminder notifications.
+ * Call this on page load (dashboard/header) — idempotent via reminder_sent flag.
+ */
+function processFollowUpReminders()
+{
+    $conn = getDBConnection();
+    $now = date('Y-m-d H:i:s');
+
+    $res = $conn->query(
+        "SELECT f.id, f.inquiry_id, f.follow_up_date, f.follow_up_time, f.follow_up_details, f.notes,
+                f.follow_up_through, f.created_by AS fu_created_by,
+                i.inquiry_no, i.customer_name, i.assign_to, i.created_by
+         FROM inquiry_follow_ups f
+         JOIN inquiries i ON i.id = f.inquiry_id AND i.status = 1
+         WHERE f.status = 1
+           AND f.reminder_sent = 0
+           AND f.reminder_at IS NOT NULL
+           AND f.reminder_at <= '{$conn->real_escape_string($now)}'
+         ORDER BY f.reminder_at ASC
+         LIMIT 50"
+    );
+    if (!$res) {
+        return 0;
+    }
+
+    if (!function_exists('createNotification') || !function_exists('getAdminUserIds')) {
+        require_once __DIR__ . '/notification_helper.php';
+    }
+    if (!function_exists('app_url')) {
+        require_once __DIR__ . '/../config/app.php';
+    }
+
+    $adminIds = function_exists('getAdminUserIds') ? getAdminUserIds($conn) : [];
+
+    $count = 0;
+    while ($row = $res->fetch_assoc()) {
+        $fuId = (int) $row['id'];
+        // Claim row atomically so concurrent 1s polls never send duplicate reminders
+        $claim = $conn->prepare('UPDATE inquiry_follow_ups SET reminder_sent = 1 WHERE id = ? AND reminder_sent = 0');
+        if ($claim) {
+            $claim->bind_param('i', $fuId);
+            $claim->execute();
+            $claimed = $claim->affected_rows > 0;
+            $claim->close();
+            if (!$claimed) {
+                continue;
+            }
+        }
+
+        $inquiryId = (int) $row['inquiry_id'];
+        $inquiryNo = trim((string) ($row['inquiry_no'] ?? ''));
+        $custName = trim((string) ($row['customer_name'] ?? ''));
+        $assignTo = (int) ($row['assign_to'] ?? 0);
+        $createdBy = (int) ($row['created_by'] ?? 0);
+        $fuCreatedBy = (int) ($row['fu_created_by'] ?? 0);
+        $fuDate = (string) ($row['follow_up_date'] ?? '');
+        $fuTime = trim((string) ($row['follow_up_time'] ?? ''));
+        $through = trim((string) ($row['follow_up_through'] ?? ''));
+        $notes = trim((string) ($row['follow_up_details'] ?? ''));
+        if ($notes === '') {
+            $notes = trim((string) ($row['notes'] ?? ''));
+        }
+
+        $dateDisplay = $fuDate !== '' ? date('d-m-Y', strtotime($fuDate)) : '';
+        $timeDisplay = $fuTime !== '' ? date('h:i A', strtotime($fuTime)) : '';
+
+        $title = 'Follow-up reminder';
+        $message = 'Follow-up due'
+            . ($inquiryNo !== '' ? ' for ' . $inquiryNo : '')
+            . ($custName !== '' ? ' (' . $custName . ')' : '')
+            . ($dateDisplay !== '' ? ' on ' . $dateDisplay : '')
+            . ($timeDisplay !== '' ? ' at ' . $timeDisplay : '')
+            . ($through !== '' ? ' via ' . $through : '')
+            . '.';
+        if ($notes !== '') {
+            $message .= ' Note: ' . mb_substr($notes, 0, 100);
+        }
+
+        $link = app_url('inquiry/view.php?id=' . $inquiryId);
+
+        // Notify all Admins + inquiry assign_to + inquiry created_by + follow-up creator
+        $candidates = $adminIds;
+        foreach ([$assignTo, $createdBy, $fuCreatedBy] as $uid) {
+            if ($uid > 0) {
+                $candidates[] = $uid;
+            }
+        }
+        $candidates = array_values(array_unique(array_map('intval', $candidates)));
+        $notifyUsers = [];
+        if ($candidates !== []) {
+            $ph = implode(',', array_fill(0, count($candidates), '?'));
+            $stU = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 1");
+            if ($stU) {
+                $stU->bind_param(str_repeat('i', count($candidates)), ...$candidates);
+                $stU->execute();
+                $resU = $stU->get_result();
+                while ($ur = $resU->fetch_assoc()) {
+                    $notifyUsers[] = (int) $ur['id'];
+                }
+                $stU->close();
+            }
+        }
+
+        foreach ($notifyUsers as $uid) {
+            createNotification([
+                'user_id'    => $uid,
+                'type'       => 'follow_up_reminder',
+                'title'      => $title,
+                'message'    => $message,
+                'link'       => $link,
+                'ref_type'   => 'inquiry',
+                'ref_id'     => $inquiryId,
+                'created_by' => $fuCreatedBy,
+            ]);
+        }
+
+        $count++;
+    }
+    return $count;
+}

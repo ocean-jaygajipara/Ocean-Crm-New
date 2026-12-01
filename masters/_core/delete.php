@@ -14,8 +14,7 @@ if ($id <= 0) {
     if ($ajax) {
         jsonResponse(['ok' => false, 'message' => 'Invalid record.'], 400);
     }
-    header('Location: ' . $masterListUrl);
-    exit;
+    dbRedirect($masterListUrl);
 }
 
 $ok = softDeleteMasterRow($master['table'], $id);
@@ -31,5 +30,4 @@ if ($ajax) {
     ]);
 }
 
-header('Location: ' . $masterListUrl . '?msg=deleted');
-exit;
+dbRedirect($masterListUrl . '?msg=deleted');

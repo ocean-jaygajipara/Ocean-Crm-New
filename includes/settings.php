@@ -37,6 +37,8 @@ function getCompanySettings()
         'inquiry_no_mode'    => 'auto',
         'employee_code_prefix' => 'EMP',
         'employee_code_mode'   => 'auto',
+        'customer_code_prefix' => 'CUST',
+        'customer_code_mode'   => 'auto',
         'phone_max_length'   => 15,
         'header_details'     => '',
         'footer_details'     => '',
@@ -52,6 +54,7 @@ function getCompanySettings()
     $result = $conn->query(
         "SELECT company_name, company_logo, login_logo, dashboard_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
+                customer_code_prefix, customer_code_mode,
                 phone_max_length, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -84,6 +87,11 @@ function getCompanySettings()
         $settings['employee_code_prefix'] = $empPrefix !== '' ? $empPrefix : 'EMP';
         $empMode = strtolower(trim((string) ($row['employee_code_mode'] ?? 'auto')));
         $settings['employee_code_mode'] = in_array($empMode, ['auto', 'manual'], true) ? $empMode : 'auto';
+        $custPrefix = strtoupper(trim((string) ($row['customer_code_prefix'] ?? 'CUST')));
+        $custPrefix = preg_replace('/[^A-Z0-9_-]/', '', $custPrefix);
+        $settings['customer_code_prefix'] = $custPrefix !== '' ? $custPrefix : 'CUST';
+        $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
+        $settings['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
         $phoneMax = (int) ($row['phone_max_length'] ?? 15);
         if ($phoneMax < 5) {
             $phoneMax = 5;
@@ -193,6 +201,32 @@ function getEmployeeCodeMode()
 function isEmployeeCodeAuto()
 {
     return getEmployeeCodeMode() === 'auto';
+}
+
+/**
+ * Customer code prefix (e.g. CUST → CUST-2026-0001)
+ */
+function getCustomerCodePrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['customer_code_prefix'] ?? 'CUST')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'CUST';
+}
+
+/**
+ * Customer code mode: auto | manual
+ */
+function getCustomerCodeMode()
+{
+    $settings = getCompanySettings();
+    $mode = strtolower(trim((string) ($settings['customer_code_mode'] ?? 'auto')));
+    return in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+}
+
+function isCustomerCodeAuto()
+{
+    return getCustomerCodeMode() === 'auto';
 }
 
 /**

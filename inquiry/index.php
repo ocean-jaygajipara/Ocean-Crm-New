@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/inquiry_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
+require_once __DIR__ . '/../includes/followup_helper.php';
 
 requireLogin();
 requireAccess('inquiry', 'view');
@@ -19,6 +20,7 @@ ensureMasterTables();
 $canAdd = canAccess('inquiry', 'add');
 $canEdit = canAccess('inquiry', 'edit');
 $canDelete = canAccess('inquiry', 'delete');
+$canBulkTransfer = isAdmin() && $canEdit;
 
 $pageTitle = 'Inquiry';
 $extraCss = [
@@ -65,7 +67,10 @@ foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
 $countries = getMasterSelectOptions('countries');
 $inqStatuses = getInquiryStatuses();
 $fuStatuses = getFollowUpStatuses();
+$fuReasons = getMasterSelectOptions('follow_up_reasons', 'sort_order ASC, name ASC');
+$fuThrough = getFollowUpThroughOptions();
 $inqSources = getInquirySources();
+$assignUsers = getInquiryUserOptions();
 ?>
 <main class="dashboard-main">
     <div class="page-toolbar flex-between">
@@ -87,8 +92,24 @@ $inqSources = getInquirySources();
                     <button type="button" class="crm-tool-menu-item" id="inquiryPrintBtn" role="menuitem">
                         <i class="fa-solid fa-print"></i> Print
                     </button>
+                    <?php if ($canBulkTransfer): ?>
+                    <a href="<?php echo app_url('inquiry/transfer.php'); ?>" class="crm-tool-menu-item" role="menuitem">
+                        <i class="fa-solid fa-right-left"></i> Bulk Transfer
+                    </a>
+                    <a href="<?php echo app_url('inquiry/assign_history.php'); ?>" class="crm-tool-menu-item" role="menuitem">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Assign History
+                    </a>
+                    <?php endif; ?>
                 </div>
             </div>
+            <?php if ($canBulkTransfer): ?>
+            <button type="button" class="btn-secondary" id="inquiryTransferSelectedBtn" title="Transfer selected inquiries" disabled>
+                <i class="fa-solid fa-right-left"></i> Transfer <span class="js-inq-sel-count" hidden>(0)</span>
+            </button>
+            <a href="<?php echo app_url('inquiry/assign_history.php'); ?>" class="btn-secondary" title="Assign History">
+                <i class="fa-solid fa-clock-rotate-left"></i> History
+            </a>
+            <?php endif; ?>
             <?php if ($canAdd): ?>
             <a href="<?php echo app_url('inquiry/add.php'); ?>" class="btn-primary">
                 <i class="fa-solid fa-plus"></i> Add Inquiry
@@ -174,6 +195,28 @@ $inqSources = getInquirySources();
                         </select>
                     </div>
                 </div>
+                <div class="col-md-3">
+                    <div class="form-group crm-filter-item">
+                        <label for="flt_created_by">Created By</label>
+                        <select id="flt_created_by" name="created_by" class="form-control js-select2 js-inq-filter">
+                            <option value="">All</option>
+                            <?php foreach ($assignUsers as $uid => $ulabel): ?>
+                                <option value="<?php echo (int) $uid; ?>"><?php echo htmlspecialchars((string) $ulabel); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-group crm-filter-item">
+                        <label for="flt_assign_to">Assign To</label>
+                        <select id="flt_assign_to" name="assign_to" class="form-control js-select2 js-inq-filter">
+                            <option value="">All</option>
+                            <?php foreach ($assignUsers as $uid => $ulabel): ?>
+                                <option value="<?php echo (int) $uid; ?>"><?php echo htmlspecialchars((string) $ulabel); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
                 <?php if ($canDelete): ?>
                 <div class="col-md-3">
                     <div class="form-group crm-filter-item">
@@ -199,16 +242,23 @@ $inqSources = getInquirySources();
             <table id="inquiryTable" class="display data-table crm-dt-table" style="width:100%">
                 <thead>
                     <tr>
+                        <?php if ($canBulkTransfer): ?>
+                        <th class="crm-col-check">
+                            <label class="crm-inq-check-wrap" title="Select all on this page">
+                                <input type="checkbox" id="inquirySelectAll" aria-label="Select all">
+                            </label>
+                        </th>
+                        <?php endif; ?>
                         <th>Sr.</th>
                         <th>Inquiry No</th>
                         <th>Date</th>
-                        <th>Customer</th>
-                        <th>Company</th>
-                        <th>Phone</th>
-                        <th>Location</th>
+                        <th>Customer / Company</th>
+                        <th>Phone / Location</th>
                         <th>Source</th>
                         <th>Inquiry Status</th>
                         <th>Follow Up</th>
+                        <th>Created By</th>
+                        <th>Assign To</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -217,11 +267,128 @@ $inqSources = getInquirySources();
         </div>
     </div>
 </main>
+
+<?php if ($canBulkTransfer): ?>
+<div class="confirm-modal" id="inquiryTransferModal" hidden aria-hidden="true" role="dialog" aria-labelledby="inquiryTransferTitle">
+    <div class="confirm-modal-backdrop" data-close-transfer></div>
+    <div class="confirm-modal-box is-wide">
+        <div class="confirm-modal-icon"><i class="fa-solid fa-right-left"></i></div>
+        <h3 id="inquiryTransferTitle">Transfer selected inquiries</h3>
+        <p class="confirm-modal-msg">
+            <span id="inquiryTransferCountLabel">0</span> inquir<span id="inquiryTransferCountPlural">ies</span> will move to the selected person (Created By + Assign To).
+        </p>
+        <div class="form-group" style="text-align:left;margin:14px 0 6px;">
+            <label for="inquiryTransferToUser">Transfer to</label>
+            <select id="inquiryTransferToUser" class="form-control js-select2" style="width:100%;">
+                <option value="">Select sales person</option>
+                <?php foreach ($assignUsers as $uid => $ulabel): ?>
+                    <option value="<?php echo (int) $uid; ?>"><?php echo htmlspecialchars((string) $ulabel); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="confirm-modal-actions">
+            <button type="button" class="btn-secondary" data-close-transfer>Cancel</button>
+            <button type="button" class="btn-primary" id="inquiryTransferConfirmBtn">
+                <i class="fa-solid fa-right-left"></i> Transfer now
+            </button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+<?php if ($canEdit): ?>
+<div class="confirm-modal is-brand" id="inquiryFollowupModal" hidden aria-hidden="true" role="dialog" aria-labelledby="inquiryFollowupTitle">
+    <div class="confirm-modal-backdrop" data-close-followup></div>
+    <div class="confirm-modal-box is-followup-modal">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                <div>
+                    <h3 id="inquiryFollowupTitle">Add Follow-Up</h3>
+                    <p id="fuModalMeta" class="fu-modal-sub">—</p>
+                </div>
+            </div>
+            <button type="button" class="fu-modal-close" data-close-followup aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <form id="inquiryFollowupForm" autocomplete="off">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="inquiry_id" id="fuModalInquiryId" value="0">
+            <div class="fu-modal-info">
+                <div class="fu-modal-info-row"><span>Inquiry :-</span> <strong id="fuInfoInqNo">—</strong></div>
+                <div class="fu-modal-info-row"><span>Inquiry Date :-</span> <strong id="fuInfoInqDate">—</strong></div>
+                <div class="fu-modal-info-row"><span>Contact Person Name :-</span> <strong id="fuInfoContact">—</strong></div>
+                <div class="fu-modal-info-row"><span>Mobile No :-</span> <strong id="fuInfoMobile">—</strong></div>
+            </div>
+            <div class="fu-modal-grid">
+                <div class="form-group">
+                    <label for="fuModalDate">Follow-Up Date <span class="req">*</span></label>
+                    <input type="date" id="fuModalDate" name="follow_up_date" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
+                </div>
+                <div class="form-group">
+                    <label for="fuModalTime">Follow-Up Time</label>
+                    <input type="time" id="fuModalTime" name="follow_up_time" class="form-control" value="<?php echo date('H:i'); ?>">
+                </div>
+                <div class="form-group">
+                    <label for="fuModalInqStatus">Inquiry Status</label>
+                    <select id="fuModalInqStatus" name="inquiry_status_id" class="form-control js-select2" style="width:100%;">
+                        <option value="0">Keep Current</option>
+                        <?php foreach ($inqStatuses as $k => $v): ?>
+                            <option value="<?php echo (int) $k; ?>"><?php echo htmlspecialchars((string) $v); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="fuModalStatus">Follow-Up Status</label>
+                    <select id="fuModalStatus" name="follow_up_status_id" class="form-control js-select2" style="width:100%;">
+                        <option value="0">Select Status</option>
+                        <?php foreach ($fuStatuses as $k => $v): ?>
+                            <option value="<?php echo (int) $k; ?>"><?php echo htmlspecialchars((string) $v); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="fuModalReason">Follow-Up Reason</label>
+                    <select id="fuModalReason" name="follow_up_reason_id" class="form-control js-select2" style="width:100%;">
+                        <option value="0">Select Reason</option>
+                        <?php foreach ($fuReasons as $k => $v): ?>
+                            <option value="<?php echo (int) $k; ?>"><?php echo htmlspecialchars((string) $v); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="fuModalThrough">Follow-Up Through</label>
+                    <select id="fuModalThrough" name="follow_up_through" class="form-control js-select2" style="width:100%;">
+                        <option value="">Select</option>
+                        <?php foreach ($fuThrough as $k => $v): ?>
+                            <option value="<?php echo htmlspecialchars((string) $k); ?>"><?php echo htmlspecialchars((string) $v); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group fu-modal-span-2">
+                    <label for="fuModalDetails">Follow-Up Details</label>
+                    <textarea id="fuModalDetails" name="follow_up_details" class="form-control" rows="3" maxlength="1000" placeholder="Enter discussion summary / next action..."></textarea>
+                </div>
+            </div>
+            <div class="confirm-modal-actions fu-modal-actions">
+                <button type="button" class="btn-secondary" data-close-followup>Cancel</button>
+                <button type="submit" class="btn-primary" id="fuModalSubmitBtn">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Follow-Up
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
     window.INQUIRY_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
     window.INQUIRY_AJAX_URL = <?php echo json_encode(app_url('inquiry/ajax_list.php')); ?>;
     window.INQUIRY_STATUS_URL = <?php echo json_encode(app_url('inquiry/ajax_status.php')); ?>;
+    window.INQUIRY_TRANSFER_URL = <?php echo json_encode(app_url('inquiry/ajax_transfer_selected.php')); ?>;
+    window.INQUIRY_FOLLOWUP_URL = <?php echo json_encode(app_url('inquiry/ajax_followup.php')); ?>;
     window.INQUIRY_CAN_EDIT = <?php echo $canEdit ? 'true' : 'false'; ?>;
+    window.INQUIRY_CAN_TRANSFER = <?php echo $canBulkTransfer ? 'true' : 'false'; ?>;
     window.INQUIRY_FILTER_CASCADE = <?php echo json_encode($filterCascade); ?>;
 </script>
 <?php

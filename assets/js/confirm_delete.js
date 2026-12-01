@@ -24,8 +24,8 @@
             '  <h3 id="confirmDeleteTitle">Are you sure?</h3>' +
             '  <p class="confirm-modal-msg">Are you sure you want to delete this record?</p>' +
             '  <div class="confirm-modal-actions">' +
-            '    <button type="button" class="btn-secondary confirm-cancel">Cancel</button>' +
-            '    <button type="button" class="btn-primary confirm-yes"><i class="fa-solid fa-trash-can"></i> Yes, Delete</button>' +
+            '    <button type="button" class="btn-secondary confirm-cancel">No, cancel please!</button>' +
+            '    <button type="button" class="btn-primary confirm-yes"><i class="fa-solid fa-trash-can"></i> Yes, delete it!</button>' +
             '  </div>' +
             '</div>';
         document.body.appendChild(modal);
@@ -41,7 +41,9 @@
     var pendingHref = null;
     var pendingCb = null;
     var defaultTitle = 'Are you sure?';
-    var defaultYesHtml = '<i class="fa-solid fa-trash-can"></i> Yes, Delete';
+    var defaultMsg = 'You will not be able to recover this data!';
+    var defaultCancelLabel = 'No, cancel please!';
+    var defaultYesHtml = '<i class="fa-solid fa-trash-can"></i> Yes, delete it!';
 
     function closeModal() {
         modal.hidden = true;
@@ -50,6 +52,8 @@
         pendingHref = null;
         pendingCb = null;
         if (titleEl) titleEl.textContent = defaultTitle;
+        if (msgEl) msgEl.textContent = defaultMsg;
+        if (cancelBtn) cancelBtn.textContent = defaultCancelLabel;
         if (yesBtn) yesBtn.innerHTML = defaultYesHtml;
         var iconEl = modal.querySelector('.confirm-modal-icon i');
         if (iconEl) iconEl.className = 'fa-solid fa-triangle-exclamation';
@@ -62,12 +66,13 @@
         pendingCb = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
 
         if (titleEl) titleEl.textContent = opts.title || defaultTitle;
-        if (msgEl) msgEl.textContent = opts.message || 'Are you sure you want to delete this record?';
+        if (msgEl) msgEl.textContent = opts.message || defaultMsg;
+        if (cancelBtn) cancelBtn.textContent = opts.cancelLabel || defaultCancelLabel;
         if (yesBtn) {
             if (opts.yesHtml) {
                 yesBtn.innerHTML = opts.yesHtml;
             } else {
-                yesBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i> ' + (opts.yesLabel || 'Yes, Delete');
+                yesBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i> ' + (opts.yesLabel || 'Yes, delete it!');
             }
         }
         var iconEl = modal.querySelector('.confirm-modal-icon i');
@@ -86,12 +91,14 @@
         ask: function (message, onConfirm, options) {
             options = options || {};
             openModal({
-                message: message || 'You Want To Delete This Row?',
+                message: message || defaultMsg,
                 onConfirm: onConfirm,
-                title: options.title || 'Delete Row?',
-                yesLabel: options.yesLabel || 'Yes, Delete',
+                title: options.title || defaultTitle,
+                yesLabel: options.yesLabel || 'Yes, delete it!',
                 yesHtml: options.yesHtml || null,
+                cancelLabel: options.cancelLabel || defaultCancelLabel,
                 iconClass: options.iconClass || null,
+                tone: options.tone || null,
                 href: null
             });
         }
@@ -101,7 +108,7 @@
         var btn = e.target.closest('.btn-delete');
         if (!btn) return;
 
-        // Masters list handles its own AJAX delete
+        // List pages handle their own AJAX delete
         if (btn.getAttribute('data-ajax') === '1') {
             return;
         }
@@ -115,9 +122,37 @@
 
         openModal({
             href: href,
-            message: 'Are you sure you want to delete "' + name + '"? This action cannot be undone.',
             title: 'Are you sure?',
-            yesLabel: 'Yes, Delete'
+            message: 'Delete "' + name + '"? You will not be able to recover this data!',
+            yesLabel: 'Yes, delete it!',
+            cancelLabel: 'No, cancel please!'
+        });
+    }, true);
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('a.btn-restore');
+        if (!btn) return;
+
+        // List pages handle their own AJAX restore
+        if (btn.getAttribute('data-ajax') === '1') {
+            return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        var name = btn.getAttribute('data-name') || 'this record';
+        var href = btn.getAttribute('href');
+        if (!href) return;
+
+        openModal({
+            href: href,
+            title: 'Are you sure?',
+            message: 'Restore "' + name + '" back to active?',
+            yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore',
+            cancelLabel: 'No, cancel please!',
+            iconClass: 'fa-solid fa-rotate-left',
+            tone: 'brand'
         });
     }, true);
 
@@ -135,6 +170,7 @@
             title: 'Logout?',
             message: 'Are you sure you want to Logout?',
             yesHtml: '<i class="fa-solid fa-right-from-bracket"></i> Yes, Logout',
+            cancelLabel: 'No, cancel please!',
             iconClass: 'fa-solid fa-right-from-bracket',
             tone: 'brand'
         });

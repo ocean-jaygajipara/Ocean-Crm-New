@@ -34,7 +34,11 @@ function ensureStatusMasterDefaults($conn = null)
     if ($conn === null) {
         $conn = getDBConnection();
     }
-    foreach (['inquiry_statuses', 'follow_up_statuses', 'inquiry_sources'] as $table) {
+    foreach ([
+        'master_inquiry_statuses',
+        'master_follow_up_statuses',
+        'master_inquiry_sources',
+    ] as $table) {
         if (!dbTableExists($conn, $table)) {
             continue;
         }
@@ -58,16 +62,58 @@ function ensureStatusMasterDefaults($conn = null)
 }
 
 /**
+ * Seed default Follow-Up Reasons once if the table is completely empty.
+ */
+function ensureFollowUpReasonDefaults($conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (!dbTableExists($conn, 'master_follow_up_reasons')) {
+        return;
+    }
+    $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_follow_up_reasons');
+    $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+    if ($has > 0) {
+        return;
+    }
+    $defaults = [
+        ['Price Discussion', 1],
+        ['Quotation Follow-Up', 2],
+        ['Product Details / Demo', 3],
+        ['Callback Requested', 4],
+        ['Not Reachable / No Response', 5],
+        ['Order / Payment Confirmation', 6],
+        ['General Follow-Up', 7],
+    ];
+    $stmt = $conn->prepare(
+        'INSERT INTO master_follow_up_reasons (name, sort_order, status) VALUES (?, ?, 1)'
+    );
+    if (!$stmt) {
+        return;
+    }
+    foreach ($defaults as [$name, $sort]) {
+        $stmt->bind_param('si', $name, $sort);
+        $stmt->execute();
+    }
+    $stmt->close();
+}
+
+/**
  * Keep only one is_default=1 per status master table
  */
 function enforceSingleStatusDefault($table, $keepId)
 {
-    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    $table = resolveMasterTableName($table);
     $keepId = (int) $keepId;
     if ($table === '' || $keepId <= 0) {
         return;
     }
-    if (!in_array($table, ['inquiry_statuses', 'follow_up_statuses', 'inquiry_sources'], true)) {
+    if (!in_array($table, [
+        'master_inquiry_statuses',
+        'master_follow_up_statuses',
+        'master_inquiry_sources',
+    ], true)) {
         return;
     }
     $conn = getDBConnection();
@@ -89,7 +135,7 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     if ($log === null) {
         $log = [];
     }
-    if (!dbTableExists($conn, 'inquiries') || !dbTableExists($conn, 'inquiry_statuses')) {
+    if (!dbTableExists($conn, 'inquiries') || !dbTableExists($conn, 'master_inquiry_statuses')) {
         return;
     }
 
@@ -102,7 +148,7 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     if (in_array('inquiry_status', $cols, true)) {
         $conn->query(
             "UPDATE inquiries i
-             INNER JOIN inquiry_statuses s ON s.name = i.inquiry_status AND s.status = 1
+             INNER JOIN master_inquiry_statuses s ON s.name = i.inquiry_status AND s.status = 1
              SET i.inquiry_status_id = s.id
              WHERE (i.inquiry_status_id IS NULL OR i.inquiry_status_id = 0)
                AND i.inquiry_status IS NOT NULL AND i.inquiry_status <> ''"
@@ -117,7 +163,7 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     // Default remaining blanks to master default / first active status
     $defaultId = 0;
     $res = $conn->query(
-        'SELECT id FROM inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, id ASC LIMIT 1'
+        'SELECT id FROM master_inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, id ASC LIMIT 1'
     );
     if ($res && ($row = $res->fetch_assoc())) {
         $defaultId = (int) $row['id'];
@@ -130,11 +176,47 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     }
 }
 
+/**
+ * Resolve master module key / legacy table → actual DB table (master_*)
+ */
+function resolveMasterTableName($keyOrTable)
+{
+    $keyOrTable = preg_replace('/[^a-z0-9_]/', '', (string) $keyOrTable);
+    if ($keyOrTable === '') {
+        return '';
+    }
+    if (strpos($keyOrTable, 'master_') === 0) {
+        return $keyOrTable;
+    }
+    if (!function_exists('getMasterConfig')) {
+        require_once __DIR__ . '/masters_config.php';
+    }
+    $cfg = getMasterConfig($keyOrTable);
+    if ($cfg && !empty($cfg['table'])) {
+        return preg_replace('/[^a-z0-9_]/', '', (string) $cfg['table']);
+    }
+    // Known bare master names → prefix
+    static $bare = [
+        'departments' => 1, 'designations' => 1, 'countries' => 1, 'states' => 1,
+        'cities' => 1, 'areas' => 1, 'inquiry_statuses' => 1, 'follow_up_statuses' => 1,
+        'follow_up_reasons' => 1, 'follow_up_through' => 1,
+        'inquiry_sources' => 1, 'customer_types' => 1, 'product_categories' => 1,
+        'product_subcategories' => 1, 'products' => 1, 'product_variants' => 1,
+    ];
+    if (isset($bare[$keyOrTable])) {
+        return 'master_' . $keyOrTable;
+    }
+    return $keyOrTable;
+}
+
 function countMasterRows($table)
 {
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $table = preg_replace('/[^a-z0-9_]/', '', $table);
+    $table = resolveMasterTableName($table);
+    if ($table === '') {
+        return 0;
+    }
     $res = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 1");
     return $res ? (int) $res->fetch_assoc()['c'] : 0;
 }
@@ -143,7 +225,7 @@ function getMasterRow($table, $id)
 {
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $table = preg_replace('/[^a-z0-9_]/', '', $table);
+    $table = resolveMasterTableName($table);
     $id = (int) $id;
     $stmt = $conn->prepare("SELECT * FROM `{$table}` WHERE id = ? LIMIT 1");
     $stmt->bind_param('i', $id);
@@ -157,7 +239,7 @@ function getActiveMasterRows($table, $orderBy = 'id ASC')
 {
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $table = preg_replace('/[^a-z0-9_]/', '', $table);
+    $table = resolveMasterTableName($table);
     $orderBy = preg_replace('/[^a-z0-9_, ]/', '', $orderBy);
     if ($orderBy === '') {
         $orderBy = 'id ASC';
@@ -176,10 +258,15 @@ function softDeleteMasterRow($table, $id)
 {
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $table = preg_replace('/[^a-z0-9_]/', '', $table);
+    $table = resolveMasterTableName($table);
     $id = (int) $id;
-    $stmt = $conn->prepare("UPDATE `{$table}` SET status = 0 WHERE id = ? AND status = 1");
-    $stmt->bind_param('i', $id);
+    $deletedBy = auditUserId();
+    $stmt = $conn->prepare(
+        "UPDATE `{$table}`
+         SET status = 0, deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 1"
+    );
+    $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
@@ -193,10 +280,15 @@ function restoreMasterRow($table, $id)
 {
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $table = preg_replace('/[^a-z0-9_]/', '', $table);
+    $table = resolveMasterTableName($table);
     $id = (int) $id;
-    $stmt = $conn->prepare("UPDATE `{$table}` SET status = 1 WHERE id = ? AND status = 0");
-    $stmt->bind_param('i', $id);
+    $updatedBy = auditUserId();
+    $stmt = $conn->prepare(
+        "UPDATE `{$table}`
+         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 0"
+    );
+    $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
@@ -207,6 +299,9 @@ function collectMasterPostData(array $config, array $post)
 {
     $data = [];
     foreach ($config['fields'] as $field) {
+        if (!empty($field['virtual'])) {
+            continue;
+        }
         $name = $field['name'];
         $raw = $post[$name] ?? ($field['default'] ?? '');
         if (is_string($raw)) {
@@ -259,7 +354,7 @@ function validateMasterData(array $config, array $data)
  */
 function getMasterSelectOptions($table, $orderBy = 'name ASC')
 {
-    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    $table = resolveMasterTableName($table);
     if ($table === '') {
         return [];
     }
@@ -277,7 +372,7 @@ function getMasterSelectOptions($table, $orderBy = 'name ASC')
 function getMasterNameMap($table)
 {
     static $cache = [];
-    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    $table = resolveMasterTableName($table);
     if ($table === '') {
         return [];
     }
@@ -294,7 +389,7 @@ function getMasterNameMap($table)
  */
 function getMasterIdsByParent($table, $parentColumn, $parentId, $activeOnly = true)
 {
-    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    $table = resolveMasterTableName($table);
     $parentColumn = preg_replace('/[^a-z0-9_]/', '', (string) $parentColumn);
     $parentIds = is_array($parentId) ? $parentId : [(int) $parentId];
     $parentIds = array_values(array_unique(array_filter(array_map('intval', $parentIds), static function ($v) {
@@ -385,6 +480,10 @@ function saveMasterRow(array $config, array $data, $id = 0)
                 $values[] = $data[$c];
             }
         }
+        $updatedBy = auditUserId();
+        $sets[] = '`updated_by` = ?';
+        $types .= 'i';
+        $values[] = $updatedBy;
         $sql = "UPDATE `{$table}` SET " . implode(', ', $sets) . " WHERE id = ?";
         $stmt = $conn->prepare($sql);
         $types .= 'i';
@@ -417,6 +516,14 @@ function saveMasterRow(array $config, array $data, $id = 0)
             $values[] = $data[$c];
         }
     }
+    $createdBy = auditUserId();
+    $colParts[] = '`created_by`';
+    $colParts[] = '`updated_by`';
+    $phParts[] = '?';
+    $phParts[] = '?';
+    $types .= 'ii';
+    $values[] = $createdBy;
+    $values[] = $createdBy;
     $sql = "INSERT INTO `{$table}` (" . implode(', ', $colParts) . ", status) VALUES (" . implode(', ', $phParts) . ", 1)";
     $stmt = $conn->prepare($sql);
     if ($types !== '') {
@@ -648,6 +755,40 @@ function masterAjaxListJson(array $config)
             $params[] = '%' . $q . '%';
             $params[] = '%' . $q . '%';
         }
+    } elseif ($key === 'product_variants') {
+        $productId = (int) ($_POST['product_id'] ?? 0);
+        if ($productId > 0) {
+            $where[] = 't.product_id = ?';
+            $types .= 'i';
+            $params[] = $productId;
+        }
+        if ($q !== '') {
+            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
+            $types .= 'ss';
+            $params[] = '%' . $q . '%';
+            $params[] = '%' . $q . '%';
+        }
+    } elseif ($key === 'product_variants') {
+        $productId = (int) ($_POST['product_id'] ?? 0);
+        if ($productId > 0) {
+            $where[] = 't.product_id = ?';
+            $types .= 'i';
+            $params[] = $productId;
+        } elseif ($productCategoryId > 0) {
+            $prodIds = getMasterIdsByParent('products', 'product_category_id', $productCategoryId);
+            [$frag, $inTypes, $inParams] = masterInClause('t.product_id', $prodIds);
+            $where[] = $frag;
+            $types .= $inTypes;
+            foreach ($inParams as $p) {
+                $params[] = $p;
+            }
+        }
+        if ($q !== '') {
+            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
+            $types .= 'ss';
+            $params[] = '%' . $q . '%';
+            $params[] = '%' . $q . '%';
+        }
     } elseif ($key === 'departments' || $key === 'countries' || $key === 'product_categories') {
         if ($q !== '') {
             $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
@@ -686,6 +827,20 @@ function masterAjaxListJson(array $config)
         $stmt = null;
     }
 
+    // Pre-fetch product variants for products list
+    $variantsByProduct = [];
+    if ($key === 'products') {
+        $vRes = $conn->query(
+            "SELECT product_id, name, code, price FROM master_product_variants WHERE status = 1 ORDER BY sort_order ASC, id ASC"
+        );
+        if ($vRes) {
+            while ($vr = $vRes->fetch_assoc()) {
+                $pid = (int) $vr['product_id'];
+                $variantsByProduct[$pid][] = $vr;
+            }
+        }
+    }
+
     $data = [];
     $sr = 1;
     if ($result) {
@@ -700,7 +855,30 @@ function masterAjaxListJson(array $config)
 
             $item = ['<span class="crm-sr">' . ($sr++) . '</span>'];
             foreach ($listCols as $c) {
-                $item[] = formatMasterCell($c['key'], $row[$c['key']] ?? null, $c);
+                if (($c['key'] ?? '') === '_variants' && $key === 'products') {
+                    $variants = $variantsByProduct[$id] ?? [];
+                    if (empty($variants)) {
+                        $item[] = '<span class="crm-cell-empty">—</span>';
+                    } else {
+                        $lines = [];
+                        foreach ($variants as $v) {
+                            $vName = htmlspecialchars(trim((string) ($v['name'] ?? '')));
+                            $vCode = htmlspecialchars(trim((string) ($v['code'] ?? '')));
+                            $vPrice = (float) ($v['price'] ?? 0);
+                            $line = '<span class="variant-name">' . $vName . '</span>';
+                            if ($vCode !== '') {
+                                $line .= '<span class="variant-code">' . $vCode . '</span>';
+                            }
+                            if ($vPrice > 0) {
+                                $line .= '<span class="variant-price">₹' . number_format($vPrice, 2) . '</span>';
+                            }
+                            $lines[] = '<div class="variant-line">' . $line . '</div>';
+                        }
+                        $item[] = '<div class="variant-list">' . implode('', $lines) . '</div>';
+                    }
+                } else {
+                    $item[] = formatMasterCell($c['key'], $row[$c['key']] ?? null, $c);
+                }
             }
 
             $actions = '<div class="action-links" onclick="event.stopPropagation();">';

@@ -17,7 +17,13 @@ function ensureInquiryTables($conn = null)
     if ($conn === null) {
         $conn = getDBConnection();
     }
+    $schemaWasCurrent = function_exists('dbIsSchemaCurrent') && dbIsSchemaCurrent($conn);
     syncDatabase($conn, false);
+
+    // Skip one-time migrations when schema was already current
+    if ($schemaWasCurrent) {
+        return;
+    }
 
     if (!function_exists('ensureStatusMasterDefaults') || !function_exists('migrateInquiryStatusIds')) {
         require_once __DIR__ . '/master_helper.php';
@@ -43,7 +49,7 @@ function getInquiryStatuses()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM inquiry_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_inquiry_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -67,7 +73,7 @@ function getInquiryStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -110,7 +116,7 @@ function getFollowUpStatuses()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM follow_up_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_follow_up_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -131,7 +137,7 @@ function getFollowUpStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM follow_up_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_follow_up_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -174,7 +180,7 @@ function getInquirySources()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM inquiry_sources WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_inquiry_sources WHERE status = 1 ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -195,7 +201,7 @@ function getInquirySourceRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM inquiry_sources WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_inquiry_sources WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -353,8 +359,13 @@ function softDeleteInquiry($id)
     $conn = getDBConnection();
     ensureInquiryTables($conn);
     $id = (int) $id;
-    $stmt = $conn->prepare('UPDATE inquiries SET status = 0 WHERE id = ? AND status = 1');
-    $stmt->bind_param('i', $id);
+    $deletedBy = auditUserId();
+    $stmt = $conn->prepare(
+        'UPDATE inquiries
+         SET status = 0, deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 1'
+    );
+    $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
     $n = $stmt->affected_rows;
     $stmt->close();
@@ -366,8 +377,13 @@ function restoreInquiry($id)
     $conn = getDBConnection();
     ensureInquiryTables($conn);
     $id = (int) $id;
-    $stmt = $conn->prepare('UPDATE inquiries SET status = 1 WHERE id = ? AND status = 0');
-    $stmt->bind_param('i', $id);
+    $updatedBy = auditUserId();
+    $stmt = $conn->prepare(
+        'UPDATE inquiries
+         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 0'
+    );
+    $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
     $n = $stmt->affected_rows;
     $stmt->close();
@@ -503,12 +519,45 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             $inquiryNo = $inquiryNoManual;
         }
 
+        $updatedBy = $userId > 0 ? $userId : auditUserId();
         if ($canEditCreatedBy) {
             $stmt = $conn->prepare(
                 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
-                 created_by=?, assign_to=?
+                 created_by=?, assign_to=?, updated_by=?
+                 WHERE id=? AND status=1'
+            );
+            $stmt->bind_param(
+                'sssssssiiiissiiisiiii',
+                $inquiryNo,
+                $inquiryDate,
+                $customerName,
+                $companyName,
+                $email,
+                $phone,
+                $whatsapp,
+                $countryId,
+                $stateId,
+                $cityId,
+                $areaId,
+                $address,
+                $requirementDetails,
+                $statusId,
+                $fuStatusId,
+                $sourceId,
+                $nextFuDate,
+                $createdBy,
+                $assignTo,
+                $updatedBy,
+                $id
+            );
+        } else {
+            $stmt = $conn->prepare(
+                'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+                 country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
+                 inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
+                 assign_to=?, updated_by=?
                  WHERE id=? AND status=1'
             );
             $stmt->bind_param(
@@ -530,38 +579,8 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
                 $fuStatusId,
                 $sourceId,
                 $nextFuDate,
-                $createdBy,
                 $assignTo,
-                $id
-            );
-        } else {
-            $stmt = $conn->prepare(
-                'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
-                 country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
-                 inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
-                 assign_to=?
-                 WHERE id=? AND status=1'
-            );
-            $stmt->bind_param(
-                'sssssssiiiissiiisii',
-                $inquiryNo,
-                $inquiryDate,
-                $customerName,
-                $companyName,
-                $email,
-                $phone,
-                $whatsapp,
-                $countryId,
-                $stateId,
-                $cityId,
-                $areaId,
-                $address,
-                $requirementDetails,
-                $statusId,
-                $fuStatusId,
-                $sourceId,
-                $nextFuDate,
-                $assignTo,
+                $updatedBy,
                 $id
             );
         }
@@ -570,6 +589,31 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $stmt->close();
     if ($ok) {
         saveInquiryProducts($id, $data);
+        $oldCreatedBy = (int) ($existing['created_by'] ?? 0);
+        $oldAssignTo = (int) ($existing['assign_to'] ?? 0);
+        $newCreatedBy = $canEditCreatedBy ? $createdBy : $oldCreatedBy;
+        if ($oldAssignTo !== $assignTo || $oldCreatedBy !== $newCreatedBy) {
+            logInquiryAssignHistory([
+                'batch_id' => '',
+                'action_type' => 'assign',
+                'inquiry_id' => $id,
+                'inquiry_no' => $inquiryNo,
+                'from_created_by' => $oldCreatedBy,
+                'to_created_by' => $newCreatedBy,
+                'from_assign_to' => $oldAssignTo,
+                'to_assign_to' => $assignTo,
+                'match_by' => '',
+                'remarks' => 'Updated from inquiry form',
+                'transferred_by' => $updatedBy,
+            ], $conn);
+        }
+        // Assign To changed → notify the newly assigned person
+        if ($assignTo > 0 && $assignTo !== $oldAssignTo) {
+            if (!function_exists('notifyInquiryAssigned')) {
+                require_once __DIR__ . '/notification_helper.php';
+            }
+            notifyInquiryAssigned($id, $inquiryNo, $customerName, $assignTo, $updatedBy);
+        }
     }
     return ['ok' => $ok, 'error' => $err, 'id' => $id];
     }
@@ -586,16 +630,20 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $inquiryNo = $inquiryNoManual;
     }
 
+    $updatedBy = $createdBy > 0 ? $createdBy : auditUserId();
+    if ($createdBy <= 0) {
+        $createdBy = $updatedBy;
+    }
     $stmt = $conn->prepare(
         'INSERT INTO inquiries
          (inquiry_no, inquiry_date, customer_name, company_name, email, phone, whatsapp,
           country_id, state_id, city_id, area_id, address, requirement_details,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
-          created_by, assign_to, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,1)'
+          created_by, updated_by, assign_to, status)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1)'
     );
     $stmt->bind_param(
-        'sssssssiiiissiiisii',
+        'sssssssiiiissiiisiii',
         $inquiryNo,
         $inquiryDate,
         $customerName,
@@ -614,6 +662,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $sourceId,
         $nextFuDate,
         $createdBy,
+        $updatedBy,
         $assignTo
     );
     $ok = $stmt->execute();
@@ -622,10 +671,29 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $stmt->close();
     if ($ok && $newId > 0) {
         saveInquiryProducts($newId, $data);
-        if (!function_exists('notifyAdminsNewInquiry')) {
+        if ($assignTo > 0 || $createdBy > 0) {
+            logInquiryAssignHistory([
+                'batch_id' => '',
+                'action_type' => 'create',
+                'inquiry_id' => $newId,
+                'inquiry_no' => $inquiryNo,
+                'from_created_by' => 0,
+                'to_created_by' => $createdBy,
+                'from_assign_to' => 0,
+                'to_assign_to' => $assignTo,
+                'match_by' => '',
+                'remarks' => 'Inquiry created',
+                'transferred_by' => $updatedBy,
+            ], $conn);
+        }
+        if (!function_exists('notifyNewInquiryCreated')) {
             require_once __DIR__ . '/notification_helper.php';
         }
-        notifyAdminsNewInquiry($newId, $inquiryNo, $customerName, $createdBy);
+        notifyNewInquiryCreated($newId, $inquiryNo, $customerName, $createdBy, $assignTo);
+        // Extra clear ping to Assign To (if different from creator)
+        if ($assignTo > 0 && $assignTo !== $createdBy) {
+            notifyInquiryAssigned($newId, $inquiryNo, $customerName, $assignTo, $updatedBy);
+        }
     }
     return ['ok' => $ok, 'error' => $err, 'id' => $newId, 'inquiry_no' => $inquiryNo];
 }
@@ -693,7 +761,7 @@ function getInquiryProductOptions()
     ensureInquiryTables($conn);
     $out = [];
     $res = $conn->query(
-        'SELECT id, name, code, unit FROM products WHERE status = 1 ORDER BY name ASC'
+        'SELECT id, name, code, unit FROM master_products WHERE status = 1 ORDER BY name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -957,7 +1025,471 @@ function updateInquiryStatusField($id, $field, $statusId)
 }
 
 /**
- * Non-admin sees own / assigned / team (reports_to hierarchy) inquiries
+ * Log inquiry assign / ownership change (admin history).
+ */
+function logInquiryAssignHistory(array $row, $conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    ensureInquiryTables($conn);
+
+    $batchId = trim((string) ($row['batch_id'] ?? ''));
+    $actionType = trim((string) ($row['action_type'] ?? 'assign'));
+    if ($actionType === '') {
+        $actionType = 'assign';
+    }
+    $inquiryId = (int) ($row['inquiry_id'] ?? 0);
+    $inquiryNo = trim((string) ($row['inquiry_no'] ?? ''));
+    $fromCreatedBy = (int) ($row['from_created_by'] ?? 0);
+    $toCreatedBy = (int) ($row['to_created_by'] ?? 0);
+    $fromAssignTo = (int) ($row['from_assign_to'] ?? 0);
+    $toAssignTo = (int) ($row['to_assign_to'] ?? 0);
+    $matchBy = trim((string) ($row['match_by'] ?? ''));
+    $remarks = trim((string) ($row['remarks'] ?? ''));
+    $transferredBy = (int) ($row['transferred_by'] ?? 0);
+    if ($transferredBy <= 0) {
+        $transferredBy = auditUserId();
+    }
+
+    $stmt = $conn->prepare(
+        'INSERT INTO inquiry_assign_history
+         (batch_id, action_type, inquiry_id, inquiry_no,
+          from_created_by, to_created_by, from_assign_to, to_assign_to,
+          match_by, remarks, transferred_by, created_by, updated_by, status)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)'
+    );
+    $stmt->bind_param(
+        'ssisiiiissiii',
+        $batchId,
+        $actionType,
+        $inquiryId,
+        $inquiryNo,
+        $fromCreatedBy,
+        $toCreatedBy,
+        $fromAssignTo,
+        $toAssignTo,
+        $matchBy,
+        $remarks,
+        $transferredBy,
+        $transferredBy,
+        $transferredBy
+    );
+    $ok = $stmt->execute();
+    $stmt->close();
+    return $ok;
+}
+
+/**
+ * Admin assign history list (newest first).
+ */
+function getInquiryAssignHistory(array $filters = [], $limit = 200)
+{
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+
+    $limit = (int) $limit;
+    if ($limit <= 0) {
+        $limit = 200;
+    }
+    if ($limit > 1000) {
+        $limit = 1000;
+    }
+
+    $where = ['h.status = 1'];
+    $types = '';
+    $params = [];
+
+    $inquiryId = (int) ($filters['inquiry_id'] ?? 0);
+    if ($inquiryId > 0) {
+        $where[] = 'h.inquiry_id = ?';
+        $types .= 'i';
+        $params[] = $inquiryId;
+    }
+    $fromUser = (int) ($filters['from_user_id'] ?? 0);
+    if ($fromUser > 0) {
+        $where[] = '(h.from_created_by = ? OR h.from_assign_to = ?)';
+        $types .= 'ii';
+        $params[] = $fromUser;
+        $params[] = $fromUser;
+    }
+    $toUser = (int) ($filters['to_user_id'] ?? 0);
+    if ($toUser > 0) {
+        $where[] = '(h.to_created_by = ? OR h.to_assign_to = ?)';
+        $types .= 'ii';
+        $params[] = $toUser;
+        $params[] = $toUser;
+    }
+    $actionType = trim((string) ($filters['action_type'] ?? ''));
+    if ($actionType !== '') {
+        $where[] = 'h.action_type = ?';
+        $types .= 's';
+        $params[] = $actionType;
+    }
+    $q = trim((string) ($filters['q'] ?? ''));
+    if ($q !== '') {
+        $where[] = '(h.inquiry_no LIKE ? OR h.batch_id LIKE ? OR h.remarks LIKE ?)';
+        $types .= 'sss';
+        $like = '%' . $q . '%';
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+
+    $sql = 'SELECT h.* FROM inquiry_assign_history h
+            WHERE ' . implode(' AND ', $where) . '
+            ORDER BY h.id DESC
+            LIMIT ' . $limit;
+
+    if ($types !== '') {
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $rows = [];
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = $row;
+        }
+        $stmt->close();
+        return $rows;
+    }
+
+    $res = $conn->query($sql);
+    $rows = [];
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = $row;
+        }
+    }
+    return $rows;
+}
+
+/**
+ * Count inquiries matching transfer source scope.
+ * $matchBy: created_by | assign_to | both
+ */
+function countInquiriesForTransfer($fromUserId, $matchBy = 'both', $activeOnly = true)
+{
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+    $fromUserId = (int) $fromUserId;
+    if ($fromUserId <= 0) {
+        return 0;
+    }
+    $matchBy = strtolower(trim((string) $matchBy));
+    if (!in_array($matchBy, ['created_by', 'assign_to', 'both'], true)) {
+        $matchBy = 'both';
+    }
+
+    $where = [];
+    $types = '';
+    $params = [];
+    if ($activeOnly) {
+        $where[] = 'status = 1';
+    }
+    if ($matchBy === 'created_by') {
+        $where[] = 'created_by = ?';
+        $types .= 'i';
+        $params[] = $fromUserId;
+    } elseif ($matchBy === 'assign_to') {
+        $where[] = 'assign_to = ?';
+        $types .= 'i';
+        $params[] = $fromUserId;
+    } else {
+        $where[] = '(created_by = ? OR assign_to = ?)';
+        $types .= 'ii';
+        $params[] = $fromUserId;
+        $params[] = $fromUserId;
+    }
+
+    $sql = 'SELECT COUNT(*) AS cnt FROM inquiries WHERE ' . implode(' AND ', $where);
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return (int) ($row['cnt'] ?? 0);
+}
+
+/**
+ * Bulk transfer inquiries from one user to another.
+ * Updates created_by + assign_to so new sales person owns and sees them.
+ */
+function bulkTransferInquiries($fromUserId, $toUserId, $matchBy = 'both', $activeOnly = true, $actorUserId = 0)
+{
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+
+    $fromUserId = (int) $fromUserId;
+    $toUserId = (int) $toUserId;
+    $actorUserId = (int) $actorUserId;
+    if ($actorUserId <= 0 && function_exists('auditUserId')) {
+        $actorUserId = auditUserId();
+    }
+
+    if ($fromUserId <= 0 || $toUserId <= 0) {
+        return ['ok' => false, 'error' => 'Select both From and To sales person.', 'count' => 0];
+    }
+    if ($fromUserId === $toUserId) {
+        return ['ok' => false, 'error' => 'From and To must be different users.', 'count' => 0];
+    }
+
+    $matchBy = strtolower(trim((string) $matchBy));
+    if (!in_array($matchBy, ['created_by', 'assign_to', 'both'], true)) {
+        $matchBy = 'both';
+    }
+
+    $users = getInquiryUserOptions();
+    if (!isset($users[$fromUserId]) || !isset($users[$toUserId])) {
+        return ['ok' => false, 'error' => 'Invalid sales person selected.', 'count' => 0];
+    }
+
+    $where = [];
+    $types = '';
+    $params = [];
+    if ($activeOnly) {
+        $where[] = 'status = 1';
+    }
+    if ($matchBy === 'created_by') {
+        $where[] = 'created_by = ?';
+        $types .= 'i';
+        $params[] = $fromUserId;
+    } elseif ($matchBy === 'assign_to') {
+        $where[] = 'assign_to = ?';
+        $types .= 'i';
+        $params[] = $fromUserId;
+    } else {
+        $where[] = '(created_by = ? OR assign_to = ?)';
+        $types .= 'ii';
+        $params[] = $fromUserId;
+        $params[] = $fromUserId;
+    }
+
+    $selectSql = 'SELECT id, inquiry_no, customer_name, created_by, assign_to
+                  FROM inquiries
+                  WHERE ' . implode(' AND ', $where);
+    if ($types !== '') {
+        $sel = $conn->prepare($selectSql);
+        $sel->bind_param($types, ...$params);
+        $sel->execute();
+        $selRes = $sel->get_result();
+    } else {
+        $selRes = $conn->query($selectSql);
+        $sel = null;
+    }
+
+    $rows = [];
+    if ($selRes) {
+        while ($r = $selRes->fetch_assoc()) {
+            $rows[] = $r;
+        }
+    }
+    if ($sel) {
+        $sel->close();
+    }
+
+    if ($rows === []) {
+        return [
+            'ok' => true,
+            'error' => '',
+            'count' => 0,
+            'from_name' => (string) $users[$fromUserId],
+            'to_name' => (string) $users[$toUserId],
+            'batch_id' => '',
+        ];
+    }
+
+    // Move ownership: created_by + assign_to → To user
+    $sql = 'UPDATE inquiries
+            SET created_by = ?,
+                assign_to = ?,
+                updated_by = ?
+            WHERE ' . implode(' AND ', $where);
+    $bindTypes = 'iii' . $types;
+    $bindParams = array_merge([$toUserId, $toUserId, $actorUserId], $params);
+
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($bindTypes, ...$bindParams);
+    $ok = $stmt->execute();
+    $err = $stmt->error;
+    $count = (int) $stmt->affected_rows;
+    $stmt->close();
+
+    if (!$ok) {
+        return ['ok' => false, 'error' => $err !== '' ? $err : 'Transfer failed.', 'count' => 0];
+    }
+
+    $batchId = 'TRF-' . date('YmdHis') . '-' . substr(md5(uniqid((string) $actorUserId, true)), 0, 6);
+    $remarks = 'Bulk transfer (' . $matchBy . ')';
+    foreach ($rows as $r) {
+        logInquiryAssignHistory([
+            'batch_id' => $batchId,
+            'action_type' => 'bulk_transfer',
+            'inquiry_id' => (int) ($r['id'] ?? 0),
+            'inquiry_no' => (string) ($r['inquiry_no'] ?? ''),
+            'from_created_by' => (int) ($r['created_by'] ?? 0),
+            'to_created_by' => $toUserId,
+            'from_assign_to' => (int) ($r['assign_to'] ?? 0),
+            'to_assign_to' => $toUserId,
+            'match_by' => $matchBy,
+            'remarks' => $remarks,
+            'transferred_by' => $actorUserId,
+        ], $conn);
+    }
+
+    $finalCount = $count > 0 ? $count : count($rows);
+    if ($finalCount > 0 && $toUserId > 0) {
+        if (!function_exists('notifyInquiryAssigned')) {
+            require_once __DIR__ . '/notification_helper.php';
+        }
+        // One notification per inquiry (not a single bulk summary)
+        foreach ($rows as $r) {
+            notifyInquiryAssigned(
+                (int) ($r['id'] ?? 0),
+                (string) ($r['inquiry_no'] ?? ''),
+                (string) ($r['customer_name'] ?? ''),
+                $toUserId,
+                $actorUserId
+            );
+        }
+    }
+
+    return [
+        'ok' => true,
+        'error' => '',
+        'count' => $finalCount,
+        'from_name' => (string) $users[$fromUserId],
+        'to_name' => (string) $users[$toUserId],
+        'batch_id' => $batchId,
+    ];
+}
+
+/**
+ * Transfer specific inquiry IDs to one sales person (Created By + Assign To).
+ * Admin-only use case from list multi-select.
+ *
+ * @param int[] $inquiryIds
+ * @return array{ok:bool,error:string,count:int,to_name:string,batch_id:string}
+ */
+function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 0)
+{
+    $toUserId = (int) $toUserId;
+    $actorUserId = (int) $actorUserId > 0 ? (int) $actorUserId : auditUserId();
+    $ids = [];
+    foreach ($inquiryIds as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $ids[$id] = $id;
+        }
+    }
+    $ids = array_values($ids);
+
+    if ($ids === []) {
+        return ['ok' => false, 'error' => 'Select at least one inquiry.', 'count' => 0, 'to_name' => '', 'batch_id' => ''];
+    }
+    if ($toUserId <= 0) {
+        return ['ok' => false, 'error' => 'Select the sales person to transfer to.', 'count' => 0, 'to_name' => '', 'batch_id' => ''];
+    }
+
+    $users = getInquiryUserOptions();
+    if (!isset($users[$toUserId])) {
+        return ['ok' => false, 'error' => 'Invalid To user.', 'count' => 0, 'to_name' => '', 'batch_id' => ''];
+    }
+
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $types = str_repeat('i', count($ids));
+    $sql = 'SELECT id, inquiry_no, customer_name, created_by, assign_to
+            FROM inquiries
+            WHERE status = 1 AND id IN (' . $placeholders . ')';
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$ids);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $rows = [];
+    while ($r = $res->fetch_assoc()) {
+        $rows[] = $r;
+    }
+    $stmt->close();
+
+    if ($rows === []) {
+        return [
+            'ok' => true,
+            'error' => '',
+            'count' => 0,
+            'to_name' => (string) $users[$toUserId],
+            'batch_id' => '',
+        ];
+    }
+
+    $updIds = [];
+    foreach ($rows as $r) {
+        $updIds[] = (int) $r['id'];
+    }
+    $ph2 = implode(',', array_fill(0, count($updIds), '?'));
+    $updSql = 'UPDATE inquiries
+               SET created_by = ?, assign_to = ?, updated_by = ?
+               WHERE status = 1 AND id IN (' . $ph2 . ')';
+    $updTypes = 'iii' . str_repeat('i', count($updIds));
+    $updParams = array_merge([$toUserId, $toUserId, $actorUserId], $updIds);
+    $upd = $conn->prepare($updSql);
+    $upd->bind_param($updTypes, ...$updParams);
+    $ok = $upd->execute();
+    $err = $upd->error;
+    $count = (int) $upd->affected_rows;
+    $upd->close();
+
+    if (!$ok) {
+        return ['ok' => false, 'error' => $err !== '' ? $err : 'Transfer failed.', 'count' => 0, 'to_name' => '', 'batch_id' => ''];
+    }
+
+    $batchId = 'SEL-' . date('YmdHis') . '-' . substr(md5(uniqid((string) $actorUserId, true)), 0, 6);
+    foreach ($rows as $r) {
+        logInquiryAssignHistory([
+            'batch_id' => $batchId,
+            'action_type' => 'selected_transfer',
+            'inquiry_id' => (int) ($r['id'] ?? 0),
+            'inquiry_no' => (string) ($r['inquiry_no'] ?? ''),
+            'from_created_by' => (int) ($r['created_by'] ?? 0),
+            'to_created_by' => $toUserId,
+            'from_assign_to' => (int) ($r['assign_to'] ?? 0),
+            'to_assign_to' => $toUserId,
+            'match_by' => 'selected',
+            'remarks' => 'Transfer selected from inquiry list',
+            'transferred_by' => $actorUserId,
+        ], $conn);
+    }
+
+    $finalCount = $count > 0 ? $count : count($rows);
+    if ($finalCount > 0) {
+        if (!function_exists('notifyInquiryAssigned')) {
+            require_once __DIR__ . '/notification_helper.php';
+        }
+        // One notification per inquiry (5 selected → 5 notifications)
+        foreach ($rows as $r) {
+            notifyInquiryAssigned(
+                (int) ($r['id'] ?? 0),
+                (string) ($r['inquiry_no'] ?? ''),
+                (string) ($r['customer_name'] ?? ''),
+                $toUserId,
+                $actorUserId
+            );
+        }
+    }
+
+    return [
+        'ok' => true,
+        'error' => '',
+        'count' => $finalCount,
+        'to_name' => (string) $users[$toUserId],
+        'batch_id' => $batchId,
+    ];
+}
+
+/**
+ * Non-admin (Sales Person etc.) sees only inquiries they created.
  */
 function canAccessInquiryRecord(array $row)
 {
@@ -971,13 +1503,7 @@ function canAccessInquiryRecord(array $row)
     if ($uid <= 0) {
         return false;
     }
-    if (!function_exists('getInquiryScopeUserIds')) {
-        require_once __DIR__ . '/permission_helper.php';
-    }
-    $scope = getInquiryScopeUserIds($uid);
-    $createdBy = (int) ($row['created_by'] ?? 0);
-    $assignTo = (int) ($row['assign_to'] ?? 0);
-    return in_array($createdBy, $scope, true) || in_array($assignTo, $scope, true);
+    return (int) ($row['created_by'] ?? 0) === $uid;
 }
 
 function inquiryAjaxListJson()
@@ -985,10 +1511,20 @@ function inquiryAjaxListJson()
     $conn = getDBConnection();
     ensureInquiryTables($conn);
 
+    if (!function_exists('isAdmin')) {
+        require_once __DIR__ . '/auth.php';
+    }
+    if (!function_exists('canAccess')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    $canBulkSelect = isAdmin() && canAccess('inquiry', 'edit');
+
     $q = trim((string) ($_POST['q'] ?? ''));
     $inquiryStatusId = (int) ($_POST['inquiry_status_id'] ?? 0);
     $followUpStatusId = (int) ($_POST['follow_up_status_id'] ?? 0);
     $inquirySourceId = (int) ($_POST['inquiry_source_id'] ?? 0);
+    $assignTo = (int) ($_POST['assign_to'] ?? 0);
+    $createdByFilter = (int) ($_POST['created_by'] ?? 0);
     $countryId = (int) ($_POST['country_id'] ?? 0);
     $stateId = (int) ($_POST['state_id'] ?? 0);
     $cityId = (int) ($_POST['city_id'] ?? 0);
@@ -1030,28 +1566,15 @@ function inquiryAjaxListJson()
         $params[] = date('Y-m-d');
     }
 
-    // Sales / role users: own + team (reports_to) created_by OR assign_to
+    // Sales / role users: only own created data
     if (!function_exists('isAdmin')) {
         require_once __DIR__ . '/auth.php';
     }
     if (!isAdmin()) {
-        if (!function_exists('getInquiryScopeUserIds')) {
-            require_once __DIR__ . '/permission_helper.php';
-        }
         $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $scopeIds = getInquiryScopeUserIds($uid);
-        if (empty($scopeIds)) {
-            $scopeIds = [$uid > 0 ? $uid : 0];
-        }
-        $ph = implode(',', array_fill(0, count($scopeIds), '?'));
-        $where[] = "(i.created_by IN ({$ph}) OR i.assign_to IN ({$ph}))";
-        $types .= str_repeat('i', count($scopeIds) * 2);
-        foreach ($scopeIds as $sid) {
-            $params[] = (int) $sid;
-        }
-        foreach ($scopeIds as $sid) {
-            $params[] = (int) $sid;
-        }
+        $where[] = 'i.created_by = ?';
+        $types .= 'i';
+        $params[] = $uid > 0 ? $uid : 0;
     }
 
     if ($inquiryStatusId > 0) {
@@ -1068,6 +1591,16 @@ function inquiryAjaxListJson()
         $where[] = 'i.inquiry_source_id = ?';
         $types .= 'i';
         $params[] = $inquirySourceId;
+    }
+    if ($assignTo > 0) {
+        $where[] = 'i.assign_to = ?';
+        $types .= 'i';
+        $params[] = $assignTo;
+    }
+    if ($createdByFilter > 0) {
+        $where[] = 'i.created_by = ?';
+        $types .= 'i';
+        $params[] = $createdByFilter;
     }
     if ($countryId > 0) {
         $where[] = 'i.country_id = ?';
@@ -1111,6 +1644,7 @@ function inquiryAjaxListJson()
     $countries = getMasterNameMap('countries');
     $states = getMasterNameMap('states');
     $cities = getMasterNameMap('cities');
+    $userNames = getInquiryUserOptions();
 
     $data = [];
     $sr = 1;
@@ -1125,95 +1659,142 @@ function inquiryAjaxListJson()
 
             $cityName = $cities[(int) ($row['city_id'] ?? 0)] ?? '';
             $stateName = $states[(int) ($row['state_id'] ?? 0)] ?? '';
-            $loc = trim($cityName . ($cityName && $stateName ? ', ' : '') . $stateName);
-            if ($loc === '') {
-                $loc = '<span class="crm-cell-empty">—</span>';
-            } else {
-                $loc = htmlspecialchars($loc);
-            }
+            $locText = trim($cityName . ($cityName && $stateName ? ', ' : '') . $stateName);
+            $phoneText = trim((string) ($row['phone'] ?? ''));
+            $createdById = (int) ($row['created_by'] ?? 0);
+            $assignToId = (int) ($row['assign_to'] ?? 0);
+            $createdByName = $userNames[$createdById] ?? '';
+            $assignToName = $userNames[$assignToId] ?? '';
 
+            $dateShow = formatDateDisplay($row['inquiry_date'] ?? '') ?: '—';
             $viewUrl = app_url('inquiry/view.php?id=' . $id);
             $convertUrl = app_url('inquiry/convert_customer.php?id=' . $id);
             $linkedCustomerId = (int) ($row['customer_id'] ?? 0);
             $escLabel = htmlspecialchars((string) $label);
-            $menuItems = '';
+            $lis = '';
             if ($canView) {
-                $menuItems .= '<a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
-                    . '<i class="fa-solid fa-eye"></i><span>View</span></a>';
+                $lis .= '<li role="none"><a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
+                    . '<i class="fa-solid fa-eye"></i><span>View</span></a></li>';
             }
             if ($isActive) {
                 if ($canEdit) {
-                    $menuItems .= '<a href="' . htmlspecialchars($editUrl) . '" class="crm-action-item" role="menuitem">'
-                        . '<i class="fa-solid fa-pen"></i><span>Edit</span></a>';
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars($editUrl) . '" class="crm-action-item" role="menuitem">'
+                        . '<i class="fa-solid fa-pen"></i><span>Edit</span></a></li>';
+                    $lis .= '<li role="none"><button type="button" class="crm-action-item js-add-followup"'
+                        . ' data-id="' . $id . '"'
+                        . ' data-inq-no="' . htmlspecialchars((string) ($row['inquiry_no'] ?? '')) . '"'
+                        . ' data-inq-date="' . htmlspecialchars($dateShow) . '"'
+                        . ' data-customer="' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '"'
+                        . ' data-phone="' . htmlspecialchars($phoneText) . '"'
+                        . ' data-company="' . htmlspecialchars((string) ($row['company_name'] ?? '')) . '"'
+                        . ' data-inquiry-status-id="' . (int) ($row['inquiry_status_id'] ?? 0) . '"'
+                        . ' data-follow-up-status-id="' . (int) ($row['follow_up_status_id'] ?? 0) . '"'
+                        . ' role="menuitem">'
+                        . '<i class="fa-solid fa-clock-rotate-left"></i><span>Add Follow-Up</span></button></li>';
                 }
                 if ($linkedCustomerId > 0 && (canAccess('customers', 'view') || $canView)) {
-                    $menuItems .= '<a href="' . htmlspecialchars(app_url('customers/view.php?id=' . $linkedCustomerId)) . '" class="crm-action-item is-success" role="menuitem">'
-                        . '<i class="fa-solid fa-user-check"></i><span>View Customer</span></a>';
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars(app_url('customers/view.php?id=' . $linkedCustomerId)) . '" class="crm-action-item is-success" role="menuitem">'
+                        . '<i class="fa-solid fa-user-check"></i><span>View Customer</span></a></li>';
                 } elseif ($canConvert && $linkedCustomerId <= 0) {
-                    $menuItems .= '<a href="' . htmlspecialchars($convertUrl) . '" class="crm-action-item js-convert-customer" role="menuitem">'
-                        . '<i class="fa-solid fa-user-plus"></i><span>Convert to Customer</span></a>';
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars($convertUrl) . '" class="crm-action-item js-convert-customer" role="menuitem">'
+                        . '<i class="fa-solid fa-user-plus"></i><span>Convert to Customer</span></a></li>';
                 }
                 if ($canDelete) {
-                    $menuItems .= '<a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                        . '<i class="fa-solid fa-trash"></i><span>Delete</span></a>';
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
+                        . '<i class="fa-solid fa-trash"></i><span>Delete</span></a></li>';
                 }
             } else {
-                $menuItems .= '<span class="crm-action-item is-muted" role="menuitem">'
-                    . '<i class="fa-solid fa-ban"></i><span>Deleted</span></span>';
+                $lis .= '<li role="none"><span class="crm-action-item is-muted" role="menuitem">'
+                    . '<i class="fa-solid fa-ban"></i><span>Deleted</span></span></li>';
                 if ($canDelete) {
-                    $menuItems .= '<a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                        . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a>';
+                    $lis .= '<li role="none"><a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
+                        . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a></li>';
                 }
             }
 
-            if ($menuItems === '') {
+            if ($lis === '') {
                 $actions = '<span class="crm-cell-empty">—</span>';
             } else {
-                $actions = '<div class="crm-action-menu" onclick="event.stopPropagation();">'
+                $actions = '<div class="crm-action-menu">'
                     . '<button type="button" class="crm-action-dots" title="Actions" aria-label="Actions" aria-expanded="false" aria-haspopup="true">'
                     . '<i class="fa-solid fa-ellipsis-vertical"></i>'
                     . '</button>'
-                    . '<div class="crm-action-dropdown" role="menu" hidden>' . $menuItems . '</div>'
+                    . '<ul class="crm-action-dropdown" role="menu" hidden>' . $lis . '</ul>'
                     . '</div>';
             }
 
-            $dateShow = formatDateDisplay($row['inquiry_date'] ?? '') ?: '—';
             $statusKey = (int) ($row['inquiry_status_id'] ?? 0);
             $fuKey = (int) ($row['follow_up_status_id'] ?? 0);
             $sourceKey = (int) ($row['inquiry_source_id'] ?? 0);
 
-            $companyHtml = $row['company_name'] !== null && $row['company_name'] !== ''
-                ? '<span class="crm-company-cell">' . htmlspecialchars((string) $row['company_name']) . '</span>'
-                : '<span class="crm-cell-empty">—</span>';
-            $phoneHtml = $row['phone'] !== null && $row['phone'] !== ''
-                ? '<span class="crm-phone-cell"><i class="fa-solid fa-phone"></i>' . htmlspecialchars((string) $row['phone']) . '</span>'
-                : '<span class="crm-cell-empty">—</span>';
+            $customerName = trim((string) ($row['customer_name'] ?? ''));
+            $companyName = trim((string) ($row['company_name'] ?? ''));
+            if ($customerName === '' && $companyName === '') {
+                $customerCompanyHtml = '<span class="crm-cell-empty">—</span>';
+            } else {
+                $ccParts = [];
+                if ($customerName !== '') {
+                    $ccParts[] = '<span class="crm-name-cell">' . htmlspecialchars($customerName) . '</span>';
+                }
+                if ($companyName !== '') {
+                    $ccParts[] = '<span class="crm-company-cell">' . htmlspecialchars($companyName) . '</span>';
+                }
+                $customerCompanyHtml = '<div class="crm-customer-company-cell">' . implode('', $ccParts) . '</div>';
+            }
+            if ($phoneText === '' && $locText === '') {
+                $phoneLocHtml = '<span class="crm-cell-empty">—</span>';
+            } else {
+                $phoneLocParts = [];
+                if ($phoneText !== '') {
+                    $phoneLocParts[] = '<span class="crm-phone-cell"><i class="fa-solid fa-phone"></i>'
+                        . htmlspecialchars($phoneText) . '</span>';
+                }
+                if ($locText !== '') {
+                    $phoneLocParts[] = '<span class="crm-loc-cell"><i class="fa-solid fa-location-dot"></i>'
+                        . htmlspecialchars($locText) . '</span>';
+                }
+                $phoneLocHtml = '<div class="crm-phone-loc-cell">' . implode('', $phoneLocParts) . '</div>';
+            }
             $dateHtml = '<span class="crm-date-cell">' . htmlspecialchars($dateShow) . '</span>';
+            $createdByHtml = $createdByName !== ''
+                ? '<span class="crm-user-cell">' . htmlspecialchars($createdByName) . '</span>'
+                : '<span class="crm-cell-empty">—</span>';
+            $assignToHtml = $assignToName !== ''
+                ? '<span class="crm-user-cell">' . htmlspecialchars($assignToName) . '</span>'
+                : '<span class="crm-cell-empty">—</span>';
 
-            $data[] = [
-                '<span class="crm-sr">' . ($sr++) . '</span>',
-                '<span class="code-badge crm-inq-no">' . htmlspecialchars((string) $row['inquiry_no']) . '</span>',
-                $dateHtml,
-                '<span class="crm-name-cell">' . htmlspecialchars((string) $row['customer_name']) . '</span>',
-                $companyHtml,
-                $phoneHtml,
-                $loc === '<span class="crm-cell-empty">—</span>'
-                    ? $loc
-                    : '<span class="crm-loc-cell"><i class="fa-solid fa-location-dot"></i>' . $loc . '</span>',
-                inquirySourceBadge($sourceKey),
-                ($canEdit && $isActive)
-                    ? inquiryGridStatusSelectHtml($id, 'inquiry_status_id', $statusKey, $inqStatusRows, false)
-                    : inquiryStatusBadge($statusKey),
-                ($canEdit && $isActive)
-                    ? inquiryGridStatusSelectHtml($id, 'follow_up_status_id', $fuKey, $fuStatusRows, true)
-                    : followUpStatusBadge($fuKey),
-                $actions,
-            ];
+            $rowData = [];
+            if ($canBulkSelect) {
+                if ($isActive) {
+                    $rowData[] = '<label class="crm-inq-check-wrap">'
+                        . '<input type="checkbox" class="js-inq-select" value="' . $id . '" data-id="' . $id . '">'
+                        . '</label>';
+                } else {
+                    $rowData[] = '<span class="crm-cell-empty">—</span>';
+                }
+            }
+            $rowData[] = '<span class="crm-sr">' . ($sr++) . '</span>';
+            $rowData[] = '<span class="code-badge crm-inq-no">' . htmlspecialchars((string) $row['inquiry_no']) . '</span>';
+            $rowData[] = $dateHtml;
+            $rowData[] = $customerCompanyHtml;
+            $rowData[] = $phoneLocHtml;
+            $rowData[] = inquirySourceBadge($sourceKey);
+            $rowData[] = ($canEdit && $isActive)
+                ? inquiryGridStatusSelectHtml($id, 'inquiry_status_id', $statusKey, $inqStatusRows, false)
+                : inquiryStatusBadge($statusKey);
+            $rowData[] = ($canEdit && $isActive)
+                ? inquiryGridStatusSelectHtml($id, 'follow_up_status_id', $fuKey, $fuStatusRows, true)
+                : followUpStatusBadge($fuKey);
+            $rowData[] = $createdByHtml;
+            $rowData[] = $assignToHtml;
+            $rowData[] = $actions;
+
+            $data[] = $rowData;
         }
     }
     if ($stmt) {
         $stmt->close();
     }
 
-    return ['data' => $data];
+    return ['data' => $data, 'can_select' => $canBulkSelect];
 }

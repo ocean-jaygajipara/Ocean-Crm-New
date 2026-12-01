@@ -66,6 +66,7 @@ $filterCascade = [
     'states' => [],
     'cities' => [],
     'product_subcategories' => [],
+    'products' => [],
 ];
 foreach (getActiveMasterRows('states', 'name ASC') as $r) {
     $filterCascade['states'][] = [
@@ -83,6 +84,13 @@ foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
 }
 foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
     $filterCascade['product_subcategories'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'product_category_id' => (int) ($r['product_category_id'] ?? 0),
+    ];
+}
+foreach (getActiveMasterRows('products', 'name ASC') as $r) {
+    $filterCascade['products'][] = [
         'id' => (int) $r['id'],
         'name' => (string) $r['name'],
         'product_category_id' => (int) ($r['product_category_id'] ?? 0),

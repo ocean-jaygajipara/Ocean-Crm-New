@@ -113,7 +113,10 @@ try {
             </div>
 
             <div class="header-notify" id="headerNotify"
-                 data-ajax-url="<?php echo htmlspecialchars(app_url('notifications/ajax.php')); ?>">
+                 data-user-id="<?php echo (int) ($_SESSION['user_id'] ?? 0); ?>"
+                 data-ajax-url="<?php echo htmlspecialchars(app_url('notifications/ajax.php')); ?>"
+                 data-icon-url="<?php echo htmlspecialchars(app_full_url('assets/images/fav.png')); ?>"
+                 data-sw-url="<?php echo htmlspecialchars(app_url('assets/js/notify_sw.js')); ?>">
                 <button type="button"
                         class="header-bell-btn"
                         id="headerBellBtn"
@@ -131,6 +134,7 @@ try {
                     <div class="header-notify-head">
                         <strong>Notifications</strong>
                         <div class="header-notify-head-links">
+                            <a href="#" id="headerNotifyEnableBrowser" hidden>Enable alerts</a>
                             <a href="#" id="headerNotifyMarkAll">Mark all read</a>
                         </div>
                     </div>
@@ -139,11 +143,22 @@ try {
                             <div class="header-notify-empty">No new notifications</div>
                         <?php else: ?>
                             <?php foreach ($headerNotifyItems as $n): ?>
+                                <?php
+                                $ntype = (string) ($n['type'] ?? '');
+                                $nico = 'fa-bell';
+                                if ($ntype === 'inquiry_added') {
+                                    $nico = 'fa-clipboard-question';
+                                } elseif ($ntype === 'inquiry_assigned') {
+                                    $nico = 'fa-user-check';
+                                } elseif ($ntype === 'follow_up_added' || $ntype === 'follow_up_reminder') {
+                                    $nico = 'fa-clock-rotate-left';
+                                }
+                                ?>
                                 <a class="header-notify-item<?php echo empty($n['is_read']) ? ' is-unread' : ''; ?>"
                                    href="<?php echo htmlspecialchars($n['link'] !== '' ? $n['link'] : '#'); ?>"
                                    data-id="<?php echo (int) $n['id']; ?>">
                                     <span class="header-notify-ico">
-                                        <i class="fa-solid <?php echo ($n['type'] ?? '') === 'inquiry_added' ? 'fa-clipboard-question' : 'fa-bell'; ?>"></i>
+                                        <i class="fa-solid <?php echo $nico; ?>"></i>
                                     </span>
                                     <span class="header-notify-meta">
                                         <strong><?php echo htmlspecialchars($n['title']); ?></strong>

@@ -19,8 +19,7 @@ if ($id <= 0) {
     if ($ajax) {
         jsonResponse(['ok' => false, 'message' => 'Invalid record.'], 400);
     }
-    header('Location: ' . app_url('inquiry/index.php'));
-    exit;
+    dbRedirect(app_url('inquiry/index.php'));
 }
 
 $row = getInquiryRow($id);
@@ -28,8 +27,7 @@ if (!$row || !canAccessInquiryRecord($row)) {
     if ($ajax) {
         jsonResponse(['ok' => false, 'message' => 'Access denied.'], 403);
     }
-    header('Location: ' . app_url('inquiry/index.php'));
-    exit;
+    dbRedirect(app_url('inquiry/index.php'));
 }
 
 $ok = restoreInquiry($id);
@@ -45,5 +43,4 @@ if ($ajax) {
     ]);
 }
 
-header('Location: ' . app_url('inquiry/index.php?msg=restored'));
-exit;
+dbRedirect(app_url('inquiry/index.php?msg=restored'));

@@ -44,19 +44,10 @@ try {
     $scopeTypes = '';
     $scopeParams = [];
     if ($canInquiryView && !isAdmin()) {
-        $scopeIds = getInquiryScopeUserIds((int) ($_SESSION['user_id'] ?? 0));
-        if (empty($scopeIds)) {
-            $scopeIds = [(int) ($_SESSION['user_id'] ?? 0)];
-        }
-        $ph = implode(',', array_fill(0, count($scopeIds), '?'));
-        $scopeSql = " AND (created_by IN ({$ph}) OR assign_to IN ({$ph}))";
-        $scopeTypes = str_repeat('i', count($scopeIds) * 2);
-        foreach ($scopeIds as $sid) {
-            $scopeParams[] = (int) $sid;
-        }
-        foreach ($scopeIds as $sid) {
-            $scopeParams[] = (int) $sid;
-        }
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $scopeSql = ' AND created_by = ?';
+        $scopeTypes = 'i';
+        $scopeParams = [$uid > 0 ? $uid : 0];
     }
 
     $runCount = static function (mysqli $conn, $sql, $types = '', array $params = []) {
@@ -419,6 +410,10 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
                 <a class="dash-shortcut is-add" href="<?php echo app_url('masters/inquiry_sources/edit.php'); ?>">
                     <i class="fa-solid fa-plus"></i>
                     <span>Add Source</span>
+                </a>
+                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/customer_types/edit.php'); ?>">
+                    <i class="fa-solid fa-user-tag"></i>
+                    <span>Add Customer Type</span>
                 </a>
                 <?php endif; ?>
             </div>

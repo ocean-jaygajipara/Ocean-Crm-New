@@ -7,6 +7,32 @@
 require_once __DIR__ . '/../config/database.php';
 
 /**
+ * Logged-in user id for audit columns (safe without auth.php)
+ */
+function auditUserId()
+{
+    return (int) ($_SESSION['user_id'] ?? 0);
+}
+
+/**
+ * Bump when schema / rename / required columns change.
+ * Stored in a local file (not a DB column) so sync can skip heavy work.
+ */
+function getDbSchemaVersion()
+{
+    return 15; // seed default master_follow_up_reasons when empty
+}
+
+function dbSchemaStampPath()
+{
+    $dir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir . DIRECTORY_SEPARATOR . 'db_schema.version';
+}
+
+/**
  * Full schema definitions (used tables only)
  */
 function getDbSchemaSql()
@@ -24,6 +50,8 @@ function getDbSchemaSql()
                 inquiry_no_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
                 employee_code_prefix VARCHAR(40) NOT NULL DEFAULT 'EMP',
                 employee_code_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
+                customer_code_prefix VARCHAR(40) NOT NULL DEFAULT 'CUST',
+                customer_code_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
                 phone_max_length INT NOT NULL DEFAULT 15,
                 header_details TEXT DEFAULT NULL,
                 footer_details TEXT DEFAULT NULL,
@@ -35,7 +63,12 @@ function getDbSchemaSql()
                 pincode VARCHAR(20) DEFAULT NULL,
                 gstin VARCHAR(30) DEFAULT NULL,
                 website VARCHAR(150) DEFAULT NULL,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'users' =>
@@ -49,11 +82,26 @@ function getDbSchemaSql()
                 role_id INT NULL,
                 employee_id INT NULL,
                 reports_to INT NOT NULL DEFAULT 0,
+                designation_id INT NOT NULL DEFAULT 0,
+                country_id INT NOT NULL DEFAULT 0,
+                state_id INT NOT NULL DEFAULT 0,
+                city_id INT NOT NULL DEFAULT 0,
+                area_id INT NOT NULL DEFAULT 0,
+                address VARCHAR(255) DEFAULT NULL,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_users_role (role_id),
                 INDEX idx_users_employee (employee_id),
-                INDEX idx_users_reports_to (reports_to)
+                INDEX idx_users_reports_to (reports_to),
+                INDEX idx_users_designation (designation_id),
+                INDEX idx_users_country (country_id),
+                INDEX idx_users_state (state_id),
+                INDEX idx_users_city (city_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'roles' =>
@@ -63,8 +111,12 @@ function getDbSchemaSql()
                 code VARCHAR(50) DEFAULT NULL,
                 description TEXT DEFAULT NULL,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 UNIQUE KEY uq_roles_name (name),
                 INDEX idx_roles_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -79,116 +131,154 @@ function getDbSchemaSql()
                 can_add TINYINT(1) NOT NULL DEFAULT 0,
                 can_edit TINYINT(1) NOT NULL DEFAULT 0,
                 can_delete TINYINT(1) NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 UNIQUE KEY uq_role_mod_dept (role_id, module_key, department_id),
                 INDEX idx_rp_role (role_id),
                 INDEX idx_rp_module (module_key),
                 INDEX idx_rp_dept (department_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'countries' =>
-            "CREATE TABLE IF NOT EXISTS countries (
+        'master_countries' =>
+            "CREATE TABLE IF NOT EXISTS master_countries (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(10) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_countries_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'states' =>
-            "CREATE TABLE IF NOT EXISTS states (
+        'master_states' =>
+            "CREATE TABLE IF NOT EXISTS master_states (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 country_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_states_status (status),
                 INDEX idx_states_country (country_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'cities' =>
-            "CREATE TABLE IF NOT EXISTS cities (
+        'master_cities' =>
+            "CREATE TABLE IF NOT EXISTS master_cities (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 state_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_cities_status (status),
                 INDEX idx_cities_state (state_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'areas' =>
-            "CREATE TABLE IF NOT EXISTS areas (
+        'master_areas' =>
+            "CREATE TABLE IF NOT EXISTS master_areas (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 city_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_areas_status (status),
                 INDEX idx_areas_city (city_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'departments' =>
-            "CREATE TABLE IF NOT EXISTS departments (
+        'master_departments' =>
+            "CREATE TABLE IF NOT EXISTS master_departments (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_departments_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'designations' =>
-            "CREATE TABLE IF NOT EXISTS designations (
+        'master_designations' =>
+            "CREATE TABLE IF NOT EXISTS master_designations (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 department_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_designations_status (status),
                 INDEX idx_designations_dept (department_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'product_categories' =>
-            "CREATE TABLE IF NOT EXISTS product_categories (
+        'master_product_categories' =>
+            "CREATE TABLE IF NOT EXISTS master_product_categories (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_product_categories_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'product_subcategories' =>
-            "CREATE TABLE IF NOT EXISTS product_subcategories (
+        'master_product_subcategories' =>
+            "CREATE TABLE IF NOT EXISTS master_product_subcategories (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 product_category_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_product_subcategories_status (status),
                 INDEX idx_product_subcategories_cat (product_category_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'products' =>
-            "CREATE TABLE IF NOT EXISTS products (
+        'master_products' =>
+            "CREATE TABLE IF NOT EXISTS master_products (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 product_category_id INT NOT NULL DEFAULT 0,
                 product_subcategory_id INT NOT NULL DEFAULT 0,
@@ -199,15 +289,38 @@ function getDbSchemaSql()
                 description TEXT DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_products_status (status),
                 INDEX idx_products_cat (product_category_id),
                 INDEX idx_products_sub (product_subcategory_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'inquiry_statuses' =>
-            "CREATE TABLE IF NOT EXISTS inquiry_statuses (
+        'master_product_variants' =>
+            "CREATE TABLE IF NOT EXISTS master_product_variants (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                product_id INT NOT NULL DEFAULT 0,
+                name VARCHAR(150) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                sort_order INT NOT NULL DEFAULT 0,
+                status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_product_variants_status (status),
+                INDEX idx_product_variants_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_inquiry_statuses' =>
+            "CREATE TABLE IF NOT EXISTS master_inquiry_statuses (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
@@ -215,15 +328,51 @@ function getDbSchemaSql()
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_inquiry_statuses_status (status),
                 INDEX idx_inquiry_statuses_sort (sort_order),
                 INDEX idx_inquiry_statuses_default (is_default)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'follow_up_statuses' =>
-            "CREATE TABLE IF NOT EXISTS follow_up_statuses (
+        'master_follow_up_reasons' =>
+            "CREATE TABLE IF NOT EXISTS master_follow_up_reasons (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_fu_reasons_status (status),
+                INDEX idx_fu_reasons_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_follow_up_through' =>
+            "CREATE TABLE IF NOT EXISTS master_follow_up_through (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_fu_through_status (status),
+                INDEX idx_fu_through_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_follow_up_statuses' =>
+            "CREATE TABLE IF NOT EXISTS master_follow_up_statuses (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
@@ -231,15 +380,19 @@ function getDbSchemaSql()
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_follow_up_statuses_status (status),
                 INDEX idx_follow_up_statuses_sort (sort_order),
                 INDEX idx_follow_up_statuses_default (is_default)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'inquiry_sources' =>
-            "CREATE TABLE IF NOT EXISTS inquiry_sources (
+        'master_inquiry_sources' =>
+            "CREATE TABLE IF NOT EXISTS master_inquiry_sources (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
@@ -247,22 +400,30 @@ function getDbSchemaSql()
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_inquiry_sources_status (status),
                 INDEX idx_inquiry_sources_sort (sort_order),
                 INDEX idx_inquiry_sources_default (is_default)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
-        'customer_types' =>
-            "CREATE TABLE IF NOT EXISTS customer_types (
+        'master_customer_types' =>
+            "CREATE TABLE IF NOT EXISTS master_customer_types (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_customer_types_status (status),
                 INDEX idx_customer_types_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -287,12 +448,15 @@ function getDbSchemaSql()
                 follow_up_status_id INT NOT NULL DEFAULT 0,
                 inquiry_source_id INT NOT NULL DEFAULT 0,
                 follow_up_date DATE DEFAULT NULL,
-                created_by INT NOT NULL DEFAULT 0,
                 assign_to INT NOT NULL DEFAULT 0,
                 customer_id INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 UNIQUE KEY uq_inquiries_no (inquiry_no),
                 INDEX idx_inquiries_status (status),
                 INDEX idx_inquiries_inq_status (inquiry_status_id),
@@ -308,10 +472,39 @@ function getDbSchemaSql()
                 INDEX idx_inquiries_city (city_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'inquiry_follow_ups' =>
+            "CREATE TABLE IF NOT EXISTS inquiry_follow_ups (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                inquiry_id INT NOT NULL,
+                company_name VARCHAR(200) DEFAULT NULL,
+                follow_up_date DATE NOT NULL,
+                follow_up_time TIME DEFAULT NULL,
+                follow_up_status_id INT NOT NULL DEFAULT 0,
+                follow_up_reason_id INT NOT NULL DEFAULT 0,
+                follow_up_through_id INT NOT NULL DEFAULT 0,
+                follow_up_through VARCHAR(40) DEFAULT NULL,
+                follow_up_details TEXT DEFAULT NULL,
+                inquiry_status_id INT NOT NULL DEFAULT 0,
+                notes TEXT DEFAULT NULL,
+                reminder_at DATETIME DEFAULT NULL,
+                reminder_sent TINYINT(1) NOT NULL DEFAULT 0,
+                status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_fu_inquiry (inquiry_id),
+                INDEX idx_fu_date (follow_up_date),
+                INDEX idx_fu_reminder (reminder_at, reminder_sent),
+                INDEX idx_fu_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'customers' =>
             "CREATE TABLE IF NOT EXISTS customers (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                customer_no VARCHAR(40) NOT NULL,
+                customer_code VARCHAR(40) NOT NULL,
                 customer_type_id INT NOT NULL DEFAULT 0,
                 customer_name VARCHAR(150) NOT NULL,
                 company_name VARCHAR(150) DEFAULT NULL,
@@ -326,11 +519,14 @@ function getDbSchemaSql()
                 address VARCHAR(255) DEFAULT NULL,
                 remarks TEXT DEFAULT NULL,
                 inquiry_id INT NOT NULL DEFAULT 0,
-                created_by INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                UNIQUE KEY uq_customers_no (customer_no),
+                deleted_at DATETIME NULL DEFAULT NULL,
+                UNIQUE KEY uq_customers_code (customer_code),
                 INDEX idx_customers_status (status),
                 INDEX idx_customers_type (customer_type_id),
                 INDEX idx_customers_inquiry (inquiry_id),
@@ -346,7 +542,12 @@ function getDbSchemaSql()
                 qty DECIMAL(12,2) NOT NULL DEFAULT 1.00,
                 requirements VARCHAR(500) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_inquiry_products_inq (inquiry_id),
                 INDEX idx_inquiry_products_product (product_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -363,7 +564,11 @@ function getDbSchemaSql()
                 ref_id INT NOT NULL DEFAULT 0,
                 is_read TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 INDEX idx_notifications_user_read (user_id, is_read),
                 INDEX idx_notifications_created (created_at),
                 INDEX idx_notifications_ref (ref_type, ref_id)
@@ -378,10 +583,43 @@ function getDbSchemaSql()
                 device_info VARCHAR(255) DEFAULT NULL,
                 expires_at DATETIME DEFAULT NULL,
                 last_used_at DATETIME DEFAULT NULL,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
                 UNIQUE KEY uq_api_tokens_token (token),
                 INDEX idx_api_tokens_user (user_id),
                 INDEX idx_api_tokens_expires (expires_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'inquiry_assign_history' =>
+            "CREATE TABLE IF NOT EXISTS inquiry_assign_history (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                batch_id VARCHAR(40) NOT NULL DEFAULT '',
+                action_type VARCHAR(30) NOT NULL DEFAULT 'assign',
+                inquiry_id INT NOT NULL DEFAULT 0,
+                inquiry_no VARCHAR(40) DEFAULT NULL,
+                from_created_by INT NOT NULL DEFAULT 0,
+                to_created_by INT NOT NULL DEFAULT 0,
+                from_assign_to INT NOT NULL DEFAULT 0,
+                to_assign_to INT NOT NULL DEFAULT 0,
+                match_by VARCHAR(20) NOT NULL DEFAULT '',
+                remarks VARCHAR(255) DEFAULT NULL,
+                transferred_by INT NOT NULL DEFAULT 0,
+                status TINYINT(1) NOT NULL DEFAULT 1,
+                created_by INT NOT NULL DEFAULT 0,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                INDEX idx_inq_assign_hist_inq (inquiry_id),
+                INDEX idx_inq_assign_hist_batch (batch_id),
+                INDEX idx_inq_assign_hist_action (action_type),
+                INDEX idx_inq_assign_hist_created (created_at),
+                INDEX idx_inq_assign_hist_by (transferred_by)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
@@ -399,38 +637,100 @@ function getDbExpectedTables()
  */
 function getDbLegacyRenameMap()
 {
+    // Old / bare master names → master_* (module-name based)
     return [
-        'crm_countries'    => 'countries',
-        'crm_states'       => 'states',
-        'crm_cities'       => 'cities',
-        'crm_areas'        => 'areas',
-        'crm_departments'  => 'departments',
-        'crm_designations' => 'designations',
+        'crm_countries'    => 'master_countries',
+        'crm_states'       => 'master_states',
+        'crm_cities'       => 'master_cities',
+        'crm_areas'        => 'master_areas',
+        'crm_departments'  => 'master_departments',
+        'crm_designations' => 'master_designations',
+        'countries'              => 'master_countries',
+        'states'                 => 'master_states',
+        'cities'                 => 'master_cities',
+        'areas'                  => 'master_areas',
+        'departments'            => 'master_departments',
+        'designations'           => 'master_designations',
+        'inquiry_statuses'       => 'master_inquiry_statuses',
+        'follow_up_statuses'     => 'master_follow_up_statuses',
+        'follow_up_reasons'      => 'master_follow_up_reasons',
+        'follow_up_through'      => 'master_follow_up_through',
+        'inquiry_sources'        => 'master_inquiry_sources',
+        'customer_types'         => 'master_customer_types',
+        'product_categories'     => 'master_product_categories',
+        'product_subcategories'  => 'master_product_subcategories',
+        'products'               => 'master_products',
+        'product_variants'       => 'master_product_variants',
     ];
 }
 
 function dbTableExists(mysqli $conn, $table)
 {
+    if (!isset($GLOBALS['__db_table_exists_cache']) || !is_array($GLOBALS['__db_table_exists_cache'])) {
+        $GLOBALS['__db_table_exists_cache'] = [];
+    }
     $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
     if ($table === '') {
         return false;
     }
+    if (array_key_exists($table, $GLOBALS['__db_table_exists_cache'])) {
+        return (bool) $GLOBALS['__db_table_exists_cache'][$table];
+    }
     $res = $conn->query("SHOW TABLES LIKE '{$table}'");
-    return $res && $res->num_rows > 0;
+    $GLOBALS['__db_table_exists_cache'][$table] = ($res && $res->num_rows > 0);
+    return (bool) $GLOBALS['__db_table_exists_cache'][$table];
+}
+
+function dbTableExistsCacheClear($table = null)
+{
+    if (!isset($GLOBALS['__db_table_exists_cache']) || !is_array($GLOBALS['__db_table_exists_cache'])) {
+        $GLOBALS['__db_table_exists_cache'] = [];
+        return;
+    }
+    if ($table === null) {
+        $GLOBALS['__db_table_exists_cache'] = [];
+        return;
+    }
+    unset($GLOBALS['__db_table_exists_cache'][$table]);
+}
+
+function dbTableColumnsCacheClear($table = null)
+{
+    if (!isset($GLOBALS['__db_table_columns_cache']) || !is_array($GLOBALS['__db_table_columns_cache'])) {
+        $GLOBALS['__db_table_columns_cache'] = [];
+        return;
+    }
+    if ($table === null) {
+        $GLOBALS['__db_table_columns_cache'] = [];
+        return;
+    }
+    unset($GLOBALS['__db_table_columns_cache'][$table]);
 }
 
 function dbTableColumns(mysqli $conn, $table)
 {
+    if (!isset($GLOBALS['__db_table_columns_cache']) || !is_array($GLOBALS['__db_table_columns_cache'])) {
+        $GLOBALS['__db_table_columns_cache'] = [];
+    }
+    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    if ($table === '') {
+        return [];
+    }
+    if (isset($GLOBALS['__db_table_columns_cache'][$table])) {
+        return $GLOBALS['__db_table_columns_cache'][$table];
+    }
     $cols = [];
     if (!dbTableExists($conn, $table)) {
+        $GLOBALS['__db_table_columns_cache'][$table] = $cols;
         return $cols;
     }
-    $res = $conn->query('SHOW COLUMNS FROM `' . preg_replace('/[^a-z0-9_]/', '', $table) . '`');
+    $res = $conn->query('SHOW COLUMNS FROM `' . $table . '`');
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $cols[] = $row['Field'];
         }
     }
+    $GLOBALS['__db_table_columns_cache'][$table] = $cols;
     return $cols;
 }
 
@@ -443,9 +743,58 @@ function dbAddColumnIfMissing(mysqli $conn, $table, $column, $definition, array 
             'type' => $ok ? 'ok' : 'error',
             'msg'  => ($ok ? 'Added column' : 'Failed column') . " {$table}.{$column}" . ($ok ? '' : (': ' . $conn->error)),
         ];
+        if ($ok) {
+            dbTableColumnsCacheClear($table);
+        }
         return (bool) $ok;
     }
     return true;
+}
+
+/**
+ * Is schema already synced to current code version? (file stamp + sanity check)
+ */
+function dbIsSchemaCurrent(mysqli $conn)
+{
+    $path = dbSchemaStampPath();
+    if (!is_file($path)) {
+        return false;
+    }
+    $fileVer = (int) trim((string) @file_get_contents($path));
+    if ($fileVer !== (int) getDbSchemaVersion()) {
+        return false;
+    }
+    // Sanity: master tables renamed & latest master/follow-up tables present
+    if (
+        !dbTableExists($conn, 'master_countries')
+        || !dbTableExists($conn, 'master_product_variants')
+        || !dbTableExists($conn, 'master_follow_up_reasons')
+        || !dbTableExists($conn, 'master_follow_up_through')
+        || !dbTableExists($conn, 'inquiry_follow_ups')
+        || !dbTableExists($conn, 'company_settings')
+    ) {
+        return false;
+    }
+    $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
+    return in_array('follow_up_reason_id', $fuCols, true)
+        && in_array('follow_up_through', $fuCols, true)
+        && in_array('follow_up_details', $fuCols, true)
+        && in_array('inquiry_status_id', $fuCols, true)
+        && in_array('company_name', $fuCols, true);
+}
+
+/**
+ * Persist schema stamp after a successful full sync (local file, not DB)
+ */
+function dbMarkSchemaCurrent(mysqli $conn, array &$log)
+{
+    $ver = (int) getDbSchemaVersion();
+    $path = dbSchemaStampPath();
+    $ok = @file_put_contents($path, (string) $ver) !== false;
+    $log[] = [
+        'type' => $ok ? 'ok' : 'error',
+        'msg'  => ($ok ? 'Schema stamp set to ' : 'Failed schema stamp ') . $ver,
+    ];
 }
 
 function dbDropColumnIfExists(mysqli $conn, $table, $column, array &$log)
@@ -460,6 +809,9 @@ function dbDropColumnIfExists(mysqli $conn, $table, $column, array &$log)
         return true;
     }
     $ok = $conn->query("ALTER TABLE `{$table}` DROP COLUMN `{$column}`");
+    if ($ok) {
+        dbTableColumnsCacheClear($table);
+    }
     $log[] = [
         'type' => $ok ? 'ok' : 'error',
         'msg'  => ($ok ? 'Dropped column' : 'Failed drop') . " {$table}.{$column}" . ($ok ? '' : (': ' . $conn->error)),
@@ -474,8 +826,24 @@ function dbDropColumnIfExists(mysqli $conn, $table, $column, array &$log)
  */
 function syncDatabase($conn = null, $withSeed = true)
 {
+    // One full schema pass per PHP request (page refresh was slow due to repeated syncs)
+    static $synced = false;
+    static $lastLog = [];
+    static $lastOk = true;
+    if ($synced) {
+        return ['ok' => $lastOk, 'log' => $lastLog];
+    }
+
     if ($conn === null) {
         $conn = getDBConnection();
+    }
+
+    // Fast path: schema already current — skip hundreds of SHOW/ALTER queries
+    if (dbIsSchemaCurrent($conn)) {
+        $synced = true;
+        $lastOk = true;
+        $lastLog = [['type' => 'ok', 'msg' => 'Schema current (v' . getDbSchemaVersion() . ')']];
+        return ['ok' => true, 'log' => $lastLog];
     }
 
     $log = [];
@@ -492,6 +860,12 @@ function syncDatabase($conn = null, $withSeed = true)
                 'msg'  => ($ok ? 'Renamed' : 'Rename failed') . " {$old} → {$new}" . ($ok ? '' : (': ' . $conn->error)),
             ];
             $okAll = $okAll && $ok;
+            if ($ok) {
+                dbTableExistsCacheClear($old);
+                dbTableExistsCacheClear($new);
+                dbTableColumnsCacheClear($old);
+                dbTableColumnsCacheClear($new);
+            }
         }
     }
 
@@ -503,6 +877,10 @@ function syncDatabase($conn = null, $withSeed = true)
             $okAll = false;
             $log[] = ['type' => 'error', 'msg' => "Create {$table} failed: " . $conn->error];
         } else {
+            if (!$existed) {
+                dbTableExistsCacheClear($table);
+                dbTableColumnsCacheClear($table);
+            }
             $log[] = [
                 'type' => 'ok',
                 'msg'  => $existed ? "Table OK: {$table}" : "Created table: {$table}",
@@ -519,6 +897,8 @@ function syncDatabase($conn = null, $withSeed = true)
         'inquiry_no_mode'    => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'employee_code_prefix' => "VARCHAR(40) NOT NULL DEFAULT 'EMP'",
         'employee_code_mode'   => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
+        'customer_code_prefix' => "VARCHAR(40) NOT NULL DEFAULT 'CUST'",
+        'customer_code_mode'   => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'phone_max_length'   => 'INT NOT NULL DEFAULT 15',
         'header_details'     => 'TEXT DEFAULT NULL',
         'footer_details'     => 'TEXT DEFAULT NULL',
@@ -531,6 +911,10 @@ function syncDatabase($conn = null, $withSeed = true)
         'gstin'           => 'VARCHAR(30) DEFAULT NULL',
         'website'         => 'VARCHAR(150) DEFAULT NULL',
     ];
+    // Remove legacy company_settings.db_schema_version (moved to storage/db_schema.version)
+    if (function_exists('dbDropColumnIfExists')) {
+        dbDropColumnIfExists($conn, 'company_settings', 'db_schema_version', $log);
+    }
     foreach ($companyCols as $col => $def) {
         dbAddColumnIfMissing($conn, 'company_settings', $col, $def, $log);
     }
@@ -557,11 +941,62 @@ function syncDatabase($conn = null, $withSeed = true)
     }
     dbAddColumnIfMissing($conn, 'users', 'employee_id', 'INT NULL DEFAULT NULL AFTER role_id', $log);
     dbAddColumnIfMissing($conn, 'users', 'reports_to', 'INT NOT NULL DEFAULT 0 AFTER employee_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'designation_id', 'INT NOT NULL DEFAULT 0 AFTER reports_to', $log);
+    dbAddColumnIfMissing($conn, 'users', 'country_id', 'INT NOT NULL DEFAULT 0 AFTER designation_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'state_id', 'INT NOT NULL DEFAULT 0 AFTER country_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'city_id', 'INT NOT NULL DEFAULT 0 AFTER state_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'area_id', 'INT NOT NULL DEFAULT 0 AFTER city_id', $log);
+    dbAddColumnIfMissing($conn, 'users', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
     // Drop legacy users.role ENUM — access now via role_id only
     if (dbTableExists($conn, 'users')) {
         $userColsDrop = dbTableColumns($conn, 'users');
         if (in_array('role', $userColsDrop, true)) {
             dbDropColumnIfExists($conn, 'users', 'role', $log);
+        }
+    }
+
+    // Soft-delete status on business tables
+    $softDeleteTables = [
+        'users', 'roles', 'inquiries', 'inquiry_follow_ups', 'customers',
+        'master_countries', 'master_states', 'master_cities', 'master_areas',
+        'master_departments', 'master_designations',
+        'master_inquiry_statuses', 'master_follow_up_statuses', 'master_follow_up_reasons', 'master_follow_up_through',
+        'master_inquiry_sources', 'master_customer_types',
+        'master_product_categories', 'master_product_subcategories', 'master_products', 'master_product_variants',
+    ];
+    foreach ($softDeleteTables as $sdTable) {
+        dbAddColumnIfMissing($conn, $sdTable, 'status', 'TINYINT(1) NOT NULL DEFAULT 1', $log);
+    }
+
+    // Audit columns on ALL tables: created_by / updated_by / deleted_by / created_at / updated_at / deleted_at
+    $auditCols = [
+        'created_by' => 'INT NOT NULL DEFAULT 0',
+        'updated_by' => 'INT NOT NULL DEFAULT 0',
+        'deleted_by' => 'INT NOT NULL DEFAULT 0',
+        'created_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'deleted_at' => 'DATETIME NULL DEFAULT NULL',
+    ];
+    foreach (getDbExpectedTables() as $auditTable) {
+        $addedDeletedAt = false;
+        foreach ($auditCols as $col => $def) {
+            $had = in_array($col, dbTableColumns($conn, $auditTable), true);
+            $okCol = dbAddColumnIfMissing($conn, $auditTable, $col, $def, $log);
+            if ($col === 'deleted_at' && $okCol && !$had) {
+                $addedDeletedAt = true;
+            }
+        }
+        // One-time backfill only when deleted_at was just added
+        if (
+            $addedDeletedAt
+            && in_array($auditTable, $softDeleteTables, true)
+            && dbTableExists($conn, $auditTable)
+        ) {
+            $conn->query(
+                "UPDATE `{$auditTable}`
+                 SET deleted_at = NOW()
+                 WHERE status = 0 AND deleted_at IS NULL"
+            );
         }
     }
 
@@ -604,19 +1039,42 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiries', 'follow_up_date', 'DATE DEFAULT NULL AFTER inquiry_source_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'assign_to', 'INT NOT NULL DEFAULT 0 AFTER created_by', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'customer_id', 'INT NOT NULL DEFAULT 0 AFTER assign_to', $log);
-    dbAddColumnIfMissing($conn, 'customers', 'customer_type_id', 'INT NOT NULL DEFAULT 0 AFTER customer_no', $log);
+    // Rename legacy customers.customer_no → customer_code
+    if (dbTableExists($conn, 'customers')) {
+        $custCols = dbTableColumns($conn, 'customers');
+        if (in_array('customer_no', $custCols, true) && !in_array('customer_code', $custCols, true)) {
+            $okRename = $conn->query(
+                'ALTER TABLE `customers` CHANGE COLUMN `customer_no` `customer_code` VARCHAR(40) NOT NULL'
+            );
+            $log[] = [
+                'type' => $okRename ? 'ok' : 'error',
+                'msg'  => ($okRename ? 'Renamed' : 'Failed rename') . ' customers.customer_no → customer_code'
+                    . ($okRename ? '' : (': ' . $conn->error)),
+            ];
+            if ($okRename) {
+                dbTableColumnsCacheClear('customers');
+            }
+        }
+    }
+    dbAddColumnIfMissing($conn, 'customers', 'customer_type_id', 'INT NOT NULL DEFAULT 0 AFTER customer_code', $log);
     dbAddColumnIfMissing($conn, 'customers', 'contact_person', 'VARCHAR(150) DEFAULT NULL AFTER company_name', $log);
     dbAddColumnIfMissing($conn, 'customers', 'remarks', 'TEXT DEFAULT NULL AFTER address', $log);
     if (function_exists('dbDropColumnIfExists')) {
         dbDropColumnIfExists($conn, 'inquiries', 'subject', $log);
     }
     dbAddColumnIfMissing($conn, 'inquiry_products', 'requirements', 'VARCHAR(500) DEFAULT NULL AFTER qty', $log);
-    dbAddColumnIfMissing($conn, 'inquiry_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
-    dbAddColumnIfMissing($conn, 'inquiry_statuses', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
-    dbAddColumnIfMissing($conn, 'follow_up_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
-    dbAddColumnIfMissing($conn, 'follow_up_statuses', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
-    dbAddColumnIfMissing($conn, 'inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
-    dbAddColumnIfMissing($conn, 'inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_statuses', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'master_follow_up_statuses', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
+    dbAddColumnIfMissing($conn, 'master_follow_up_statuses', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_reason_id', 'INT NOT NULL DEFAULT 0 AFTER follow_up_status_id', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_through_id', 'INT NOT NULL DEFAULT 0 AFTER follow_up_reason_id', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_through', 'VARCHAR(40) DEFAULT NULL AFTER follow_up_through_id', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_details', 'TEXT DEFAULT NULL AFTER follow_up_through', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'inquiry_status_id', 'INT NOT NULL DEFAULT 0 AFTER follow_up_details', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'company_name', 'VARCHAR(200) DEFAULT NULL AFTER inquiry_id', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
+    dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
 
     // Ensure company_settings row
     $conn->query(
@@ -636,7 +1094,14 @@ function syncDatabase($conn = null, $withSeed = true)
          WHERE id = 1"
     );
 
-    // 4) Optional seeds (masters)
+    // 4) Optional seeds (masters) + one-time empty-table defaults
+    if (!function_exists('ensureFollowUpReasonDefaults')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (function_exists('ensureFollowUpReasonDefaults')) {
+        ensureFollowUpReasonDefaults($conn);
+        $log[] = ['type' => 'ok', 'msg' => 'Follow-up reason defaults ensured'];
+    }
     if ($withSeed) {
         if (
             !function_exists('ensureStatusMasterDefaults')
@@ -653,10 +1118,18 @@ function syncDatabase($conn = null, $withSeed = true)
         }
     }
 
+    if ($okAll) {
+        dbMarkSchemaCurrent($conn, $log);
+    }
+
+    $synced = true;
+    $lastOk = $okAll;
+    $lastLog = $log;
+
     return [
-        'ok'     => $okAll,
-        'log'    => $log,
-        'tables' => getDbSyncStatus($conn),
+        'ok'  => $okAll,
+        'log' => $log,
+        // Skip getDbSyncStatus() here — it COUNTs every table and made page refresh slow
     ];
 }
 

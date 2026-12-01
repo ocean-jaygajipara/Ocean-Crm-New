@@ -27,6 +27,8 @@
         inquiry_source_id: '',
         inquiry_status_id: (urlParams.get('inquiry_status_id') || '').toString(),
         follow_up_status_id: (urlParams.get('follow_up_status_id') || '').toString(),
+        assign_to: (urlParams.get('assign_to') || '').toString(),
+        created_by: (urlParams.get('created_by') || '').toString(),
         record_status: 'active',
         filter: (urlParams.get('filter') || '').toString(),
         q: ''
@@ -91,6 +93,8 @@
         filterState.inquiry_source_id = (jQuery('#flt_inquiry_source_id').val() || '').toString();
         filterState.inquiry_status_id = (jQuery('#flt_inquiry_status_id').val() || '').toString();
         filterState.follow_up_status_id = (jQuery('#flt_follow_up_status_id').val() || '').toString();
+        filterState.assign_to = (jQuery('#flt_assign_to').val() || '').toString();
+        filterState.created_by = (jQuery('#flt_created_by').val() || '').toString();
         filterState.record_status = (jQuery('#flt_record_status').val() || 'active').toString();
         filterState.q = (jQuery('#flt_q').val() || '').toString().trim();
         // Keep dashboard quick-filter until user resets / changes filters
@@ -106,9 +110,87 @@
     if (filterState.follow_up_status_id && jQuery('#flt_follow_up_status_id').length) {
         jQuery('#flt_follow_up_status_id').val(filterState.follow_up_status_id);
     }
+    if (filterState.assign_to && jQuery('#flt_assign_to').length) {
+        jQuery('#flt_assign_to').val(filterState.assign_to);
+    }
+    if (filterState.created_by && jQuery('#flt_created_by').length) {
+        jQuery('#flt_created_by').val(filterState.created_by);
+    }
 
     var $table = jQuery('#inquiryTable');
     $table.addClass('crm-dt-table');
+
+    var canTransfer = !!window.INQUIRY_CAN_TRANSFER;
+    var colOffset = canTransfer ? 1 : 0;
+    var selectedIds = {};
+    var srCol = colOffset + 0;
+    var dateCol = colOffset + 2;
+    var statusCols = [colOffset + 6, colOffset + 7];
+    var actionCol = colOffset + 10;
+
+    var columnDefs = [
+        { orderable: false, searchable: false, targets: [srCol].concat(statusCols).concat([actionCol]) },
+        { className: 'crm-col-sr text-center', targets: srCol },
+        { className: 'crm-col-inqno', targets: colOffset + 1 },
+        { className: 'crm-col-date', targets: dateCol },
+        { className: 'crm-col-customer-company', targets: colOffset + 3 },
+        { className: 'crm-col-phone-loc', targets: colOffset + 4 },
+        { className: 'crm-col-source', targets: colOffset + 5 },
+        { className: 'crm-col-status', targets: statusCols },
+        { className: 'crm-col-user', targets: [colOffset + 8, colOffset + 9] },
+        { className: 'crm-col-action text-center', targets: actionCol },
+        { width: '42px', targets: srCol },
+        { width: '78px', targets: actionCol }
+    ];
+    if (canTransfer) {
+        columnDefs.push(
+            { orderable: false, searchable: false, targets: 0 },
+            { className: 'crm-col-check text-center', targets: 0 },
+            { width: '36px', targets: 0 }
+        );
+    }
+
+    function selectedCount() {
+        return Object.keys(selectedIds).length;
+    }
+
+    function syncTransferBtn() {
+        var n = selectedCount();
+        var $btn = jQuery('#inquiryTransferSelectedBtn');
+        var $count = $btn.find('.js-inq-sel-count');
+        if (!$btn.length) return;
+        $btn.prop('disabled', n <= 0);
+        if (n > 0) {
+            $count.text('(' + n + ')').prop('hidden', false);
+        } else {
+            $count.text('(0)').prop('hidden', true);
+        }
+    }
+
+    function clearSelection() {
+        selectedIds = {};
+        jQuery('#inquirySelectAll').prop('checked', false).prop('indeterminate', false);
+        jQuery('#inquiryTable .js-inq-select').prop('checked', false);
+        syncTransferBtn();
+    }
+
+    function restoreRowChecks() {
+        if (!canTransfer) return;
+        var pageChecks = jQuery('#inquiryTable tbody .js-inq-select');
+        var checkedOnPage = 0;
+        pageChecks.each(function () {
+            var id = String(this.value || '');
+            var on = !!selectedIds[id];
+            this.checked = on;
+            if (on) checkedOnPage++;
+        });
+        var $all = jQuery('#inquirySelectAll');
+        if (!$all.length) return;
+        var total = pageChecks.length;
+        $all.prop('checked', total > 0 && checkedOnPage === total);
+        $all.prop('indeterminate', checkedOnPage > 0 && checkedOnPage < total);
+        syncTransferBtn();
+    }
 
     var table = $table.DataTable({
         processing: false,
@@ -117,7 +199,7 @@
         scrollX: false,
         pageLength: 10,
         lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-        order: [[2, 'desc']],
+        order: [[dateCol, 'desc']],
         deferRender: true,
         ajax: {
             url: window.INQUIRY_AJAX_URL,
@@ -129,6 +211,8 @@
                 d.inquiry_source_id = filterState.inquiry_source_id || '';
                 d.inquiry_status_id = filterState.inquiry_status_id || '';
                 d.follow_up_status_id = filterState.follow_up_status_id || '';
+                d.assign_to = filterState.assign_to || '';
+                d.created_by = filterState.created_by || '';
                 d.record_status = filterState.record_status || 'active';
                 d.filter = filterState.filter || '';
                 d.q = filterState.q || '';
@@ -140,21 +224,7 @@
                 }
             }
         },
-        columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 8, 9, 10] },
-            { className: 'crm-col-sr text-center', targets: 0 },
-            { className: 'crm-col-inqno', targets: 1 },
-            { className: 'crm-col-date', targets: 2 },
-            { className: 'crm-col-customer', targets: 3 },
-            { className: 'crm-col-company', targets: 4 },
-            { className: 'crm-col-phone', targets: 5 },
-            { className: 'crm-col-location', targets: 6 },
-            { className: 'crm-col-source', targets: 7 },
-            { className: 'crm-col-status', targets: [8, 9] },
-            { className: 'crm-col-action text-center', targets: 10 },
-            { width: '42px', targets: 0 },
-            { width: '78px', targets: 10 }
-        ],
+        columnDefs: columnDefs,
         createdRow: function (row) {
             jQuery(row).addClass('crm-dt-row');
         },
@@ -176,12 +246,13 @@
         drawCallback: function () {
             var api = this.api();
             var info = api.page.info();
-            api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
+            api.column(srCol, { page: 'current' }).nodes().each(function (cell, i) {
                 cell.innerHTML = '<span class="crm-sr">' + (info.start + i + 1) + '</span>';
             });
             jQuery(api.table().container()).find('.dataTables_filter input')
                 .attr('placeholder', 'Search inquiries...')
                 .addClass('crm-dt-search');
+            restoreRowChecks();
         }
     });
 
@@ -204,6 +275,8 @@
             inquiry_source_id: '',
             inquiry_status_id: '',
             follow_up_status_id: '',
+            assign_to: '',
+            created_by: '',
             record_status: 'active',
             filter: '',
             q: ''
@@ -222,6 +295,12 @@
         }
         if (jQuery('#flt_follow_up_status_id').length) {
             jQuery('#flt_follow_up_status_id').val('').trigger('change');
+        }
+        if (jQuery('#flt_assign_to').length) {
+            jQuery('#flt_assign_to').val('').trigger('change');
+        }
+        if (jQuery('#flt_created_by').length) {
+            jQuery('#flt_created_by').val('').trigger('change');
         }
         table.ajax.reload();
     });
@@ -423,8 +502,8 @@
     function exportInquiryExcel() {
         closeSettingsMenu();
         var headers = [
-            'Sr.', 'Inquiry No', 'Date', 'Customer', 'Company', 'Phone',
-            'Location', 'Source', 'Inquiry Status', 'Follow Up'
+            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Phone / Location',
+            'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
         ];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
@@ -472,8 +551,8 @@
     function printInquiryList() {
         closeSettingsMenu();
         var headers = [
-            'Sr.', 'Inquiry No', 'Date', 'Customer', 'Company', 'Phone',
-            'Location', 'Source', 'Inquiry Status', 'Follow Up'
+            'Sr.', 'Inquiry No', 'Date', 'Customer / Company', 'Phone / Location',
+            'Source', 'Inquiry Status', 'Follow Up', 'Created By', 'Assign To'
         ];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
@@ -517,7 +596,9 @@
     var openFiltersOnLoad = !!(
         filterState.filter ||
         filterState.inquiry_status_id ||
-        filterState.follow_up_status_id
+        filterState.follow_up_status_id ||
+        filterState.assign_to ||
+        filterState.created_by
     );
     setFilterVisible(openFiltersOnLoad);
 
@@ -543,11 +624,49 @@
         printInquiryList();
     });
 
+    function resetActionDropdown(dd) {
+        if (!dd) return;
+        dd.setAttribute('hidden', 'hidden');
+        dd.classList.remove('is-portal');
+        dd.style.position = '';
+        dd.style.top = '';
+        dd.style.left = '';
+        dd.style.right = '';
+        dd.style.bottom = '';
+        dd.style.zIndex = '';
+        dd.style.minWidth = '';
+    }
+
+    function positionActionDropdown(btn, dd) {
+        if (!btn || !dd) return;
+        dd.classList.add('is-portal');
+        dd.style.position = 'fixed';
+        dd.style.zIndex = '10060';
+        dd.style.right = 'auto';
+        dd.style.bottom = 'auto';
+        dd.removeAttribute('hidden');
+        var rect = btn.getBoundingClientRect();
+        var w = Math.max(dd.offsetWidth || 168, 168);
+        var h = dd.offsetHeight || 160;
+        var top = rect.bottom + 6;
+        if (top + h > window.innerHeight - 8) {
+            top = Math.max(8, rect.top - h - 6);
+        }
+        var left = rect.right - w;
+        if (left < 8) left = 8;
+        if (left + w > window.innerWidth - 8) {
+            left = Math.max(8, window.innerWidth - w - 8);
+        }
+        dd.style.top = Math.round(top) + 'px';
+        dd.style.left = Math.round(left) + 'px';
+        dd.style.minWidth = w + 'px';
+    }
+
     function closeAllActionMenus(except) {
         jQuery('#inquiryTable .crm-action-menu.is-open').each(function () {
             if (except && this === except) return;
             jQuery(this).removeClass('is-open');
-            jQuery(this).find('.crm-action-dropdown').attr('hidden', 'hidden');
+            resetActionDropdown(this.querySelector('.crm-action-dropdown'));
             jQuery(this).find('.crm-action-dots').attr('aria-expanded', 'false');
         });
     }
@@ -561,20 +680,25 @@
         var go = function () { window.location.href = href; };
         if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
             ConfirmDelete.ask(
-                'Convert this inquiry to a customer? Inquiry status will be set to Converted.',
+                'Convert this inquiry to a customer? Inquiry status will be set to Converted and Customer Edit form will open.',
                 go,
-                { title: 'Convert to Customer?', yesLabel: 'Yes, Convert', yesHtml: '<i class="fa-solid fa-user-plus"></i> Yes, Convert', iconClass: 'fa-solid fa-user-plus' }
+                {
+                    title: 'Are you sure?',
+                    yesHtml: '<i class="fa-solid fa-user-plus"></i> Yes, Convert',
+                    cancelLabel: 'No, cancel please!',
+                    iconClass: 'fa-solid fa-user-plus'
+                }
             );
-            return;
-        }
-        if (window.confirm('Convert this inquiry to a customer?')) {
+        } else {
             go();
         }
     });
 
-    jQuery(document).on('click', '#inquiryTable .crm-action-dots', function (e) {
+    // Bind on table (not only document) so menu always receives the click
+    jQuery('#inquiryTable').on('click', '.crm-action-dots', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
         var menu = this.closest('.crm-action-menu');
         if (!menu) return;
         var open = menu.classList.contains('is-open');
@@ -582,20 +706,24 @@
         closeSettingsMenu();
         if (!open) {
             menu.classList.add('is-open');
-            var dd = menu.querySelector('.crm-action-dropdown');
-            if (dd) dd.removeAttribute('hidden');
+            positionActionDropdown(this, menu.querySelector('.crm-action-dropdown'));
             this.setAttribute('aria-expanded', 'true');
         }
     });
 
-    jQuery(document).on('click', function (e) {
+    jQuery(window).on('resize.inquiryActionMenu', function () {
+        closeAllActionMenus();
+    });
+
+    jQuery(document).on('click.inquiryActionOutside', function (e) {
         var wrap = document.getElementById('inquirySettingsMenu');
         if (wrap && !wrap.contains(e.target)) {
             closeSettingsMenu();
         }
-        if (!e.target.closest || !e.target.closest('#inquiryTable .crm-action-menu')) {
-            closeAllActionMenus();
+        if (e.target.closest && e.target.closest('#inquiryTable .crm-action-menu')) {
+            return;
         }
+        closeAllActionMenus();
     });
 
     document.addEventListener('click', function (e) {
@@ -612,15 +740,10 @@
 
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Are you sure you want to delete "' + delName + '"? You can restore it later from Deleted filter.',
+                    'Delete "' + delName + '"? You will not be able to recover this data!',
                     function () { ajaxInquiryAction(delHref, 'Inquiry deleted.'); },
-                    { title: 'Soft Delete?', yesLabel: 'Yes, Delete' }
+                    { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );
-                return;
-            }
-
-            if (window.confirm('Delete "' + delName + '"?')) {
-                ajaxInquiryAction(delHref, 'Inquiry deleted.');
             }
             return;
         }
@@ -640,13 +763,249 @@
             ConfirmDelete.ask(
                 'Restore "' + restoreName + '" back to active?',
                 function () { ajaxInquiryAction(restoreHref, 'Inquiry restored.'); },
-                { title: 'Restore?', yesLabel: 'Yes, Restore', yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore', iconClass: 'fa-solid fa-rotate-left' }
+                {
+                    title: 'Are you sure?',
+                    yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore',
+                    cancelLabel: 'No, cancel please!',
+                    iconClass: 'fa-solid fa-rotate-left'
+                }
             );
-            return;
-        }
-
-        if (window.confirm('Restore "' + restoreName + '"?')) {
-            ajaxInquiryAction(restoreHref, 'Inquiry restored.');
         }
     }, true);
+
+    // —— Multi-select transfer (Admin) ——
+    if (canTransfer) {
+        syncTransferBtn();
+
+        jQuery('#inquiryTable').on('change', '.js-inq-select', function () {
+            var id = String(this.value || '');
+            if (!id) return;
+            if (this.checked) {
+                selectedIds[id] = true;
+            } else {
+                delete selectedIds[id];
+            }
+            restoreRowChecks();
+        });
+
+        jQuery('#inquirySelectAll').on('change', function () {
+            var on = !!this.checked;
+            jQuery('#inquiryTable tbody .js-inq-select').each(function () {
+                var id = String(this.value || '');
+                if (!id) return;
+                this.checked = on;
+                if (on) selectedIds[id] = true;
+                else delete selectedIds[id];
+            });
+            restoreRowChecks();
+        });
+
+        var $modal = jQuery('#inquiryTransferModal');
+        var $toUser = jQuery('#inquiryTransferToUser');
+
+        function openTransferModal() {
+            var n = selectedCount();
+            if (n <= 0) {
+                toast('error', 'Select at least one inquiry.');
+                return;
+            }
+            jQuery('#inquiryTransferCountLabel').text(String(n));
+            jQuery('#inquiryTransferCountPlural').text(n === 1 ? 'y' : 'ies');
+            if ($toUser.length && window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
+                window.CrmSelect2.init($toUser);
+            }
+            $toUser.val('').trigger('change');
+            $modal.prop('hidden', false).attr('aria-hidden', 'false');
+            document.body.classList.add('confirm-modal-open');
+        }
+
+        function closeTransferModal() {
+            $modal.prop('hidden', true).attr('aria-hidden', 'true');
+            document.body.classList.remove('confirm-modal-open');
+        }
+
+        jQuery('#inquiryTransferSelectedBtn').on('click', function () {
+            openTransferModal();
+        });
+
+        $modal.on('click', '[data-close-transfer]', function () {
+            closeTransferModal();
+        });
+
+        jQuery(document).on('keydown.inquiryTransfer', function (e) {
+            if (e.key === 'Escape' && $modal.length && !$modal.prop('hidden')) {
+                closeTransferModal();
+            }
+        });
+
+        jQuery('#inquiryTransferConfirmBtn').on('click', function () {
+            var n = selectedCount();
+            var toId = parseInt($toUser.val() || '0', 10);
+            if (n <= 0) {
+                toast('error', 'Select at least one inquiry.');
+                return;
+            }
+            if (!toId) {
+                toast('error', 'Select the sales person to transfer to.');
+                return;
+            }
+            if (!window.INQUIRY_TRANSFER_URL) {
+                toast('error', 'Transfer URL missing.');
+                return;
+            }
+
+            var ids = Object.keys(selectedIds);
+            var $btn = jQuery(this);
+            $btn.prop('disabled', true);
+
+            var fd = new FormData();
+            ids.forEach(function (id) {
+                fd.append('ids[]', id);
+            });
+            fd.append('to_user_id', String(toId));
+
+            fetch(window.INQUIRY_TRANSFER_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: fd
+            }).then(function (res) {
+                return res.json();
+            }).then(function (data) {
+                $btn.prop('disabled', false);
+                if (!data || !data.ok) {
+                    toast('error', (data && data.error) ? data.error : 'Transfer failed.');
+                    return;
+                }
+                var msg = (data.count || 0) + ' inquir'
+                    + ((data.count || 0) === 1 ? 'y' : 'ies')
+                    + ' transferred to ' + (data.to_name || 'user') + '.';
+                toast('success', msg);
+                closeTransferModal();
+                clearSelection();
+                table.ajax.reload(null, false);
+            }).catch(function () {
+                $btn.prop('disabled', false);
+                toast('error', 'Transfer failed.');
+            });
+        });
+
+        // Filter apply/reset → keep selection by id (still valid); sync UI after reload
+        jQuery('#inquiryFilterReset').on('click.inqSelClear', function () {
+            clearSelection();
+        });
+    }
+
+    // —— Add Follow-Up Modal ——
+    var $fuModal = jQuery('#inquiryFollowupModal');
+    var $fuForm = jQuery('#inquiryFollowupForm');
+    if ($fuModal.length && $fuForm.length) {
+        function pad2(n) {
+            return n < 10 ? '0' + n : String(n);
+        }
+
+        function openFollowupModal(btn) {
+            var inqId = btn.getAttribute('data-id') || '';
+            var inqNo = btn.getAttribute('data-inq-no') || '';
+            var inqDate = btn.getAttribute('data-inq-date') || '';
+            var customer = btn.getAttribute('data-customer') || '';
+            var phone = btn.getAttribute('data-phone') || '';
+            var company = btn.getAttribute('data-company') || '';
+            var inqStatusId = btn.getAttribute('data-inquiry-status-id') || '0';
+            var fuStatusId = btn.getAttribute('data-follow-up-status-id') || '0';
+
+            var now = new Date();
+            var todayStr = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+            var timeStr = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+
+            $fuForm[0].reset();
+            jQuery('#fuModalInquiryId').val(inqId);
+            jQuery('#fuModalDate').val(todayStr);
+            jQuery('#fuModalTime').val(timeStr);
+            jQuery('#fuModalDetails').val('');
+
+            jQuery('#fuInfoInqNo').text(inqNo || '—');
+            jQuery('#fuInfoInqDate').text(inqDate || '—');
+            jQuery('#fuInfoContact').text(customer || '—');
+            jQuery('#fuInfoMobile').text(phone || '—');
+
+            jQuery('#fuModalMeta').text(company || 'Schedule or log a follow-up');
+
+            if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
+                window.CrmSelect2.init($fuModal);
+            }
+            jQuery('#fuModalInqStatus').val(inqStatusId).trigger('change');
+            jQuery('#fuModalStatus').val(fuStatusId).trigger('change');
+            jQuery('#fuModalReason').val('0').trigger('change');
+            jQuery('#fuModalThrough').val('').trigger('change');
+
+            $fuModal.prop('hidden', false).attr('aria-hidden', 'false');
+            document.body.classList.add('confirm-modal-open');
+        }
+
+        function closeFollowupModal() {
+            $fuModal.prop('hidden', true).attr('aria-hidden', 'true');
+            document.body.classList.remove('confirm-modal-open');
+        }
+
+        jQuery(document).on('click', '#inquiryTable .js-add-followup', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeAllActionMenus();
+            openFollowupModal(this);
+        });
+
+        $fuModal.on('click', '[data-close-followup]', function () {
+            closeFollowupModal();
+        });
+
+        jQuery(document).on('keydown.inquiryFollowup', function (e) {
+            if (e.key === 'Escape' && !$fuModal.prop('hidden')) {
+                closeFollowupModal();
+            }
+        });
+
+        $fuForm.on('submit', function (e) {
+            e.preventDefault();
+            if (!window.INQUIRY_FOLLOWUP_URL) {
+                toast('error', 'Follow-up URL missing.');
+                return;
+            }
+            var $btn = jQuery('#fuModalSubmitBtn');
+            $btn.prop('disabled', true);
+            var fd = new FormData($fuForm[0]);
+            fd.append('ajax', '1');
+
+            fetch(window.INQUIRY_FOLLOWUP_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: fd
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    $btn.prop('disabled', false);
+                    if (!data || !data.ok) {
+                        toast('error', (data && data.error) ? data.error : 'Failed to save follow-up.');
+                        return;
+                    }
+                    toast('success', data.message || 'Follow-up added successfully.');
+                    closeFollowupModal();
+                    table.ajax.reload(null, false);
+                    if (window.CrmHeaderNotify && typeof window.CrmHeaderNotify.refresh === 'function') {
+                        window.CrmHeaderNotify.refresh();
+                    }
+                })
+                .catch(function () {
+                    $btn.prop('disabled', false);
+                    toast('error', 'Network error. Please try again.');
+                });
+        });
+    }
 })();

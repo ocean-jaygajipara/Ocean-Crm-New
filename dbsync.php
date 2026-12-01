@@ -79,7 +79,7 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="fa-solid fa-rotate"></i> Sync Database
             </button>
         </form>
-        <form method="post" style="margin-top:10px;" onsubmit="return confirm('Drop tables that are NOT in the CRM schema?');">
+        <form method="post" id="dbsyncDropExtraForm" style="margin-top:10px;">
             <input type="hidden" name="action" value="drop_extra">
             <button type="submit" class="btn-secondary">
                 <i class="fa-solid fa-trash"></i> Drop Extra Tables
@@ -138,4 +138,25 @@ require_once __DIR__ . '/includes/header.php';
         </div>
     <?php endif; ?>
 </main>
+<script>
+(function () {
+    var form = document.getElementById('dbsyncDropExtraForm');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!(window.ConfirmDelete && typeof ConfirmDelete.ask === 'function')) {
+            return;
+        }
+        ConfirmDelete.ask(
+            'Drop tables that are NOT in the CRM schema? You will not be able to recover this data!',
+            function () { form.submit(); },
+            {
+                title: 'Are you sure?',
+                yesHtml: '<i class="fa-solid fa-trash"></i> Yes, delete it!',
+                cancelLabel: 'No, cancel please!'
+            }
+        );
+    });
+})();
+</script>
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

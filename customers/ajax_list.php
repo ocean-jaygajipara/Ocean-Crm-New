@@ -8,6 +8,4 @@ require_once __DIR__ . '/../includes/master_helper.php';
 
 requireLogin();
 requireAccess('customers', 'view');
-header('Content-Type: application/json; charset=utf-8');
-echo json_encode(customerAjaxListJson());
-exit;
+jsonResponse(customerAjaxListJson());

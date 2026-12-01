@@ -10,6 +10,7 @@ if (!function_exists('getInquiryPhoneMaxLength')) {
     require_once __DIR__ . '/../includes/settings.php';
 }
 $phoneMaxLen = getInquiryPhoneMaxLength();
+$customerCodeAuto = function_exists('isCustomerCodeAuto') ? isCustomerCodeAuto() : true;
 $phoneVal = (string) ($row['phone'] ?? '');
 $whatsappVal = (string) ($row['whatsapp'] ?? '');
 $sameAsPhone = ($phoneVal !== '' && $whatsappVal !== '' && $phoneVal === $whatsappVal);
@@ -29,14 +30,27 @@ if (!isset($countries) || !is_array($countries)) {
     <input type="hidden" name="inquiry_id" value="<?php echo (int) ($row['inquiry_id'] ?? 0); ?>">
 
     <div class="crm-row">
-        <?php if ($isEdit): ?>
         <div class="col-md-4">
             <div class="form-group">
-                <label for="customer_no">Customer No</label>
-                <input type="text" id="customer_no" class="form-control" value="<?php echo htmlspecialchars((string) ($row['customer_no'] ?? '')); ?>" readonly>
+                <label for="customer_code">
+                    Customer Code <?php if (!$customerCodeAuto): ?><span class="req">*</span><?php endif; ?>
+                    <?php if ($customerCodeAuto): ?>
+                        <small class="form-help" style="display:inline;margin-left:6px;">Auto generated</small>
+                    <?php else: ?>
+                        <small class="form-help" style="display:inline;margin-left:6px;">Manual entry</small>
+                    <?php endif; ?>
+                </label>
+                <?php if ($customerCodeAuto): ?>
+                    <input type="text" id="customer_code" class="form-control is-readonly-soft"
+                           value="<?php echo htmlspecialchars((string) ($row['customer_code'] ?? '')); ?>" readonly
+                           placeholder="<?php echo $isEdit ? '' : 'Will generate on save'; ?>">
+                <?php else: ?>
+                    <input type="text" id="customer_code" name="customer_code" class="form-control" required maxlength="40"
+                           value="<?php echo htmlspecialchars((string) ($row['customer_code'] ?? '')); ?>"
+                           placeholder="Enter customer code">
+                <?php endif; ?>
             </div>
         </div>
-        <?php endif; ?>
 
         <div class="col-md-4">
             <div class="form-group">

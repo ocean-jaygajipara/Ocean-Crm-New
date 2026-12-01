@@ -22,8 +22,14 @@ $data = [
     'employee_code' => $_POST['employee_code'] ?? '',
     'password' => $_POST['password'] ?? '',
     'department_id' => $_POST['department_id'] ?? 0,
+    'designation_id' => (int) ($_POST['designation_id'] ?? 0),
     'role_id' => (int) ($_POST['role_id'] ?? 0),
     'reports_to' => $_POST['reports_to'] ?? 0,
+    'country_id' => (int) ($_POST['country_id'] ?? 0),
+    'state_id' => (int) ($_POST['state_id'] ?? 0),
+    'city_id' => (int) ($_POST['city_id'] ?? 0),
+    'area_id' => (int) ($_POST['area_id'] ?? 0),
+    'address' => $_POST['address'] ?? '',
     'status' => $_POST['status'] ?? 1,
 ];
 

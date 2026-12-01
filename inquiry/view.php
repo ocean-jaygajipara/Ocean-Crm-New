@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/inquiry_helper.php';
 require_once __DIR__ . '/../includes/customer_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
 require_once __DIR__ . '/../includes/date_helper.php';
+require_once __DIR__ . '/../includes/followup_helper.php';
 
 requireLogin();
 ensureInquiryTables();
@@ -17,26 +18,25 @@ ensureMasterTables();
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 if ($id <= 0) {
-    header('Location: ' . app_url('inquiry/index.php'));
-    exit;
+    dbRedirect(app_url('inquiry/index.php'));
 }
 
 requireAccess('inquiry', 'view');
 
 $row = getInquiryRow($id);
 if (!$row || !canAccessInquiryRecord($row)) {
-    header('Location: ' . app_url('inquiry/index.php'));
-    exit;
+    dbRedirect(app_url('inquiry/index.php'));
 }
 
 $isActive = (int) ($row['status'] ?? 0) === 1;
 $canEdit = $isActive && canAccess('inquiry', 'edit');
-$canDelete = canAccess('inquiry', 'delete');
 $canConvert = $isActive && (canAccess('customers', 'add') || canAccess('inquiry', 'edit'));
 $linkedCustomerId = (int) ($row['customer_id'] ?? 0);
 
 $inqStatuses = getInquiryStatuses();
 $fuStatuses = getFollowUpStatuses();
+$fuReasons = getMasterSelectOptions('follow_up_reasons', 'sort_order ASC, name ASC');
+$fuThrough = getFollowUpThroughOptions();
 $inqSources = getInquirySources();
 $productOptions = getInquiryProductOptions();
 $inquiryProducts = getInquiryProducts($id);
@@ -48,6 +48,12 @@ $areas = getMasterSelectOptions('areas');
 
 $createdByName = getInquiryUserName((int) ($row['created_by'] ?? 0)) ?: '—';
 $assignToName = getInquiryUserName((int) ($row['assign_to'] ?? 0)) ?: '—';
+$assignHistory = isAdmin() ? getInquiryAssignHistory(['inquiry_id' => $id], 50) : [];
+$assignHistoryUsers = $assignHistory !== [] ? getInquiryUserOptions() : [];
+
+$statusName = $inqStatuses[(int) ($row['inquiry_status_id'] ?? 0)] ?? '';
+$fuName = $fuStatuses[(int) ($row['follow_up_status_id'] ?? 0)] ?? '';
+$sourceName = $inqSources[(int) ($row['inquiry_source_id'] ?? 0)] ?? '';
 
 if (!function_exists('inqViewVal')) {
     function inqViewVal($v)
@@ -55,6 +61,12 @@ if (!function_exists('inqViewVal')) {
         $v = trim((string) $v);
         return $v !== '' ? $v : '—';
     }
+}
+
+$formError = '';
+if (!empty($_SESSION['inquiry_form_error'])) {
+    $formError = (string) $_SESSION['inquiry_form_error'];
+    unset($_SESSION['inquiry_form_error']);
 }
 
 $pageTitle = 'View Inquiry';
@@ -97,94 +109,269 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 
-    <div class="data-card data-card-pad">
-        <?php if (!$isActive): ?>
-            <div class="crm-view-banner is-deleted">This inquiry is deleted.</div>
+    <?php if ($formError !== ''): ?>
+        <div class="alert alert-error" style="margin-bottom:14px;">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <?php echo htmlspecialchars($formError); ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if (!$isActive): ?>
+        <div class="crm-view-banner is-deleted">This inquiry is deleted.</div>
+    <?php endif; ?>
+
+    <div class="crm-view-layout">
+        <section class="data-card data-card-pad crm-view-card">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-file-lines"></i> Basic Details</h2>
+            <div class="crm-view-grid">
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Inquiry No</span>
+                    <span class="crm-view-value code-badge"><?php echo htmlspecialchars(inqViewVal($row['inquiry_no'] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Inquiry Date</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(formatDateDisplay($row['inquiry_date'] ?? '') ?: '—'); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Source of Inquiry</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($sourceName)); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Customer Name</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['customer_name'] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Company</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['company_name'] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Created By</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars($createdByName); ?></span>
+                </div>
+            </div>
+        </section>
+
+        <section class="data-card data-card-pad crm-view-card">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-address-book"></i> Contact</h2>
+            <div class="crm-view-grid">
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Phone</span>
+                    <span class="crm-view-value"><?php
+                        $phone = trim((string) ($row['phone'] ?? ''));
+                        echo $phone !== ''
+                            ? '<a class="crm-view-link" href="tel:' . htmlspecialchars($phone) . '"><i class="fa-solid fa-phone"></i> ' . htmlspecialchars($phone) . '</a>'
+                            : '—';
+                    ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">WhatsApp</span>
+                    <span class="crm-view-value"><?php
+                        $wa = trim((string) ($row['whatsapp'] ?? ''));
+                        echo $wa !== ''
+                            ? '<a class="crm-view-link is-wa" href="https://wa.me/' . preg_replace('/\D+/', '', $wa) . '" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ' . htmlspecialchars($wa) . '</a>'
+                            : '—';
+                    ?></span>
+                </div>
+                <div class="crm-view-item crm-view-item-full">
+                    <span class="crm-view-label">Email</span>
+                    <span class="crm-view-value"><?php
+                        $email = trim((string) ($row['email'] ?? ''));
+                        echo $email !== ''
+                            ? '<a class="crm-view-link is-email" href="mailto:' . htmlspecialchars($email) . '"><i class="fa-solid fa-envelope"></i><span>' . htmlspecialchars($email) . '</span></a>'
+                            : '—';
+                    ?></span>
+                </div>
+            </div>
+        </section>
+
+        <section class="data-card data-card-pad crm-view-card">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-location-dot"></i> Location</h2>
+            <div class="crm-view-grid">
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Country</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($countries[(int) ($row['country_id'] ?? 0)] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">State</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($states[(int) ($row['state_id'] ?? 0)] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">City</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($cities[(int) ($row['city_id'] ?? 0)] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Area</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($areas[(int) ($row['area_id'] ?? 0)] ?? '')); ?></span>
+                </div>
+                <div class="crm-view-item crm-view-item-full">
+                    <span class="crm-view-label">Address</span>
+                    <span class="crm-view-value crm-view-block"><?php echo nl2br(htmlspecialchars(inqViewVal($row['address'] ?? ''))); ?></span>
+                </div>
+            </div>
+        </section>
+
+        <section class="data-card data-card-pad crm-view-card">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-flag"></i> Status &amp; Follow Up</h2>
+            <div class="crm-view-grid">
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Inquiry Status</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($statusName)); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Follow Up Status</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($fuName)); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Follow Up Date</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars(formatDateDisplay($row['follow_up_date'] ?? '') ?: '—'); ?></span>
+                </div>
+                <div class="crm-view-item">
+                    <span class="crm-view-label">Assign To</span>
+                    <span class="crm-view-value"><?php echo htmlspecialchars($assignToName); ?></span>
+                </div>
+            </div>
+        </section>
+
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title">
+                <i class="fa-solid fa-clock-rotate-left"></i> Follow-Up History
+                <span id="fuCount" class="fu-count-badge"></span>
+            </h2>
+            <?php if ($canEdit): ?>
+            <form id="fuAddForm" class="fu-add-form" autocomplete="off">
+                <input type="hidden" name="action" value="add">
+                <input type="hidden" name="inquiry_id" value="<?php echo $id; ?>">
+                <input type="hidden" name="company_name" value="<?php echo htmlspecialchars((string) ($row['company_name'] ?? '')); ?>">
+                <div class="fu-form-row">
+                    <div class="fu-form-field">
+                        <label>Date <span class="required">*</span></label>
+                        <input type="date" name="follow_up_date" required value="<?php echo date('Y-m-d'); ?>">
+                    </div>
+                    <div class="fu-form-field">
+                        <label>Time</label>
+                        <input type="time" name="follow_up_time" value="<?php echo date('H:i'); ?>">
+                    </div>
+                    <div class="fu-form-field">
+                        <label>Inquiry Status</label>
+                        <select name="inquiry_status_id">
+                            <option value="0">Keep Current</option>
+                            <?php foreach ($inqStatuses as $isId => $isName): ?>
+                            <option value="<?php echo (int) $isId; ?>" <?php echo ((int) ($row['inquiry_status_id'] ?? 0) === (int) $isId) ? 'selected' : ''; ?>><?php echo htmlspecialchars($isName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="fu-form-field">
+                        <label>Follow-Up Status</label>
+                        <select name="follow_up_status_id">
+                            <option value="0">Select</option>
+                            <?php foreach ($fuStatuses as $fsId => $fsName): ?>
+                            <option value="<?php echo $fsId; ?>" <?php echo ((int) ($row['follow_up_status_id'] ?? 0) === (int) $fsId) ? 'selected' : ''; ?>><?php echo htmlspecialchars($fsName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="fu-form-field">
+                        <label>Reason</label>
+                        <select name="follow_up_reason_id">
+                            <option value="0">Select</option>
+                            <?php foreach ($fuReasons as $frId => $frName): ?>
+                            <option value="<?php echo (int) $frId; ?>"><?php echo htmlspecialchars($frName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="fu-form-field">
+                        <label>Through</label>
+                        <select name="follow_up_through">
+                            <option value="">Select</option>
+                            <?php foreach ($fuThrough as $ftKey => $ftName): ?>
+                            <option value="<?php echo htmlspecialchars((string) $ftKey); ?>"><?php echo htmlspecialchars($ftName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="fu-form-field fu-form-field-wide">
+                        <label>Follow-Up Details</label>
+                        <input type="text" name="follow_up_details" placeholder="Follow-up details / notes..." maxlength="1000">
+                    </div>
+                    <div class="fu-form-field fu-form-field-btn">
+                        <button type="submit" class="btn-primary btn-sm"><i class="fa-solid fa-plus"></i> Add</button>
+                    </div>
+                </div>
+            </form>
+            <?php endif; ?>
+            <div id="fuListWrap">
+                <p class="crm-view-empty">Loading...</p>
+            </div>
+        </section>
+
+        <?php if (trim((string) ($row['requirement_details'] ?? '')) !== ''): ?>
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-align-left"></i> Additional Notes</h2>
+            <div class="crm-view-notes"><?php echo nl2br(htmlspecialchars((string) $row['requirement_details'])); ?></div>
+        </section>
         <?php endif; ?>
 
-        <div class="crm-view-grid">
-            <div class="crm-view-item">
-                <span class="crm-view-label">Inquiry No</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['inquiry_no'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Inquiry Date</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(formatDateDisplay($row['inquiry_date'] ?? '') ?: '—'); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Customer Name</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['customer_name'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Company</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['company_name'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Phone</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['phone'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">WhatsApp</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['whatsapp'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Email</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['email'] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Country</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($countries[(int) ($row['country_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">State</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($states[(int) ($row['state_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">City</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($cities[(int) ($row['city_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Area</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($areas[(int) ($row['area_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Source of Inquiry</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($inqSources[(int) ($row['inquiry_source_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Inquiry Status</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($inqStatuses[(int) ($row['inquiry_status_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Follow Up Status</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($fuStatuses[(int) ($row['follow_up_status_id'] ?? 0)] ?? '')); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Follow Up Date</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(formatDateDisplay($row['follow_up_date'] ?? '') ?: '—'); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Created By</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars($createdByName); ?></span>
-            </div>
-            <div class="crm-view-item">
-                <span class="crm-view-label">Assign To</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars($assignToName); ?></span>
-            </div>
-            <div class="crm-view-item crm-view-item-full">
-                <span class="crm-view-label">Address</span>
-                <span class="crm-view-value"><?php echo nl2br(htmlspecialchars(inqViewVal($row['address'] ?? ''))); ?></span>
-            </div>
-            <?php if (trim((string) ($row['requirement_details'] ?? '')) !== ''): ?>
-            <div class="crm-view-item crm-view-item-full">
-                <span class="crm-view-label">Additional Notes</span>
-                <span class="crm-view-value"><?php echo nl2br(htmlspecialchars((string) $row['requirement_details'])); ?></span>
-            </div>
+        <?php if (isAdmin()): ?>
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-clock-rotate-left"></i> Assign History</h2>
+            <?php if ($assignHistory === []): ?>
+                <p class="crm-view-empty">No assign history for this inquiry.</p>
+            <?php else: ?>
+                <div class="table-wrap">
+                    <table class="data-table" style="width:100%">
+                        <thead>
+                            <tr>
+                                <th>Date/Time</th>
+                                <th>Action</th>
+                                <th>Created By</th>
+                                <th>Assign To</th>
+                                <th>Done By</th>
+                                <th>Remark</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php
+                        $histActionLabels = [
+                            'create' => 'Created',
+                            'assign' => 'Assign Change',
+                            'bulk_transfer' => 'Bulk Transfer',
+                        ];
+                        foreach ($assignHistory as $h):
+                            $fromCb = (int) ($h['from_created_by'] ?? 0);
+                            $toCb = (int) ($h['to_created_by'] ?? 0);
+                            $fromAt = (int) ($h['from_assign_to'] ?? 0);
+                            $toAt = (int) ($h['to_assign_to'] ?? 0);
+                            $when = (string) ($h['created_at'] ?? '');
+                            $whenShow = $when !== '' ? date('d-m-Y h:i A', strtotime($when)) : '—';
+                            $actionKey = (string) ($h['action_type'] ?? '');
+                            $cbLabel = $fromCb === $toCb
+                                ? ($assignHistoryUsers[$toCb] ?? ($toCb > 0 ? '#' . $toCb : '—'))
+                                : (($assignHistoryUsers[$fromCb] ?? ($fromCb > 0 ? '#' . $fromCb : '—'))
+                                    . ' → '
+                                    . ($assignHistoryUsers[$toCb] ?? ($toCb > 0 ? '#' . $toCb : '—')));
+                            $atLabel = $fromAt === $toAt
+                                ? ($assignHistoryUsers[$toAt] ?? ($toAt > 0 ? '#' . $toAt : '—'))
+                                : (($assignHistoryUsers[$fromAt] ?? ($fromAt > 0 ? '#' . $fromAt : '—'))
+                                    . ' → '
+                                    . ($assignHistoryUsers[$toAt] ?? ($toAt > 0 ? '#' . $toAt : '—')));
+                            $doneBy = (int) ($h['transferred_by'] ?? 0);
+                            ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars($whenShow); ?></td>
+                                <td><?php echo htmlspecialchars($histActionLabels[$actionKey] ?? $actionKey); ?></td>
+                                <td><?php echo htmlspecialchars($cbLabel); ?></td>
+                                <td><?php echo htmlspecialchars($atLabel); ?></td>
+                                <td><?php echo htmlspecialchars($assignHistoryUsers[$doneBy] ?? ($doneBy > 0 ? '#' . $doneBy : '—')); ?></td>
+                                <td><?php echo htmlspecialchars((string) (($h['remarks'] ?? '') !== '' ? $h['remarks'] : '—')); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             <?php endif; ?>
-        </div>
+        </section>
+        <?php endif; ?>
 
-        <div class="crm-view-products">
-            <h2 class="crm-view-section-title">Product Details</h2>
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-box"></i> Product Details</h2>
             <?php if ($inquiryProducts === []): ?>
                 <p class="crm-view-empty">No products added.</p>
             <?php else: ?>
@@ -214,12 +401,9 @@ require_once __DIR__ . '/../includes/header.php';
                     </table>
                 </div>
             <?php endif; ?>
-        </div>
+        </section>
     </div>
 </main>
-<?php
-require_once __DIR__ . '/../includes/footer.php';
-?>
 <script>
 (function () {
     document.addEventListener('click', function (e) {
@@ -231,13 +415,95 @@ require_once __DIR__ . '/../includes/footer.php';
         var go = function () { window.location.href = href; };
         if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
             ConfirmDelete.ask(
-                'Convert this inquiry to a customer? Inquiry status will be set to Converted.',
+                'Convert this inquiry to a customer? Inquiry status will be set to Converted and Customer Edit form will open.',
                 go,
-                { title: 'Convert to Customer?', yesLabel: 'Yes, Convert', yesHtml: '<i class="fa-solid fa-user-plus"></i> Yes, Convert', iconClass: 'fa-solid fa-user-plus' }
+                {
+                    title: 'Are you sure?',
+                    yesHtml: '<i class="fa-solid fa-user-plus"></i> Yes, Convert',
+                    cancelLabel: 'No, cancel please!',
+                    iconClass: 'fa-solid fa-user-plus'
+                }
             );
-            return;
+        } else {
+            go();
         }
-        if (window.confirm('Convert this inquiry to a customer?')) go();
     });
 })();
 </script>
+<script>
+(function () {
+    var fuUrl = '<?php echo app_url("inquiry/ajax_followup.php"); ?>';
+    var inquiryId = <?php echo $id; ?>;
+    var wrap = document.getElementById('fuListWrap');
+    var form = document.getElementById('fuAddForm');
+    var badge = document.getElementById('fuCount');
+
+    function loadFollowUps() {
+        fetch(fuUrl + '?action=list&inquiry_id=' + inquiryId + '&ajax=1')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.ok) {
+                    wrap.innerHTML = d.html;
+                    if (badge) badge.textContent = d.count > 0 ? '(' + d.count + ')' : '';
+                    bindDeleteBtns();
+                }
+            })
+            .catch(function () { wrap.innerHTML = '<p class="crm-view-empty">Failed to load.</p>'; });
+    }
+
+    function bindDeleteBtns() {
+        wrap.querySelectorAll('.js-fu-delete').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-id');
+                if (!confirm('Delete this follow-up?')) return;
+                var fd = new FormData();
+                fd.append('action', 'delete');
+                fd.append('inquiry_id', inquiryId);
+                fd.append('id', id);
+                fd.append('ajax', '1');
+                fetch(fuUrl, { method: 'POST', body: fd })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) { if (d.ok) loadFollowUps(); })
+                    .catch(function () {});
+            });
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var fd = new FormData(form);
+            fd.append('ajax', '1');
+            var btn = form.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = true;
+            fetch(fuUrl, { method: 'POST', body: fd })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.ok) {
+                        form.reset();
+                        form.querySelector('[name="follow_up_date"]').value = new Date().toISOString().slice(0, 10);
+                        var now = new Date();
+                        form.querySelector('[name="follow_up_time"]').value = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+                        loadFollowUps();
+                        if (window.CrmHeaderNotify && typeof window.CrmHeaderNotify.refresh === 'function') {
+                            window.CrmHeaderNotify.refresh();
+                        }
+                        if (window.toastr) toastr.success('Follow-up added.');
+                        else if (window.Toast) Toast.success('Follow-up added.');
+                    } else {
+                        if (window.toastr) toastr.error(d.error || 'Failed.');
+                        else if (window.Toast) Toast.error(d.error || 'Failed.');
+                    }
+                })
+                .catch(function () {
+                    if (window.toastr) toastr.error('Network error.');
+                    else if (window.Toast) Toast.error('Network error.');
+                })
+                .finally(function () { if (btn) btn.disabled = false; });
+        });
+    }
+
+    loadFollowUps();
+})();
+</script>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

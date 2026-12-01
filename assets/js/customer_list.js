@@ -163,7 +163,7 @@
 
     function exportCustomerExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer No', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
@@ -198,7 +198,7 @@
 
     function printCustomerList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer No', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
@@ -270,36 +270,78 @@
         table.ajax.reload();
     });
 
+    function resetActionDropdown(dd) {
+        if (!dd) return;
+        dd.setAttribute('hidden', 'hidden');
+        dd.classList.remove('is-portal');
+        dd.style.position = '';
+        dd.style.top = '';
+        dd.style.left = '';
+        dd.style.right = '';
+        dd.style.bottom = '';
+        dd.style.zIndex = '';
+        dd.style.minWidth = '';
+    }
+
+    function positionActionDropdown(btn, dd) {
+        if (!btn || !dd) return;
+        dd.classList.add('is-portal');
+        dd.style.position = 'fixed';
+        dd.style.zIndex = '10060';
+        dd.style.right = 'auto';
+        dd.style.bottom = 'auto';
+        dd.removeAttribute('hidden');
+        var rect = btn.getBoundingClientRect();
+        var w = Math.max(dd.offsetWidth || 168, 168);
+        var h = dd.offsetHeight || 160;
+        var top = rect.bottom + 6;
+        if (top + h > window.innerHeight - 8) {
+            top = Math.max(8, rect.top - h - 6);
+        }
+        var left = rect.right - w;
+        if (left < 8) left = 8;
+        if (left + w > window.innerWidth - 8) {
+            left = Math.max(8, window.innerWidth - w - 8);
+        }
+        dd.style.top = Math.round(top) + 'px';
+        dd.style.left = Math.round(left) + 'px';
+        dd.style.minWidth = w + 'px';
+    }
+
     function closeAllActionMenus(except) {
         jQuery('#customerTable .crm-action-menu.is-open').each(function () {
             if (except && this === except) return;
             jQuery(this).removeClass('is-open');
-            jQuery(this).find('.crm-action-dropdown').attr('hidden', 'hidden');
+            resetActionDropdown(this.querySelector('.crm-action-dropdown'));
             jQuery(this).find('.crm-action-dots').attr('aria-expanded', 'false');
         });
     }
-    jQuery(document).on('click', '#customerTable .crm-action-dots', function (e) {
+    jQuery('#customerTable').on('click', '.crm-action-dots', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
         var menu = this.closest('.crm-action-menu');
         if (!menu) return;
         var open = menu.classList.contains('is-open');
         closeAllActionMenus();
         if (!open) {
             menu.classList.add('is-open');
-            var dd = menu.querySelector('.crm-action-dropdown');
-            if (dd) dd.removeAttribute('hidden');
+            positionActionDropdown(this, menu.querySelector('.crm-action-dropdown'));
             this.setAttribute('aria-expanded', 'true');
         }
     });
-    jQuery(document).on('click', function (e) {
+    jQuery(window).on('resize.customerActionMenu', function () {
+        closeAllActionMenus();
+    });
+    jQuery(document).on('click.customerActionOutside', function (e) {
         var settingsWrap = document.getElementById('customerSettingsMenu');
         if (settingsWrap && !settingsWrap.contains(e.target)) {
             closeSettingsMenu();
         }
-        if (!e.target.closest || !e.target.closest('#customerTable .crm-action-menu')) {
-            closeAllActionMenus();
+        if (e.target.closest && e.target.closest('#customerTable .crm-action-menu')) {
+            return;
         }
+        closeAllActionMenus();
     });
 
     function ajaxAction(url, fallbackMsg) {
@@ -332,8 +374,12 @@
             var name = delBtn.getAttribute('data-name') || 'customer';
             var go = function () { ajaxAction(href, 'Customer deleted.'); };
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
-                ConfirmDelete.ask('Delete "' + name + '"?', go, { title: 'Soft Delete?', yesLabel: 'Yes, Delete' });
-            } else if (window.confirm('Delete "' + name + '"?')) go();
+                ConfirmDelete.ask(
+                    'Delete "' + name + '"? You will not be able to recover this data!',
+                    go,
+                    { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
+                );
+            }
             return;
         }
         var restoreBtn = e.target.closest('#customerTable .btn-restore[data-ajax="1"]');
@@ -344,7 +390,16 @@
         var rn = restoreBtn.getAttribute('data-name') || 'customer';
         var restore = function () { ajaxAction(rh, 'Customer restored.'); };
         if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
-            ConfirmDelete.ask('Restore "' + rn + '"?', restore, { title: 'Restore?', yesLabel: 'Yes, Restore', iconClass: 'fa-solid fa-rotate-left' });
-        } else if (window.confirm('Restore "' + rn + '"?')) restore();
+            ConfirmDelete.ask(
+                'Restore "' + rn + '" back to active?',
+                restore,
+                {
+                    title: 'Are you sure?',
+                    yesHtml: '<i class="fa-solid fa-rotate-left"></i> Yes, Restore',
+                    cancelLabel: 'No, cancel please!',
+                    iconClass: 'fa-solid fa-rotate-left'
+                }
+            );
+        }
     }, true);
 })();

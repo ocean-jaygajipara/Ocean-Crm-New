@@ -44,6 +44,9 @@ function apiJson($status, $message, $data = null, $httpCode = 200, array $extra 
         $out['data'] = $data;
     }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if (function_exists('closeDBConnection')) {
+        closeDBConnection();
+    }
     exit;
 }
 

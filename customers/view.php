@@ -19,7 +19,7 @@ if ($id <= 0) {
 requireAccess('customers', 'view');
 
 $row = getCustomerRow($id);
-if (!$row) {
+if (!$row || !canAccessCustomerRecord($row)) {
     header('Location: ' . app_url('customers/index.php'));
     exit;
 }
@@ -79,7 +79,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="master-list-icon" style="background:#e08a0a;"><i class="fa-solid fa-user-check"></i></div>
             <div>
                 <h1>View Customer</h1>
-                <p><?php echo htmlspecialchars((string) ($row['customer_no'] ?? '')); ?></p>
+                <p><?php echo htmlspecialchars((string) ($row['customer_code'] ?? '')); ?></p>
             </div>
         </div>
     </div>
@@ -90,8 +90,8 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
         <div class="crm-view-grid">
             <div class="crm-view-item">
-                <span class="crm-view-label">Customer No</span>
-                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['customer_no'] ?? '')); ?></span>
+                <span class="crm-view-label">Customer Code</span>
+                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['customer_code'] ?? '')); ?></span>
             </div>
             <div class="crm-view-item">
                 <span class="crm-view-label">Customer Type</span>

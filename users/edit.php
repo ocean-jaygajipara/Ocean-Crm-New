@@ -8,9 +8,11 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/settings.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
+require_once __DIR__ . '/../includes/master_helper.php';
 
 requireAdmin();
 ensureRoleTables();
+ensureMasterTables();
 $employeeCodeAuto = isEmployeeCodeAuto();
 
 $id = (int) ($_GET['id'] ?? 0);
@@ -49,12 +51,49 @@ $reportsToId = array_key_exists('reports_to', $formData)
     : (int) ($row['reports_to'] ?? 0);
 $reportsToOptions = getReportsToOptions($id);
 $roleOptions = fetchRoles(true);
+$countries = getMasterSelectOptions('countries');
+$departments = getMasterSelectOptions('departments');
+$formCascade = ['states' => [], 'cities' => [], 'areas' => [], 'designations' => []];
+foreach (getActiveMasterRows('states', 'name ASC') as $r) {
+    $formCascade['states'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'country_id' => (int) ($r['country_id'] ?? 0),
+    ];
+}
+foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
+    $formCascade['cities'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'state_id' => (int) ($r['state_id'] ?? 0),
+    ];
+}
+foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
+    $formCascade['areas'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'city_id' => (int) ($r['city_id'] ?? 0),
+    ];
+}
+foreach (getActiveMasterRows('designations', 'name ASC') as $r) {
+    $formCascade['designations'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'department_id' => (int) ($r['department_id'] ?? 0),
+    ];
+}
+$departmentId = (int) $val('department_id', '0');
+$designationId = (int) $val('designation_id', '0');
+$countryId = (int) $val('country_id', '0');
+$stateId = (int) $val('state_id', '0');
+$cityId = (int) $val('city_id', '0');
+$areaId = (int) $val('area_id', '0');
 
 $pageTitle = $row ? 'Edit Staff User' : 'Add Staff User';
 $useSidebar = true;
 $sidebarMode = 'workspace';
 $sidebarActive = 'staff_users';
-$extraJs = ['assets/js/case_force.js'];
+$extraJs = ['assets/js/case_force.js', 'assets/js/user_form.js'];
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -118,12 +157,34 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="form-group">
                     <label for="password">Password <?php echo $id > 0 ? '' : '<span class="req">*</span>'; ?></label>
-                    <input type="password" name="password" id="password" class="form-control" maxlength="100"
-                           <?php echo $id > 0 ? '' : 'required'; ?>
-                           placeholder="<?php echo $id > 0 ? 'Leave blank to keep current' : ''; ?>"
-                           autocomplete="new-password">
+                    <div class="pwd-show-wrap">
+                        <input type="text" name="password" id="password" class="form-control" maxlength="100"
+                               <?php echo $id > 0 ? '' : 'required'; ?>
+                               value="<?php echo htmlspecialchars($val('password')); ?>"
+                               autocomplete="off">
+                        <button type="button" class="pwd-show-toggle" id="pwdShowToggle" title="Hide / Show" aria-label="Hide or show password">
+                            <i class="fa-solid fa-eye-slash"></i>
+                        </button>
+                    </div>
+                    <?php if ($id > 0): ?>
+                        <small class="form-help">Current password is visible to Admin. Change and save to update.</small>
+                    <?php endif; ?>
                 </div>
-                <input type="hidden" name="department_id" value="0">
+                <div class="form-group">
+                    <label for="department_id">Department</label>
+                    <select name="department_id" id="department_id" class="form-control js-select2 js-user-dept">
+                        <option value="0">Select</option>
+                        <?php foreach ($departments as $did => $dlabel): ?>
+                            <option value="<?php echo (int) $did; ?>" <?php echo $departmentId === (int) $did ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars((string) $dlabel); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="designation_id">Designation</label>
+                    <select name="designation_id" id="designation_id" class="form-control js-select2 js-user-dept" data-parent="department_id"></select>
+                </div>
                 <div class="form-group">
                     <label for="roleId">Role <span class="req">*</span></label>
                     <select name="role_id" id="roleId" class="form-control js-select2" required>
@@ -154,6 +215,34 @@ require_once __DIR__ . '/../includes/header.php';
                     <small class="text-muted">Manager can view this user's inquiries (team data).</small>
                 </div>
                 <div class="form-group">
+                    <label for="country_id">Country</label>
+                    <select name="country_id" id="country_id" class="form-control js-select2 js-user-loc">
+                        <option value="0">Select</option>
+                        <?php foreach ($countries as $oid => $olabel): ?>
+                            <option value="<?php echo (int) $oid; ?>" <?php echo $countryId === (int) $oid ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars((string) $olabel); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="state_id">State</label>
+                    <select name="state_id" id="state_id" class="form-control js-select2 js-user-loc" data-parent="country_id"></select>
+                </div>
+                <div class="form-group">
+                    <label for="city_id">City</label>
+                    <select name="city_id" id="city_id" class="form-control js-select2 js-user-loc" data-parent="state_id"></select>
+                </div>
+                <div class="form-group">
+                    <label for="area_id">Area</label>
+                    <select name="area_id" id="area_id" class="form-control js-select2 js-user-loc" data-parent="city_id"></select>
+                </div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                    <label for="address">Address</label>
+                    <textarea name="address" id="address" class="form-control autosize" rows="2" maxlength="255"
+                              placeholder="Street / landmark / full address"><?php echo htmlspecialchars($val('address')); ?></textarea>
+                </div>
+                <div class="form-group">
                     <label for="userStatus">Status</label>
                     <select name="status" id="userStatus" class="form-control js-select2">
                         <option value="1" <?php echo $statusVal === 1 ? 'selected' : ''; ?>>Active</option>
@@ -171,5 +260,15 @@ require_once __DIR__ . '/../includes/header.php';
         </form>
     </div>
 </main>
-
+<script>
+window.USER_FORM_CASCADE = <?php echo json_encode($formCascade); ?>;
+window.USER_FORM_SELECTED = {
+    department_id: <?php echo (int) $departmentId; ?>,
+    designation_id: <?php echo (int) $designationId; ?>,
+    country_id: <?php echo (int) $countryId; ?>,
+    state_id: <?php echo (int) $stateId; ?>,
+    city_id: <?php echo (int) $cityId; ?>,
+    area_id: <?php echo (int) $areaId; ?>
+};
+</script>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

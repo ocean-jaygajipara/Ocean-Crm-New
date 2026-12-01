@@ -81,6 +81,12 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                     <i class="fa-solid fa-clipboard-question"></i><span>Inquiry</span>
                 </a>
                 <?php endif; ?>
+                <?php if (isAdmin() || canAccess('inquiry', 'view')): ?>
+                <a href="<?php echo app_url('inquiry/followups.php'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'followups' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-clock-rotate-left"></i><span>Follow-Ups</span>
+                </a>
+                <?php endif; ?>
                 <?php if (isAdmin() || canAccess('customers', 'view')): ?>
                 <a href="<?php echo app_url('customers/index.php'); ?>"
                    class="sidebar-link <?php echo $sidebarActive === 'customers' ? 'active' : ''; ?>">
@@ -89,7 +95,7 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                 <?php endif; ?>
                 <?php if (isAdmin() || canAccess('masters', 'view')): ?>
                 <a href="<?php echo app_url('masters/index.php'); ?>"
-                   class="sidebar-link <?php echo in_array($sidebarActive, ['hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas', 'inquiry_statuses', 'follow_up_statuses', 'inquiry_sources', 'customer_types', 'product_categories', 'product_subcategories', 'products'], true) ? 'active' : ''; ?>">
+                   class="sidebar-link <?php echo in_array($sidebarActive, ['hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas', 'inquiry_statuses', 'follow_up_statuses', 'follow_up_reasons', 'inquiry_sources', 'customer_types', 'product_categories', 'product_subcategories', 'products', 'product_variants'], true) ? 'active' : ''; ?>">
                     <i class="fa-solid fa-database"></i><span>Masters</span>
                 </a>
                 <?php endif; ?>

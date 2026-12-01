@@ -10,6 +10,12 @@ require_once __DIR__ . '/../includes/notification_helper.php';
 requireLogin();
 ensureNotificationTables();
 
+// Process due follow-up reminders on each poll
+if (file_exists(__DIR__ . '/../includes/followup_helper.php')) {
+    require_once __DIR__ . '/../includes/followup_helper.php';
+    processFollowUpReminders();
+}
+
 $action = strtolower(trim((string) ($_REQUEST['action'] ?? 'list')));
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 

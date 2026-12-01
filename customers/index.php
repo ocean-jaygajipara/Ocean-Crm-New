@@ -157,7 +157,7 @@ $customerTypes = getCustomerTypeOptions();
                 <thead>
                     <tr>
                         <th>Sr.</th>
-                        <th>Customer No</th>
+                        <th>Customer Code</th>
                         <th>Type</th>
                         <th>Name</th>
                         <th>Company</th>

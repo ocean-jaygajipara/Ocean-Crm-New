@@ -21,6 +21,17 @@ function isLoggedIn()
 }
 
 /**
+ * Current logged-in user id for audit columns (created_by / updated_by / deleted_by)
+ */
+function currentAuditUserId()
+{
+    if (function_exists('auditUserId')) {
+        return auditUserId();
+    }
+    return (int) ($_SESSION['user_id'] ?? 0);
+}
+
+/**
  * Force login - redirect if not logged in
  */
 function requireLogin()

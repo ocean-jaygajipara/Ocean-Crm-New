@@ -16,5 +16,5 @@ if (!$result['ok']) {
     header('Location: ' . app_url('roles/index.php?msg=error&err=' . rawurlencode($result['error'] ?? 'Delete failed.')));
     exit;
 }
-header('Location: ' . app_url('roles/index.php?msg=deleted'));
+header('Location: ' . app_url('roles/index.php?msg=deleted&record_status=active'));
 exit;

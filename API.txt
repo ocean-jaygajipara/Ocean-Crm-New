@@ -1,188 +1,157 @@
 ﻿================================================================================
-  OCEAN CRM — API DOCUMENTATION
+ Ocean CRM — API Documentation (single file: api.php)
 ================================================================================
-Base URL (local) : http://localhost/Ocean%20Crm%20New/api/
-Format           : JSON
-Content-Type     : application/json
-                   (also supports form-data / x-www-form-urlencoded)
-Token validity   : 30 days from login
 
+BASE URL (local)
+  http://localhost/Ocean%20Crm%20New/api/
 
---------------------------------------------------------------------------------
-COMMON RESPONSE SHAPE
---------------------------------------------------------------------------------
+BASE URL (live example)
+  https://oceancrmnew-test.oceanhub.co.in/api/
 
-Normal success:
+Also works via single file:
+  .../api.php?action=login|me|logout
+
+Format       : JSON
+Content-Type : application/json
+               (also supports form-data / x-www-form-urlencoded)
+Token life   : 30 days from login
+
+All responses:
   {
-    "status": true,
+    "status": true|false,
     "message": "...",
-    "data": { ... }
+    "data": { ... }          // optional
+    // login also returns: token
   }
 
-Login success (token pachi data):
-  {
-    "status": true,
-    "message": "...",
-    "token": "...",
-    "data": { ... }
-  }
-
-Error:
-  {
-    "status": false,
-    "message": "...",
-    "data": { ... }   // optional details
-  }
-
-
---------------------------------------------------------------------------------
-AUTH (protected APIs)
---------------------------------------------------------------------------------
-Header (preferred):
+Auth after login (any one):
   Authorization: Bearer <token>
-
-OR header:
   X-Api-Token: <token>
+  body/query: token=<token>
 
-OR body / query:
-  token=<token>
-
-
-================================================================================
+--------------------------------------------------------------------------------
 1) LOGIN
-================================================================================
-Full URL : http://localhost/Ocean%20Crm%20New/api/login
-Method   : POST
-Auth     : No
+--------------------------------------------------------------------------------
+  Method   : POST
+  Endpoint : api/login.php
+             (also: api.php?action=login)
+  Auth     : No
 
-Parameters:
-  username     (string, required)  Login username
-  password     (string, required)  Login password
-  role         (enum, required)    admin | sales_person
-  device_info  (string, optional)  Device / app name
+  Parameters
+  ----------
+  username     string   required   CRM username
+  password     string   required   Plain password (same as website)
+  role         string   required   admin | sales_person
+  device_info  string   optional   Device / app name
+  device       string   optional   Same as device_info
 
-Role enum:
-  admin
-  sales_person
-  (also accepted aliases → sales_person: sales, sales-person, salesperson)
-
-Example request (JSON):
+  Example JSON
+  ------------
+  POST api/login.php
   {
     "username": "ADMIN",
     "password": "your_password",
     "role": "admin",
-    "device_info": "Android App"
+    "device_info": "android-app"
   }
 
-Example request (form-data):
-  username=JAY
-  password=Sales@123
-  role=sales_person
+  Example form
+  ------------
+  username=ADMIN&password=your_password&role=admin
 
-Success response:
+  Success 200
+  -----------
   {
     "status": true,
     "message": "Login successful.",
-    "token": "3c076086dcb89ebd2429825f51b4cbe3243b458b7ba136de419e2d1bc70d5ee2",
+    "token": "....",
     "data": {
       "id": 1,
       "username": "ADMIN",
       "full_name": "Jay Ocean",
-      "role_id": 0,
-      "role_name": "Admin",
+      "role": "admin",
       "department_id": 0,
-      "employee_code": ""
+      "designation_id": 0,
+      "employee_id": 0,
+      "employee_code": "",
+      "status": "active"
     }
   }
 
-Error examples:
-  405  Method not allowed. Use POST.
-  422  username and password are required.
-  422  Invalid role. Allowed: admin, sales_person.
-  401  Invalid username or password.
-  403  Selected role does not match this account.
+  Errors
+  ------
+  405  Use POST
+  422  username/password required OR invalid role
+  401  Invalid username or password
+  403  Selected role does not match this account
+  500  Token create failed
 
-Notes:
-  - username match case-insensitive (DB ma uppercase store)
-  - role must match account:
-      admin        → users.role_id empty / 0 (full access)
-      sales_person → users.role_id → roles (e.g. Sales Person)
-  - Success ma pehla token, pachi data (user) aave
+--------------------------------------------------------------------------------
+2) ME (current user profile)
+--------------------------------------------------------------------------------
+  Method   : GET or POST
+  Endpoint : api/me.php
+             (also: api.php?action=me)
+  Auth     : Yes
 
+  Parameters : none (only token)
 
-================================================================================
-2) LOGOUT
-================================================================================
-Full URL : http://localhost/Ocean%20Crm%20New/api/logout
-Method   : POST (GET also OK)
-Auth     : Yes
-
-Parameters:
-  token  (string, required if header ma nathi)
-
-Headers (preferred):
+  Example
+  -------
+  GET api/me.php
   Authorization: Bearer <token>
 
-Success response:
-  {
-    "status": true,
-    "message": "Logout successful."
-  }
+  Success 200 → data = user object (same shape as login data)
 
-Error examples:
-  422  token is required.
-  404  Token not found or already logged out.
+  Errors
+  ------
+  401  Token required / invalid / expired
 
+--------------------------------------------------------------------------------
+3) LOGOUT
+--------------------------------------------------------------------------------
+  Method   : GET or POST
+  Endpoint : api/logout.php
+             (also: api.php?action=logout)
+  Auth     : Yes
 
-================================================================================
-3) ME (CURRENT USER)
-================================================================================
-Full URL : http://localhost/Ocean%20Crm%20New/api/me
-Method   : GET / POST
-Auth     : Yes
+  Parameters
+  ----------
+  token   string   optional if header already has token
 
-Parameters:
-  token  (string, optional if Authorization / X-Api-Token header used)
+  Example
+  -------
+  POST api/logout.php
+  Authorization: Bearer <token>
 
-Success response:
-  {
-    "status": true,
-    "message": "OK",
-    "data": {
-      "id": 1,
-      "username": "ADMIN",
-      "full_name": "Jay Ocean",
-      "role_id": 0,
-      "role_name": "Admin",
-      "department_id": 0,
-      "employee_code": ""
-    }
-  }
+  Success 200
+  -----------
+  { "status": true, "message": "Logout successful." }
 
-Error examples:
-  401  Unauthorized. Token required.
-  401  Unauthorized. Invalid token.
-  401  Unauthorized. Token expired.
+  Errors
+  ------
+  422  token is required
+  404  Token not found or already logged out
 
+--------------------------------------------------------------------------------
+4) HELP
+--------------------------------------------------------------------------------
+  Method   : GET
+  Endpoint : api.php
+             api.php?action=help
+             api.php?action=docs
 
-================================================================================
-data (USER OBJECT) FIELDS
-================================================================================
-  id                 int     User ID
-  username           string  Username
-  full_name          string  Display name
-  role_id            int     users.role_id → roles.id (0 = Admin default)
-  role_name          string  Roles page name (e.g. Sales Person, Admin)
-  department_id      int     Department ID
-  employee_code      string  Employee code (users.employee_code)
-
+--------------------------------------------------------------------------------
+NOTES
+--------------------------------------------------------------------------------
+- Roles: admin, sales_person (also accepts sales / salesperson)
+- Admin = user with empty role_id
+- Sales Person = user with CRM role assigned
+- Password = plain text (same as web login)
+- DB users.status = 1/0 ; API returns "active" / "inactive"
+- Single file API = api.php (+ api/login.php, api/me.php, api/logout.php)
+- This docs file = API.txt
 
 ================================================================================
-ADD NEW APIs BELOW (same format)
-================================================================================
-(Future: Inquiry list, Customer list, etc.)
-
-
-================================================================================
-END OF API DOCUMENTATION
+ End
 ================================================================================

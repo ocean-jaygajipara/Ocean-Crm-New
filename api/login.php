@@ -2,7 +2,7 @@
 /**
  * Ocean CRM API — Login
  *
- * POST /api/login.php
+ * POST /api/login
  * Body: username, password, role (admin|sales_person)
  */
 $_GET['action'] = 'login';

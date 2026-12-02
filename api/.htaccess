@@ -1,6 +1,16 @@
 # Ocean CRM API
-# /api/login.php  /api/me.php  /api/logout.php
+# Proper endpoints:
+#   /api/login
+#   /api/logout
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^login/?$ login.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^logout/?$ logout.php [L,QSA]
 </IfModule>

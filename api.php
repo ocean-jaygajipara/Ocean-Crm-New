@@ -1,9 +1,12 @@
 <?php
 /**
- * Ocean CRM — Single API entry
+ * Ocean CRM — API core (helpers + router)
  *
- * URL:  /api.php?action=login|me|logout
- * Docs: api.txt
+ * Proper endpoints:
+ *   POST /api/login
+ *   GET|POST /api/logout
+ *
+ * Docs: API.txt
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -336,9 +339,11 @@ $input = apiReadInput();
 
 if ($action === '' || $action === 'help' || $action === 'docs') {
     apiJson(true, 'Ocean CRM API', [
-        'endpoints' => ['login', 'me', 'logout'],
-        'docs'      => 'api.txt',
-        'usage'     => app_url('api.php') . '?action=login',
+        'endpoints' => [
+            'login'  => app_url('api/login'),
+            'logout' => app_url('api/logout'),
+        ],
+        'docs' => 'API.txt',
     ]);
 }
 
@@ -409,14 +414,6 @@ if ($action === 'login') {
     );
 }
 
-/* ---- ME (GET or POST) ---- */
-if ($action === 'me') {
-    $row = apiAuthUser(true);
-    $apiRole = apiNormalizeLoginRole($row['api_role'] ?? '');
-    list($roleName, $roleCode) = apiLoadRoleMeta((int) ($row['role_id'] ?? 0));
-    apiJson(true, 'OK', apiUserPayload($row, $apiRole, $roleName, $roleCode));
-}
-
 /* ---- LOGOUT (GET or POST) ---- */
 if ($action === 'logout') {
     $token = apiGetBearerToken();
@@ -432,7 +429,7 @@ if ($action === 'logout') {
     apiJson(true, 'Logout successful.', null);
 }
 
-apiJson(false, 'Unknown action. Use login, me, or logout.', [
+apiJson(false, 'Unknown action. Use login or logout.', [
     'action' => $action,
-    'docs'   => 'api.txt',
+    'docs'   => 'API.txt',
 ], 404);

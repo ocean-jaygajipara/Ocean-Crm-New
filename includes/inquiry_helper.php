@@ -48,7 +48,7 @@ function getInquiryStatuses()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM master_inquiry_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_inquiry_statuses WHERE status = \'active\' ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -72,7 +72,7 @@ function getInquiryStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_inquiry_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -115,7 +115,7 @@ function getFollowUpStatuses()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM master_follow_up_statuses WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_follow_up_statuses WHERE status = \'active\' ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -136,7 +136,7 @@ function getFollowUpStatusRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_follow_up_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_follow_up_statuses WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -179,7 +179,7 @@ function getInquirySources()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name FROM master_inquiry_sources WHERE status = 1 ORDER BY sort_order ASC, name ASC'
+        'SELECT id, name FROM master_inquiry_sources WHERE status = \'active\' ORDER BY sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -200,7 +200,7 @@ function getInquirySourceRows()
     ensureInquiryTables($conn);
     $cache = [];
     $res = $conn->query(
-        'SELECT id, name, code, color, is_default FROM master_inquiry_sources WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, name ASC'
+        'SELECT id, name, code, color, is_default FROM master_inquiry_sources WHERE status = \'active\' ORDER BY is_default DESC, sort_order ASC, name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -335,7 +335,7 @@ function findInquiryByPhone($phone, $excludeId = 0)
     $excludeId = (int) $excludeId;
     $sql = 'SELECT id, inquiry_no, customer_name, phone
             FROM inquiries
-            WHERE status = 1';
+            WHERE status = \'active\'';
     if ($excludeId > 0) {
         $sql .= ' AND id <> ' . $excludeId;
     }
@@ -360,9 +360,9 @@ function softDeleteInquiry($id)
     $id = (int) $id;
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE inquiries
-         SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 1'
+        "UPDATE inquiries
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 'active'"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -378,9 +378,9 @@ function restoreInquiry($id)
     $id = (int) $id;
     $updatedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE inquiries
-         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 0'
+        "UPDATE inquiries
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive'"
     );
     $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
@@ -540,7 +540,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  created_by=?, assign_to=?, updated_by=?
-                 WHERE id=? AND status=1'
+                 WHERE id=? AND status=\'active\''
             );
             $stmt->bind_param(
                 'sssssssiiiissiiisiiii',
@@ -572,7 +572,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  assign_to=?, updated_by=?
-                 WHERE id=? AND status=1'
+                 WHERE id=? AND status=\'active\''
             );
             $stmt->bind_param(
                 'sssssssiiiissiiisiii',
@@ -725,7 +725,7 @@ function getInquiryUserOptions()
     $out = [];
     $res = $conn->query(
         "SELECT id, full_name, username FROM users
-         WHERE status = 1
+         WHERE status = 'active'
          ORDER BY full_name ASC, username ASC"
     );
     if ($res) {
@@ -778,7 +778,7 @@ function getInquiryProductOptions()
     ensureInquiryTables($conn);
     $out = [];
     $res = $conn->query(
-        'SELECT id, name, code, unit FROM master_products WHERE status = 1 ORDER BY name ASC'
+        'SELECT id, name, code, unit FROM master_products WHERE status = \'active\' ORDER BY name ASC'
     );
     if ($res) {
         while ($row = $res->fetch_assoc()) {
@@ -998,7 +998,7 @@ function updateInquiryStatusField($id, $field, $statusId)
     }
 
     $row = getInquiryRow($id);
-    if (!$row || (int) ($row['status'] ?? 0) !== 1) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'Inquiry not found or deleted.'];
     }
     if (!canAccessInquiryRecord($row)) {
@@ -1017,7 +1017,7 @@ function updateInquiryStatusField($id, $field, $statusId)
 
     $conn = getDBConnection();
     ensureInquiryTables($conn);
-    $sql = 'UPDATE inquiries SET `' . $field . '` = ? WHERE id = ? AND status = 1';
+    $sql = 'UPDATE inquiries SET `' . $field . '` = ? WHERE id = ? AND status = \'active\'';
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
         return ['ok' => false, 'error' => 'Could not update status.'];
@@ -1074,7 +1074,7 @@ function logInquiryAssignHistory(array $row, $conn = null)
          (batch_id, action_type, inquiry_id, inquiry_no,
           from_created_by, to_created_by, from_assign_to, to_assign_to,
           match_by, remarks, transferred_by, created_by, updated_by, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)'
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\')'
     );
     $stmt->bind_param(
         'ssisiiiissiii',
@@ -1113,7 +1113,7 @@ function getInquiryAssignHistory(array $filters = [], $limit = 200)
         $limit = 1000;
     }
 
-    $where = ['h.status = 1'];
+    $where = ["h.status = 'active'"];
     $types = '';
     $params = [];
 
@@ -1202,7 +1202,7 @@ function countInquiriesForTransfer($fromUserId, $matchBy = 'both', $activeOnly =
     $types = '';
     $params = [];
     if ($activeOnly) {
-        $where[] = 'status = 1';
+        $where[] = "status = 'active'";
     }
     if ($matchBy === 'created_by') {
         $where[] = 'created_by = ?';
@@ -1265,7 +1265,7 @@ function bulkTransferInquiries($fromUserId, $toUserId, $matchBy = 'both', $activ
     $types = '';
     $params = [];
     if ($activeOnly) {
-        $where[] = 'status = 1';
+        $where[] = "status = 'active'";
     }
     if ($matchBy === 'created_by') {
         $where[] = 'created_by = ?';
@@ -1420,7 +1420,7 @@ function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 
     $types = str_repeat('i', count($ids));
     $sql = 'SELECT id, inquiry_no, customer_name, created_by, assign_to
             FROM inquiries
-            WHERE status = 1 AND id IN (' . $placeholders . ')';
+            WHERE status = \'active\' AND id IN (' . $placeholders . ')';
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$ids);
     $stmt->execute();
@@ -1448,7 +1448,7 @@ function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 
     $ph2 = implode(',', array_fill(0, count($updIds), '?'));
     $updSql = 'UPDATE inquiries
                SET created_by = ?, assign_to = ?, updated_by = ?
-               WHERE status = 1 AND id IN (' . $ph2 . ')';
+               WHERE status = \'active\' AND id IN (' . $ph2 . ')';
     $updTypes = 'iii' . str_repeat('i', count($updIds));
     $updParams = array_merge([$toUserId, $toUserId, $actorUserId], $updIds);
     $upd = $conn->prepare($updSql);
@@ -1547,6 +1547,9 @@ function inquiryAjaxListJson()
     $cityId = (int) ($_POST['city_id'] ?? 0);
     $quickFilter = strtolower(trim((string) ($_POST['filter'] ?? '')));
     $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
+    if ($recordStatus === 'inactive') {
+        $recordStatus = 'deleted';
+    }
     if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
         $recordStatus = 'active';
     }
@@ -1568,9 +1571,9 @@ function inquiryAjaxListJson()
     $params = [];
 
     if ($recordStatus === 'active') {
-        $where[] = 'i.status = 1';
+        $where[] = "i.status = 'active'";
     } elseif ($recordStatus === 'deleted') {
-        $where[] = 'i.status = 0';
+        $where[] = "i.status = 'inactive'";
     }
 
     if ($quickFilter === 'today') {
@@ -1668,7 +1671,7 @@ function inquiryAjaxListJson()
     if ($result) {
         while ($row = $result->fetch_assoc()) {
             $id = (int) $row['id'];
-            $isActive = (int) ($row['status'] ?? 1) === 1;
+            $isActive = dbIsStatusActive($row['status'] ?? 1);
             $label = $row['customer_name'] ?: ($row['inquiry_no'] ?? ('#' . $id));
             $editUrl = app_url('inquiry/edit.php?id=' . $id);
             $delUrl = app_url('inquiry/delete.php?id=' . $id);
@@ -1855,11 +1858,8 @@ function inquiryApiList(array $input = [])
     $quickFilter = strtolower(trim((string) ($input['filter'] ?? '')));
     $dateFrom = trim((string) ($input['date_from'] ?? ''));
     $dateTo = trim((string) ($input['date_to'] ?? ''));
-    // status = active | deleted | all  (alias: record_status)
-    $recordStatus = strtolower(trim((string) ($input['status'] ?? ($input['record_status'] ?? 'active'))));
-    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-        $recordStatus = 'active';
-    }
+    // status = active | inactive | all  (alias: deleted → inactive, record_status)
+    $recordStatus = apiNormalizeRecordStatusFilter($input['status'] ?? ($input['record_status'] ?? 'active'));
     $canDelete = canAccess('inquiry', 'delete');
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
@@ -1870,9 +1870,9 @@ function inquiryApiList(array $input = [])
     $params = [];
 
     if ($recordStatus === 'active') {
-        $where[] = 'i.status = 1';
-    } elseif ($recordStatus === 'deleted') {
-        $where[] = 'i.status = 0';
+        $where[] = "i.status = 'active'";
+    } elseif ($recordStatus === 'inactive') {
+        $where[] = "i.status = 'inactive'";
     }
 
     if ($quickFilter === 'today') {
@@ -2053,7 +2053,7 @@ function inquiryApiList(array $input = [])
                 'requirement_details' => (string) ($row['requirement_details'] ?? ''),
                 'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
                 'customer_id'         => (int) ($row['customer_id'] ?? 0),
-                'status'              => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'status'              => apiRecordStatusLabel($row['status'] ?? 0),
                 'platform'            => normalizeApiPlatform($row['platform'] ?? 'web'),
                 'inquiry_status'      => [
                     'id'    => $statusId,

@@ -38,7 +38,7 @@ function ensureSalesPersonDefaultPermissions($conn = null)
         $conn = getDBConnection();
     }
     $res = $conn->query(
-        "SELECT id FROM roles WHERE status = 1 AND (code = 'SALES' OR name = 'Sales Person') ORDER BY id ASC LIMIT 1"
+        "SELECT id FROM roles WHERE status = 'active' AND (code = 'SALES' OR name = 'Sales Person') ORDER BY id ASC LIMIT 1"
     );
     $row = $res ? $res->fetch_assoc() : null;
     if (!$row) {
@@ -79,19 +79,19 @@ function fetchRoles($activeOnly = false, $recordStatus = 'all')
 {
     ensureRoleTables();
     $conn = getDBConnection();
-    $sql = 'SELECT r.*,
+    $sql = "SELECT r.*,
                    (SELECT COUNT(*) FROM users u
-                    WHERE u.role_id = r.id AND u.status = 1) AS user_count
-            FROM roles r';
+                    WHERE u.role_id = r.id AND u.status = 'active') AS user_count
+            FROM roles r";
     $where = [];
     if ($activeOnly) {
-        $where[] = 'r.status = 1';
+        $where[] = "r.status = 'active'";
     } else {
         $recordStatus = strtolower(trim((string) $recordStatus));
         if ($recordStatus === 'active') {
-            $where[] = 'r.status = 1';
+            $where[] = "r.status = 'active'";
         } elseif ($recordStatus === 'deleted') {
-            $where[] = 'r.status = 0';
+            $where[] = "r.status = 'inactive'";
         }
     }
     if ($where) {
@@ -131,7 +131,10 @@ function saveRole(array $data, $id = 0)
     $name = trim((string) ($data['name'] ?? ''));
     $code = trim((string) ($data['code'] ?? ''));
     $description = trim((string) ($data['description'] ?? ''));
-    $status = isset($data['status']) ? ((int) $data['status'] ? 1 : 0) : 1;
+    if (!function_exists('dbNormalizeRecordStatus')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $status = dbNormalizeRecordStatus($data['status'] ?? 1);
 
     if ($name === '') {
         return ['ok' => false, 'error' => 'Role name is required.'];
@@ -162,7 +165,7 @@ function saveRole(array $data, $id = 0)
         $stmt = $conn->prepare(
             'UPDATE roles SET name = ?, code = ?, description = ?, status = ?, updated_by = ? WHERE id = ?'
         );
-        $stmt->bind_param('sssiii', $name, $code, $description, $status, $actorId, $id);
+        $stmt->bind_param('ssssii', $name, $code, $description, $status, $actorId, $id);
         $ok = $stmt->execute();
         $stmt->close();
         if (!$ok) {
@@ -175,7 +178,7 @@ function saveRole(array $data, $id = 0)
         'INSERT INTO roles (name, code, description, status, created_by, updated_by)
          VALUES (?, ?, ?, ?, ?, ?)'
     );
-    $stmt->bind_param('sssiii', $name, $code, $description, $status, $actorId, $actorId);
+    $stmt->bind_param('ssssii', $name, $code, $description, $status, $actorId, $actorId);
     $ok = $stmt->execute();
     $newId = (int) $stmt->insert_id;
     $stmt->close();
@@ -199,8 +202,8 @@ function deleteRole($id)
     $deletedBy = auditUserId();
 
     $stmt = $conn->prepare(
-        'UPDATE roles SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 1'
+        "UPDATE roles SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 'active'"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -229,8 +232,8 @@ function restoreRole($id)
     }
     $updatedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE roles SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 0'
+        "UPDATE roles SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive'"
     );
     $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
@@ -628,7 +631,7 @@ function getUserSubordinateIds($managerId, $conn = null)
         $guard++;
         $parent = (int) array_shift($queue);
         $stmt = $conn->prepare(
-            'SELECT id FROM users WHERE reports_to = ? AND status = 1'
+            "SELECT id FROM users WHERE reports_to = ? AND status = 'active'"
         );
         $stmt->bind_param('i', $parent);
         $stmt->execute();
@@ -691,7 +694,7 @@ function getReportsToOptions($excludeUserId = 0)
     $out = [];
     $res = $conn->query(
         "SELECT id, full_name, username FROM users
-         WHERE status = 1
+         WHERE status = 'active'
          ORDER BY full_name ASC, username ASC"
     );
     if ($res) {
@@ -732,9 +735,9 @@ function fetchStaffUsers($recordStatus = 'active')
             LEFT JOIN users m ON m.id = u.reports_to
             WHERE (u.employee_id IS NULL OR u.employee_id = 0)";
     if ($recordStatus === 'active') {
-        $sql .= ' AND u.status = 1';
+        $sql .= " AND u.status = 'active'";
     } elseif ($recordStatus === 'deleted') {
-        $sql .= ' AND u.status = 0';
+        $sql .= " AND u.status = 'inactive'";
     }
     $sql .= ' ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.full_name ASC';
     $rows = [];
@@ -783,7 +786,7 @@ function saveStaffUser(array $data, $id = 0)
     $roleId = $roleId > 0 ? $roleId : null;
     if ($roleId !== null) {
         $roleRow = getRoleById($roleId);
-        if (!$roleRow || (int) ($roleRow['status'] ?? 0) !== 1) {
+        if (!$roleRow || !dbIsStatusActive($roleRow['status'] ?? 0)) {
             return ['ok' => false, 'error' => 'Select a valid role.'];
         }
     }
@@ -818,7 +821,10 @@ function saveStaffUser(array $data, $id = 0)
     if ($areaId < 0) {
         $areaId = 0;
     }
-    $status = isset($data['status']) ? ((int) $data['status'] ? 1 : 0) : 1;
+    if (!function_exists('dbNormalizeRecordStatus')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $status = dbNormalizeRecordStatus($data['status'] ?? 1);
 
     if ($username === '' || $fullName === '') {
         return ['ok' => false, 'error' => 'Username and full name are required.'];
@@ -900,7 +906,7 @@ function saveStaffUser(array $data, $id = 0)
             }
         }
         $mgr = $conn->prepare(
-            'SELECT id FROM users WHERE id = ? AND status = 1 LIMIT 1'
+            "SELECT id FROM users WHERE id = ? AND status = 'active' LIMIT 1"
         );
         $mgr->bind_param('i', $reportsTo);
         $mgr->execute();
@@ -929,7 +935,7 @@ function saveStaffUser(array $data, $id = 0)
                  WHERE id = ? AND (employee_id IS NULL OR employee_id = 0)'
             );
             $stmt->bind_param(
-                'ssssiiiiiiiisiii',
+                'ssssiiiiiiiissii',
                 $username,
                 $password,
                 $fullName,
@@ -956,7 +962,7 @@ function saveStaffUser(array $data, $id = 0)
                  WHERE id = ? AND (employee_id IS NULL OR employee_id = 0)'
             );
             $stmt->bind_param(
-                'sssiiiiiiiisiii',
+                'sssiiiiiiiissii',
                 $username,
                 $fullName,
                 $employeeCode,
@@ -988,7 +994,7 @@ function saveStaffUser(array $data, $id = 0)
          VALUES (?, ?, ?, NULLIF(?, \'\'), NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, ?, ?, ?, NULLIF(?, \'\'), ?, ?, ?)'
     );
     $stmt->bind_param(
-        'ssssiiiiiiiisiii',
+        'ssssiiiiiiiissii',
         $username,
         $password,
         $fullName,
@@ -1034,7 +1040,7 @@ function deleteStaffUser($id)
         $c = 0;
         $res = $conn->query(
             "SELECT COUNT(*) AS c FROM users
-             WHERE status = 1 AND (role_id IS NULL OR role_id = 0)
+             WHERE status = 'active' AND (role_id IS NULL OR role_id = 0)
                AND (employee_id IS NULL OR employee_id = 0)"
         );
         if ($res) {
@@ -1045,7 +1051,7 @@ function deleteStaffUser($id)
         }
     }
 
-    if ((int) ($user['status'] ?? 1) !== 1) {
+    if (!dbIsStatusActive($user['status'] ?? 1)) {
         return ['ok' => false, 'error' => 'User already deleted.'];
     }
 
@@ -1055,8 +1061,8 @@ function deleteStaffUser($id)
     }
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE users SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 1 AND (employee_id IS NULL OR employee_id = 0)'
+        "UPDATE users SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 'active' AND (employee_id IS NULL OR employee_id = 0)"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -1078,7 +1084,7 @@ function restoreStaffUser($id)
     if (!$user) {
         return ['ok' => false, 'error' => 'User not found.'];
     }
-    if ((int) ($user['status'] ?? 0) === 1) {
+    if (dbIsStatusActive($user['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'User already active.'];
     }
     $conn = getDBConnection();
@@ -1087,8 +1093,8 @@ function restoreStaffUser($id)
     }
     $updatedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE users SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 0 AND (employee_id IS NULL OR employee_id = 0)'
+        "UPDATE users SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive' AND (employee_id IS NULL OR employee_id = 0)"
     );
     $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
@@ -1120,7 +1126,7 @@ function fetchEmployeesForRoleAssign($departmentId = 0)
             LEFT JOIN master_departments d ON d.id = e.department_id
             LEFT JOIN users u ON u.employee_id = e.id AND u.employee_id > 0
             LEFT JOIN roles r ON r.id = u.role_id
-            WHERE e.status = 1
+            WHERE e.status = 'active'
               AND (e.date_of_exit IS NULL OR e.date_of_exit = '' OR e.date_of_exit = '0000-00-00' OR e.date_of_exit > CURDATE())";
     if ($departmentId > 0) {
         $sql .= ' AND e.department_id = ' . $departmentId;
@@ -1237,7 +1243,7 @@ function fetchAllEmployeePortalCredentials($departmentId = 0)
             LEFT JOIN master_departments d ON d.id = e.department_id
             LEFT JOIN users u ON u.employee_id = e.id AND u.employee_id > 0
             LEFT JOIN roles r ON r.id = u.role_id
-            WHERE e.status = 1
+            WHERE e.status = 'active'
               AND (e.date_of_exit IS NULL OR e.date_of_exit = '' OR e.date_of_exit = '0000-00-00' OR e.date_of_exit > CURDATE())";
     if ($departmentId > 0) {
         $sql .= ' AND e.department_id = ' . $departmentId;
@@ -1269,7 +1275,10 @@ function assignEmployeePortalLogin(array $data)
     $roleId = (int) ($data['role_id'] ?? 0);
     $username = forceDetailUpper($data['username'] ?? '');
     $password = (string) ($data['password'] ?? '');
-    $status = isset($data['status']) ? ((int) $data['status'] ? 1 : 0) : 1;
+    if (!function_exists('dbNormalizeRecordStatus')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $status = dbNormalizeRecordStatus($data['status'] ?? 1);
 
     if ($employeeId <= 0) {
         return ['ok' => false, 'error' => 'Select an employee.'];
@@ -1282,7 +1291,7 @@ function assignEmployeePortalLogin(array $data)
     }
 
     $emp = getEmployeeById($employeeId);
-    if (!$emp || (int) ($emp['status'] ?? 0) !== 1) {
+    if (!$emp || !dbIsStatusActive($emp['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'Employee not found or inactive.'];
     }
     $fullName = forceDetailUpper($emp['employee_name'] ?? '');
@@ -1367,7 +1376,7 @@ function assignEmployeePortalLogin(array $data)
                  WHERE id = ? AND employee_id > 0'
             );
             $stmt->bind_param(
-                'sssiiiiii',
+                'sssiiiisi',
                 $username,
                 $password,
                 $fullName,
@@ -1385,7 +1394,7 @@ function assignEmployeePortalLogin(array $data)
                  WHERE id = ? AND employee_id > 0'
             );
             $stmt->bind_param(
-                'ssiiiiii',
+                'ssiiiisi',
                 $username,
                 $fullName,
                 $deptBind,
@@ -1414,7 +1423,7 @@ function assignEmployeePortalLogin(array $data)
          VALUES (?, ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?)'
     );
     $stmt->bind_param(
-        'sssiiiiii',
+        'sssiiiisi',
         $username,
         $password,
         $fullName,
@@ -1494,8 +1503,8 @@ function revokeEmployeePortalLogin($userId)
     }
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE users SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND employee_id > 0 AND status = 1'
+        "UPDATE users SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND employee_id > 0 AND status = 'active'"
     );
     $stmt->bind_param('ii', $deletedBy, $userId);
     $ok = $stmt->execute();

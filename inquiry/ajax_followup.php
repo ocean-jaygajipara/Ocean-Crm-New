@@ -22,7 +22,7 @@ if ($inquiryId <= 0) {
 ensureInquiryTables();
 
 $inq = getInquiryRow($inquiryId);
-if (!$inq || (int) ($inq['status'] ?? 0) !== 1 || !canAccessInquiryRecord($inq)) {
+if (!$inq || !dbIsStatusActive($inq['status'] ?? 0) || !canAccessInquiryRecord($inq)) {
     jsonResponse(['ok' => false, 'error' => 'Inquiry not found or access denied.'], 403);
 }
 

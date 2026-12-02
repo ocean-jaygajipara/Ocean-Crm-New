@@ -45,13 +45,13 @@ function ensureStatusMasterDefaults($conn = null)
         if (!in_array('is_default', $cols, true)) {
             continue;
         }
-        $cnt = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 1 AND is_default = 1");
+        $cnt = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 'active' AND is_default = 1");
         $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
         if ($has > 0) {
             continue;
         }
         $pick = $conn->query(
-            "SELECT id FROM `{$table}` WHERE status = 1 ORDER BY sort_order ASC, id ASC LIMIT 1"
+            "SELECT id FROM `{$table}` WHERE status = 'active' ORDER BY sort_order ASC, id ASC LIMIT 1"
         );
         $pickId = ($pick && ($pr = $pick->fetch_assoc())) ? (int) $pr['id'] : 0;
         if ($pickId > 0) {
@@ -86,7 +86,7 @@ function ensureFollowUpReasonDefaults($conn = null)
         ['General Follow-Up', 7],
     ];
     $stmt = $conn->prepare(
-        'INSERT INTO master_follow_up_reasons (name, sort_order, status) VALUES (?, ?, 1)'
+        'INSERT INTO master_follow_up_reasons (name, sort_order, status) VALUES (?, ?, \'active\')'
     );
     if (!$stmt) {
         return;
@@ -147,7 +147,7 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     if (in_array('inquiry_status', $cols, true)) {
         $conn->query(
             "UPDATE inquiries i
-             INNER JOIN master_inquiry_statuses s ON s.name = i.inquiry_status AND s.status = 1
+             INNER JOIN master_inquiry_statuses s ON s.name = i.inquiry_status AND s.status = 'active'
              SET i.inquiry_status_id = s.id
              WHERE (i.inquiry_status_id IS NULL OR i.inquiry_status_id = 0)
                AND i.inquiry_status IS NOT NULL AND i.inquiry_status <> ''"
@@ -162,7 +162,7 @@ function migrateInquiryStatusIds($conn = null, array &$log = null)
     // Default remaining blanks to master default / first active status
     $defaultId = 0;
     $res = $conn->query(
-        'SELECT id FROM master_inquiry_statuses WHERE status = 1 ORDER BY is_default DESC, sort_order ASC, id ASC LIMIT 1'
+        "SELECT id FROM master_inquiry_statuses WHERE status = 'active' ORDER BY is_default DESC, sort_order ASC, id ASC LIMIT 1"
     );
     if ($res && ($row = $res->fetch_assoc())) {
         $defaultId = (int) $row['id'];
@@ -216,7 +216,7 @@ function countMasterRows($table)
     if ($table === '') {
         return 0;
     }
-    $res = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 1");
+    $res = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 'active'");
     return $res ? (int) $res->fetch_assoc()['c'] : 0;
 }
 
@@ -244,7 +244,7 @@ function getActiveMasterRows($table, $orderBy = 'id ASC')
         $orderBy = 'id ASC';
     }
     $rows = [];
-    $res = $conn->query("SELECT * FROM `{$table}` WHERE status = 1 ORDER BY {$orderBy}");
+    $res = $conn->query("SELECT * FROM `{$table}` WHERE status = 'active' ORDER BY {$orderBy}");
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $rows[] = $row;
@@ -262,8 +262,8 @@ function softDeleteMasterRow($table, $id)
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
         "UPDATE `{$table}`
-         SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 1"
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 'active'"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -284,8 +284,8 @@ function restoreMasterRow($table, $id)
     $updatedBy = auditUserId();
     $stmt = $conn->prepare(
         "UPDATE `{$table}`
-         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 0"
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive'"
     );
     $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
@@ -401,7 +401,7 @@ function getMasterIdsByParent($table, $parentColumn, $parentId, $activeOnly = tr
     $conn = getDBConnection();
     ensureMasterTables($conn);
     $ph = implode(',', array_fill(0, count($parentIds), '?'));
-    $sql = "SELECT id FROM `{$table}` WHERE `{$parentColumn}` IN ({$ph})" . ($activeOnly ? ' AND status = 1' : '');
+    $sql = "SELECT id FROM `{$table}` WHERE `{$parentColumn}` IN ({$ph})" . ($activeOnly ? " AND status = 'active'" : '');
     $stmt = $conn->prepare($sql);
     $types = str_repeat('i', count($parentIds));
     $stmt->bind_param($types, ...$parentIds);
@@ -532,7 +532,7 @@ function saveMasterRow(array $config, array $data, $id = 0)
     $types .= 'ii';
     $values[] = $createdBy;
     $values[] = $createdBy;
-    $sql = "INSERT INTO `{$table}` (" . implode(', ', $colParts) . ", status) VALUES (" . implode(', ', $phParts) . ", 1)";
+    $sql = "INSERT INTO `{$table}` (" . implode(', ', $colParts) . ", status) VALUES (" . implode(', ', $phParts) . ", 'active')";
     $stmt = $conn->prepare($sql);
     if ($types !== '') {
         $stmt->bind_param($types, ...$values);
@@ -643,6 +643,9 @@ function masterAjaxListJson(array $config)
     $departmentId = (int) ($_POST['department_id'] ?? 0);
     $q            = trim((string) ($_POST['q'] ?? ''));
     $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
+    if ($recordStatus === 'inactive') {
+        $recordStatus = 'deleted';
+    }
     if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
         $recordStatus = 'active';
     }
@@ -655,9 +658,9 @@ function masterAjaxListJson(array $config)
 
     $where = [];
     if ($recordStatus === 'active') {
-        $where[] = 't.status = 1';
+        $where[] = "t.status = 'active'";
     } elseif ($recordStatus === 'deleted') {
-        $where[] = 't.status = 0';
+        $where[] = "t.status = 'inactive'";
     }
     // 'all' → no status filter
 
@@ -844,7 +847,7 @@ function masterAjaxListJson(array $config)
     $variantsByProduct = [];
     if ($key === 'products') {
         $vRes = $conn->query(
-            "SELECT product_id, name, code, price FROM master_product_variants WHERE status = 1 ORDER BY sort_order ASC, id ASC"
+            "SELECT product_id, name, code, price FROM master_product_variants WHERE status = 'active' ORDER BY sort_order ASC, id ASC"
         );
         if ($vRes) {
             while ($vr = $vRes->fetch_assoc()) {
@@ -863,7 +866,7 @@ function masterAjaxListJson(array $config)
             $delUrl  = app_url("masters/{$folder}/delete.php?id={$id}");
             $label   = $row[$nameField] ?? ('#' . $id);
 
-            $isActive = (int) ($row['status'] ?? 1) === 1;
+            $isActive = dbIsStatusActive($row['status'] ?? 1);
             $restoreUrl = app_url("masters/{$folder}/restore.php?id={$id}");
 
             $item = ['<span class="crm-sr">' . ($sr++) . '</span>'];

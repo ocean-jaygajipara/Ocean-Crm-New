@@ -108,9 +108,9 @@ function softDeleteCustomer($id)
     $id = (int) $id;
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE customers
-         SET status = 0, deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 1'
+        "UPDATE customers
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
+         WHERE id = ? AND status = 'active'"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -126,9 +126,9 @@ function restoreCustomer($id)
     $id = (int) $id;
     $updatedBy = auditUserId();
     $stmt = $conn->prepare(
-        'UPDATE customers
-         SET status = 1, deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 0'
+        "UPDATE customers
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive'"
     );
     $stmt->bind_param('ii', $updatedBy, $id);
     $ok = $stmt->execute();
@@ -195,7 +195,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
 
     if ($id > 0) {
         $existing = getCustomerRow($id);
-        if (!$existing || (int) ($existing['status'] ?? 0) !== 1) {
+        if (!$existing || !dbIsStatusActive($existing['status'] ?? 0)) {
             return ['ok' => false, 'error' => 'Customer not found.', 'id' => $id];
         }
         $customerCode = (string) ($existing['customer_code'] ?? '');
@@ -214,7 +214,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             'UPDATE customers SET customer_code=?, customer_type_id=?, customer_name=?, company_name=?, contact_person=?,
              email=?, phone=?, whatsapp=?, country_id=?, state_id=?, city_id=?, area_id=?,
              address=?, remarks=?, updated_by=?
-             WHERE id=? AND status=1'
+             WHERE id=? AND status=\'active\''
         );
         $stmt->bind_param(
             'sissssssiiiissii',
@@ -258,7 +258,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
          (customer_code, customer_type_id, customer_name, company_name, contact_person,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address, remarks,
           inquiry_id, created_by, updated_by, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)'
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\')'
     );
     $stmt->bind_param(
         'sissssssiiiissiii',
@@ -324,7 +324,7 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
     $userId = (int) $userId;
     $customerTypeId = (int) $customerTypeId;
     $row = getInquiryRow($inquiryId);
-    if (!$row || (int) ($row['status'] ?? 0) !== 1) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         return ['ok' => false, 'error' => 'Inquiry not found.', 'customer_id' => 0, 'customer_code' => ''];
     }
     if (!canAccessInquiryRecord($row)) {
@@ -334,7 +334,7 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
     $existingCustomerId = (int) ($row['customer_id'] ?? 0);
     if ($existingCustomerId > 0) {
         $cust = getCustomerRow($existingCustomerId);
-        if ($cust && (int) ($cust['status'] ?? 0) === 1) {
+        if ($cust && dbIsStatusActive($cust['status'] ?? 0)) {
             return [
                 'ok' => true,
                 'error' => '',
@@ -345,7 +345,7 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
         }
     }
 
-    $chk = $conn->prepare('SELECT id, customer_code FROM customers WHERE inquiry_id = ? AND status = 1 LIMIT 1');
+    $chk = $conn->prepare("SELECT id, customer_code FROM customers WHERE inquiry_id = ? AND status = 'active' LIMIT 1");
     $chk->bind_param('i', $inquiryId);
     $chk->execute();
     $exist = $chk->get_result()->fetch_assoc();
@@ -490,6 +490,9 @@ function customerAjaxListJson()
     $stateId = (int) ($_POST['state_id'] ?? 0);
     $cityId = (int) ($_POST['city_id'] ?? 0);
     $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
+    if ($recordStatus === 'inactive') {
+        $recordStatus = 'deleted';
+    }
     if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
         $recordStatus = 'active';
     }
@@ -506,9 +509,9 @@ function customerAjaxListJson()
     $params = [];
 
     if ($recordStatus === 'active') {
-        $where[] = 'c.status = 1';
+        $where[] = "c.status = 'active'";
     } elseif ($recordStatus === 'deleted') {
-        $where[] = 'c.status = 0';
+        $where[] = "c.status = 'inactive'";
     }
 
     // Sales / role users: only own created customers
@@ -574,7 +577,7 @@ function customerAjaxListJson()
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $id = (int) $row['id'];
-            $isActive = (int) ($row['status'] ?? 1) === 1;
+            $isActive = dbIsStatusActive($row['status'] ?? 1);
             $label = $row['customer_name'] ?: ($row['customer_code'] ?? ('#' . $id));
             $viewUrl = app_url('customers/view.php?id=' . $id);
             $editUrl = app_url('customers/edit.php?id=' . $id);

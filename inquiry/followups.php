@@ -36,7 +36,7 @@ $filterFuStatusId = (int) ($_GET['fu_status_id'] ?? 0);
 
 $today = date('Y-m-d');
 
-$where = ['f.status = 1', 'i.status = 1'];
+$where = ["f.status = 'active'", "i.status = 'active'"];
 $params = [];
 $types = '';
 
@@ -78,10 +78,10 @@ $sql = "SELECT f.*, i.inquiry_no, i.customer_name, i.company_name AS inq_company
         JOIN inquiries i ON i.id = f.inquiry_id
         LEFT JOIN users u ON u.id = f.created_by
         LEFT JOIN users au ON au.id = i.assign_to
-        LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 1
-        LEFT JOIN master_inquiry_statuses ins ON ins.id = f.inquiry_status_id AND ins.status = 1
-        LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id AND fr.status = 1
-        LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id AND ft.status = 1
+        LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 'active'
+        LEFT JOIN master_inquiry_statuses ins ON ins.id = f.inquiry_status_id AND ins.status = 'active'
+        LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id AND fr.status = 'active'
+        LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id AND ft.status = 'active'
         WHERE " . implode(' AND ', $where) . "
         ORDER BY f.follow_up_date ASC, f.follow_up_time ASC, f.id DESC
         LIMIT 500";

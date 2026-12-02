@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/dbsync.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 
 requireAdmin();
@@ -114,14 +115,14 @@ if (isset($_GET['msg'])) {
                             <td><?php echo htmlspecialchars($r['code'] ?? '—'); ?></td>
                             <td><?php echo (int) ($r['user_count'] ?? 0); ?></td>
                             <td>
-                                <?php if ((int) $r['status'] === 1): ?>
+                                <?php if (dbIsStatusActive($r['status'] ?? 0)): ?>
                                     <span class="badge badge-success">Active</span>
                                 <?php else: ?>
                                     <span class="badge badge-muted">Deleted</span>
                                 <?php endif; ?>
                             </td>
                             <td class="actions-cell">
-                                <?php if ((int) $r['status'] === 1): ?>
+                                <?php if (dbIsStatusActive($r['status'] ?? 0)): ?>
                                 <a href="<?php echo app_url('roles/permissions.php?role_id=' . (int) $r['id']); ?>"
                                    class="btn-sm btn-secondary" title="Set permissions">
                                     <i class="fa-solid fa-key"></i> Permissions

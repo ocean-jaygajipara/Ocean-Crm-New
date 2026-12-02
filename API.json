@@ -194,7 +194,7 @@
         { "name": "date_from", "type": "string", "required": false, "description": "YYYY-MM-DD" },
         { "name": "date_to", "type": "string", "required": false, "description": "YYYY-MM-DD" },
         { "name": "filter", "type": "string", "required": false, "allowed": ["today", "due_follow_up"] },
-        { "name": "status", "type": "string", "required": false, "allowed": ["active", "deleted", "all"], "description": "Default active" }
+        { "name": "status", "type": "string", "required": false, "allowed": ["active", "inactive", "all"], "description": "Default active. DB 1/0 → API active/inactive" }
       ],
       "request_example": {
         "search": "ravi",
@@ -423,6 +423,7 @@
     "sales_role": "users with CRM role → role = sales_person",
     "password": "plain text (same as website)",
     "db_status": "1 / 0",
+    "db_status": "active / inactive",
     "api_status": "active / inactive"
   }
 }

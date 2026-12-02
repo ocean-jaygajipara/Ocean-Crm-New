@@ -83,7 +83,7 @@ function getAdminUserIds($conn = null)
     $ids = [];
     $res = $conn->query(
         "SELECT id FROM users
-         WHERE status = 1 AND (role_id IS NULL OR role_id = 0)
+         WHERE status = 'active' AND (role_id IS NULL OR role_id = 0)
            AND (employee_id IS NULL OR employee_id = 0)
          ORDER BY id ASC"
     );
@@ -115,7 +115,7 @@ function getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId = 0, $conn
 
     if ($createdByUserId > 0) {
         $st = $conn->prepare(
-            'SELECT reports_to FROM users WHERE id = ? AND status = 1 LIMIT 1'
+            "SELECT reports_to FROM users WHERE id = ? AND status = 'active' LIMIT 1"
         );
         $st->bind_param('i', $createdByUserId);
         $st->execute();
@@ -237,7 +237,7 @@ function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToU
     $conn = getDBConnection();
 
     // Only notify active users
-    $st = $conn->prepare('SELECT id FROM users WHERE id = ? AND status = 1 LIMIT 1');
+    $st = $conn->prepare("SELECT id FROM users WHERE id = ? AND status = 'active' LIMIT 1");
     $st->bind_param('i', $assignToUserId);
     $st->execute();
     $exists = (bool) $st->get_result()->fetch_assoc();
@@ -515,7 +515,7 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
 
     // Filter to active users only
     $ph = implode(',', array_fill(0, count($candidates), '?'));
-    $stUsers = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 1");
+    $stUsers = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 'active'");
     $stUsers->bind_param(str_repeat('i', count($candidates)), ...$candidates);
     $stUsers->execute();
     $resUsers = $stUsers->get_result();

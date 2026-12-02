@@ -30,7 +30,7 @@ if (!empty($_SESSION['customer_form_flash']) && is_array($_SESSION['customer_for
 }
 
 $row = getCustomerRow($id);
-if (!$row || (int) ($row['status'] ?? 0) !== 1 || !canAccessCustomerRecord($row)) {
+if (!$row || !dbIsStatusActive($row['status'] ?? 0) || !canAccessCustomerRecord($row)) {
     header('Location: ' . app_url('customers/index.php'));
     exit;
 }

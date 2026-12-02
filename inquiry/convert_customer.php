@@ -34,12 +34,12 @@ $customerId = (int) ($result['customer_id'] ?? 0);
 $cust = $customerId > 0 ? getCustomerRow($customerId) : null;
 $msg = !empty($result['already']) ? 'already_customer' : 'converted';
 
-if ($cust && (int) ($cust['status'] ?? 0) === 1 && canAccess('customers', 'edit') && canAccessCustomerRecord($cust)) {
+if ($cust && dbIsStatusActive($cust['status'] ?? 0) && canAccess('customers', 'edit') && canAccessCustomerRecord($cust)) {
     header('Location: ' . app_url('customers/edit.php?id=' . $customerId . '&msg=' . $msg));
     exit;
 }
 
-if ($cust && (int) ($cust['status'] ?? 0) === 1 && canAccess('customers', 'view') && canAccessCustomerRecord($cust)) {
+if ($cust && dbIsStatusActive($cust['status'] ?? 0) && canAccess('customers', 'view') && canAccessCustomerRecord($cust)) {
     header('Location: ' . app_url('customers/view.php?id=' . $customerId . '&msg=' . $msg));
     exit;
 }

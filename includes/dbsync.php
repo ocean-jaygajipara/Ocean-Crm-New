@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 17; // audit column order: created_by, created_at, updated_at, updated_by, deleted_at, deleted_by
+    return 19; // status VARCHAR active/inactive + heal via deleted_at
 }
 
 /**
@@ -107,6 +107,148 @@ function normalizeApiPlatform($value, $default = 'web')
     return $default;
 }
 
+function dbStatusActive()
+{
+    return 'active';
+}
+
+function dbStatusInactive()
+{
+    return 'inactive';
+}
+
+function dbIsStatusActive($v)
+{
+    if (is_bool($v)) {
+        return $v;
+    }
+    if (is_numeric($v)) {
+        return (int) $v === 1;
+    }
+    $s = strtolower(trim((string) $v));
+    return $s === 'active' || $s === '1' || $s === 'true' || $s === 'yes';
+}
+
+/**
+ * Form/API value → DB status string (active|inactive)
+ */
+function dbNormalizeRecordStatus($value, $defaultActive = true)
+{
+    if ($value === null || $value === '') {
+        return $defaultActive ? dbStatusActive() : dbStatusInactive();
+    }
+    return dbIsStatusActive($value) ? dbStatusActive() : dbStatusInactive();
+}
+
+/**
+ * DB record status → API label active|inactive
+ */
+function apiRecordStatusLabel($dbStatus)
+{
+    return dbIsStatusActive($dbStatus) ? dbStatusActive() : dbStatusInactive();
+}
+
+/**
+ * API filter: active | inactive | all
+ * Aliases: deleted/0 → inactive, 1 → active
+ */
+function apiNormalizeRecordStatusFilter($value, $default = 'active')
+{
+    $s = strtolower(trim((string) $value));
+    if ($s === 'deleted' || $s === '0') {
+        $s = 'inactive';
+    } elseif ($s === '1') {
+        $s = 'active';
+    }
+    if (!in_array($s, ['active', 'inactive', 'all'], true)) {
+        return $default;
+    }
+    return $s;
+}
+
+/**
+ * Convert status column on every table: TINYINT/INT 1|0 → VARCHAR active|inactive
+ */
+function dbMigrateStatusActiveInactive(mysqli $conn, array &$log)
+{
+    $tables = getDbExpectedTables();
+    foreach ($tables as $table) {
+        if (!dbTableExists($conn, $table)) {
+            continue;
+        }
+        $cols = dbTableColumns($conn, $table);
+        if (!in_array('status', $cols, true)) {
+            continue;
+        }
+        $res = $conn->query("SHOW COLUMNS FROM `{$table}` LIKE 'status'");
+        $info = $res ? $res->fetch_assoc() : null;
+        if (!$info) {
+            continue;
+        }
+        $type = strtolower((string) ($info['Type'] ?? ''));
+        $isString = (strpos($type, 'varchar') !== false
+            || strpos($type, 'char') !== false
+            || strpos($type, 'enum') !== false
+            || strpos($type, 'text') !== false);
+
+        if (!$isString) {
+            // Change type first (keeps 1 → '1', 0 → '0'); avoid pre-UPDATE that can zero-out rows
+            $ok = $conn->query(
+                "ALTER TABLE `{$table}`
+                 MODIFY COLUMN `status` VARCHAR(20) NOT NULL DEFAULT 'active'"
+            );
+            $log[] = [
+                'type' => $ok ? 'ok' : 'error',
+                'msg'  => ($ok ? 'status → VARCHAR' : 'Failed status VARCHAR') . " {$table}"
+                    . ($ok ? '' : (': ' . $conn->error)),
+            ];
+            if ($ok) {
+                dbTableColumnsCacheClear($table);
+                $cols = dbTableColumns($conn, $table);
+            } else {
+                continue;
+            }
+        }
+
+        $hasDeletedAt = in_array('deleted_at', $cols, true);
+
+        // Map legacy 1/0/'deleted' → active|inactive
+        $okMap = $conn->query(
+            "UPDATE `{$table}`
+             SET status = CASE
+                 WHEN LOWER(TRIM(CAST(status AS CHAR))) IN ('1', 'active', 'true', 'yes') THEN 'active'
+                 WHEN LOWER(TRIM(CAST(status AS CHAR))) IN ('0', 'inactive', 'deleted', 'false', 'no') THEN 'inactive'
+                 WHEN status IS NULL OR TRIM(CAST(status AS CHAR)) = '' THEN 'active'
+                 ELSE status
+             END"
+        );
+        if (!$okMap) {
+            $log[] = [
+                'type' => 'error',
+                'msg'  => "Failed map status on {$table}: " . $conn->error,
+            ];
+            continue;
+        }
+
+        // Soft-delete tables: deleted_at is source of truth (also heals bad migrations)
+        if ($hasDeletedAt) {
+            $sql = "UPDATE `{$table}`
+                    SET status = IF(deleted_at IS NULL, 'active', 'inactive')";
+        } else {
+            $sql = "UPDATE `{$table}` SET status = status"; // no-op; mapped above
+        }
+        $okUp = $conn->query($sql);
+        if ($okUp) {
+            $log[] = ['type' => 'ok', 'msg' => "status values normalized on {$table}"];
+        } else {
+            $log[] = [
+                'type' => 'error',
+                'msg'  => "Failed normalize status on {$table}: " . $conn->error,
+            ];
+        }
+    }
+}
+
 function dbSchemaStampPath()
 {
     $dir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage';
@@ -172,7 +314,7 @@ function getDbSchemaSql()
                 city_id INT NOT NULL DEFAULT 0,
                 area_id INT NOT NULL DEFAULT 0,
                 address VARCHAR(255) DEFAULT NULL,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -194,7 +336,7 @@ function getDbSchemaSql()
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(50) DEFAULT NULL,
                 description TEXT DEFAULT NULL,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -233,7 +375,7 @@ function getDbSchemaSql()
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(10) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -249,7 +391,7 @@ function getDbSchemaSql()
                 country_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -266,7 +408,7 @@ function getDbSchemaSql()
                 state_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -283,7 +425,7 @@ function getDbSchemaSql()
                 city_id INT NOT NULL,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -300,7 +442,7 @@ function getDbSchemaSql()
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -316,7 +458,7 @@ function getDbSchemaSql()
                 department_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -332,7 +474,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -349,7 +491,7 @@ function getDbSchemaSql()
                 product_category_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -372,7 +514,7 @@ function getDbSchemaSql()
                 price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 description TEXT DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -392,7 +534,7 @@ function getDbSchemaSql()
                 code VARCHAR(40) DEFAULT NULL,
                 price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -411,7 +553,7 @@ function getDbSchemaSql()
                 color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -428,7 +570,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -444,7 +586,7 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(100) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -463,7 +605,7 @@ function getDbSchemaSql()
                 color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -483,7 +625,7 @@ function getDbSchemaSql()
                 color VARCHAR(20) DEFAULT NULL,
                 is_default TINYINT(1) NOT NULL DEFAULT 0,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -501,7 +643,7 @@ function getDbSchemaSql()
                 name VARCHAR(100) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -534,7 +676,7 @@ function getDbSchemaSql()
                 follow_up_date DATE DEFAULT NULL,
                 assign_to INT NOT NULL DEFAULT 0,
                 customer_id INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -573,7 +715,7 @@ function getDbSchemaSql()
                 notes TEXT DEFAULT NULL,
                 reminder_at DATETIME DEFAULT NULL,
                 reminder_sent TINYINT(1) NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -604,7 +746,7 @@ function getDbSchemaSql()
                 address VARCHAR(255) DEFAULT NULL,
                 remarks TEXT DEFAULT NULL,
                 inquiry_id INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -693,7 +835,7 @@ function getDbSchemaSql()
                 match_by VARCHAR(20) NOT NULL DEFAULT '',
                 remarks VARCHAR(255) DEFAULT NULL,
                 transferred_by INT NOT NULL DEFAULT 0,
-                status TINYINT(1) NOT NULL DEFAULT 1,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -1074,8 +1216,13 @@ function syncDatabase($conn = null, $withSeed = true)
         'master_product_categories', 'master_product_subcategories', 'master_products', 'master_product_variants',
     ];
     foreach ($softDeleteTables as $sdTable) {
-        dbAddColumnIfMissing($conn, $sdTable, 'status', 'TINYINT(1) NOT NULL DEFAULT 1', $log);
+        dbAddColumnIfMissing($conn, $sdTable, 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'", $log);
     }
+    // Also ensure assign-history status is string form
+    dbAddColumnIfMissing($conn, 'inquiry_assign_history', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'", $log);
+
+    // Migrate status TINYINT 1/0 → VARCHAR active/inactive on ALL tables that have status
+    dbMigrateStatusActiveInactive($conn, $log);
 
     // Audit columns on ALL tables — sequence:
     // created_by → created_at → updated_at → updated_by → deleted_at → deleted_by
@@ -1090,7 +1237,7 @@ function syncDatabase($conn = null, $withSeed = true)
             $conn->query(
                 "UPDATE `{$auditTable}`
                  SET deleted_at = NOW()
-                 WHERE status = 0 AND deleted_at IS NULL"
+                 WHERE status IN ('inactive', '0', 0) AND deleted_at IS NULL"
             );
         }
     }

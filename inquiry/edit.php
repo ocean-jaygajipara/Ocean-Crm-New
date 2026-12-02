@@ -37,7 +37,7 @@ if (!empty($_SESSION['inquiry_form_flash']) && is_array($_SESSION['inquiry_form_
 }
 
 $row = getInquiryRow($id);
-if (!$row || (int) ($row['status'] ?? 0) !== 1 || !canAccessInquiryRecord($row)) {
+if (!$row || !dbIsStatusActive($row['status'] ?? 0) || !canAccessInquiryRecord($row)) {
     header('Location: ' . app_url('inquiry/index.php'));
     exit;
 }

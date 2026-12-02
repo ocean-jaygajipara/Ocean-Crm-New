@@ -6,6 +6,7 @@
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/settings.php';
+require_once __DIR__ . '/../includes/dbsync.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
 
@@ -41,7 +42,7 @@ $val = static function ($key, $fallback = '') use ($formData, $row) {
 
 $statusVal = array_key_exists('status', $formData)
     ? (int) $formData['status']
-    : ($row ? (int) $row['status'] : 1);
+    : ($row ? (dbIsStatusActive($row['status'] ?? 1) ? 1 : 0) : 1);
 $roleId = array_key_exists('role_id', $formData)
     ? (int) $formData['role_id']
     : (int) ($row['role_id'] ?? 0);

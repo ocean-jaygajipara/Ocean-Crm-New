@@ -23,7 +23,7 @@ if (!$row || !canAccessCustomerRecord($row)) {
     exit;
 }
 
-$isActive = (int) ($row['status'] ?? 0) === 1;
+$isActive = dbIsStatusActive($row['status'] ?? 0);
 $canEdit = $isActive && canAccess('customers', 'edit');
 $countries = getMasterSelectOptions('countries');
 $states = getMasterSelectOptions('states');

@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/dbsync.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 
 requireAdmin();
@@ -37,7 +38,7 @@ $val = static function ($key, $fallback = '') use ($formData, $row) {
 
 $statusVal = array_key_exists('status', $formData)
     ? (int) $formData['status']
-    : ($row ? (int) $row['status'] : 1);
+    : ($row ? (dbIsStatusActive($row['status'] ?? 1) ? 1 : 0) : 1);
 
 $pageTitle = $row ? 'Edit Role' : 'Add Role';
 $useSidebar = true;

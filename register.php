@@ -140,11 +140,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $upd->close();
 
-                    $status = 1;
+                    if (!function_exists('dbStatusActive')) {
+                        require_once __DIR__ . '/includes/dbsync.php';
+                    }
+                    $status = dbStatusActive();
                     $ins = $conn->prepare(
                         'INSERT INTO users (username, password, full_name, status) VALUES (?, ?, ?, ?)'
                     );
-                    $ins->bind_param('sssi', $usernameKey, $password, $form['admin_name'], $status);
+                    $ins->bind_param('ssss', $usernameKey, $password, $form['admin_name'], $status);
                     if (!$ins->execute()) {
                         throw new RuntimeException('Could not create admin account.');
                     }

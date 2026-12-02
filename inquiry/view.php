@@ -27,7 +27,7 @@ if (!$row || !canAccessInquiryRecord($row)) {
     dbRedirect(app_url('inquiry/index.php'));
 }
 
-$isActive = (int) ($row['status'] ?? 0) === 1;
+$isActive = dbIsStatusActive($row['status'] ?? 0);
 $canEdit = $isActive && canAccess('inquiry', 'edit');
 $canConvert = $isActive && (canAccess('customers', 'add') || canAccess('inquiry', 'edit'));
 $linkedCustomerId = (int) ($row['customer_id'] ?? 0);

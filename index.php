@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $conn = getDBConnection();
         $stmt = $conn->prepare(
             "SELECT id, username, password, full_name, department_id, role_id, employee_id, status
-             FROM users WHERE username = ? AND status = 1 LIMIT 1"
+             FROM users WHERE username = ? AND status = 'active' LIMIT 1"
         );
         $stmt->bind_param('s', $usernameKey);
         $stmt->execute();
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $roleName = '';
         $roleCode = '';
         if ($user && !empty($user['role_id'])) {
-            $rs = $conn->prepare('SELECT name, code FROM roles WHERE id = ? AND status = 1 LIMIT 1');
+            $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
             $rid = (int) $user['role_id'];
             $rs->bind_param('i', $rid);
             $rs->execute();

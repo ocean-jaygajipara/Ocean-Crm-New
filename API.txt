@@ -230,7 +230,7 @@ REQUEST PARAMETERS (query or body)
   date_from             string    No         YYYY-MM-DD (inquiry_date >=)
   date_to               string    No         YYYY-MM-DD (inquiry_date <=)
   filter                string    No         today | due_follow_up
-  status                string    No         active | deleted | all (default active)
+  status                string    No         active | inactive | all (default active)
 
   Example request:
   ----------------
@@ -621,8 +621,8 @@ NOTES
   - Admin account      → users.role_id empty / 0  → role = "admin"
   - Sales Person       → users with CRM role      → role = "sales_person"
   - Password           → plain text (same as website)
-  - DB status          → 1 / 0
-  - API status         → "active" / "inactive"
+  - DB status          → "active" / "inactive"
+  - API status         → "active" / "inactive"  (same as DB)
   - JSON docs          → API.json
   - Postman collection → Ocean_CRM_API.postman_collection.json
   - Collection vars    → base_url , token (auto-set after Login)

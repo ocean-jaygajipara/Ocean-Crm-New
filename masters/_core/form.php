@@ -10,7 +10,7 @@ if ($id > 0) {
     requireAccess('masters', 'edit');
     $row = getMasterRow($master['table'], $id);
     // Soft-deleted rows cannot be edited — restore first
-    if (!$row || (int) ($row['status'] ?? 1) !== 1) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 1)) {
         header('Location: ' . $masterListUrl);
         exit;
     }

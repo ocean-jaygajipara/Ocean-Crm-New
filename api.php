@@ -221,7 +221,7 @@ function apiAuthUser($required = true)
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
 
-    if (!$row || (int) ($row['status'] ?? 0) !== 1) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         if ($required) {
             apiJson(false, 'Unauthorized. Invalid token.', null, 401);
         }
@@ -265,7 +265,7 @@ function apiLoadRoleMeta($roleId)
         return [$name, $code];
     }
     $conn = getDBConnection();
-    $rs = $conn->prepare('SELECT name, code FROM roles WHERE id = ? AND status = 1 LIMIT 1');
+    $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
     $rs->bind_param('i', $roleId);
     $rs->execute();
     $rr = $rs->get_result()->fetch_assoc();
@@ -287,11 +287,13 @@ function apiStatusLabel($status)
         if ($s === 'active' || $s === '1' || $s === 'true' || $s === 'yes') {
             return 'active';
         }
-        if ($s === 'inactive' || $s === '0' || $s === 'false' || $s === 'no') {
+        if ($s === 'inactive' || $s === 'deleted' || $s === '0' || $s === 'false' || $s === 'no') {
             return 'inactive';
         }
     }
-    return ((int) $status) === 1 ? 'active' : 'inactive';
+    return function_exists('apiRecordStatusLabel')
+        ? apiRecordStatusLabel($status)
+        : (((int) $status) === 1 ? 'active' : 'inactive');
 }
 
 function apiUserPayload(array $user, $apiRole = '', $roleName = '', $roleCode = '')
@@ -418,7 +420,7 @@ function apiInquiryPayload($inquiryId)
         return null;
     }
     $row = getInquiryRow($inquiryId);
-    if (!$row || (int) ($row['status'] ?? 0) !== 1) {
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         return null;
     }
     $products = function_exists('getInquiryProducts') ? getInquiryProducts($inquiryId) : [];
@@ -497,8 +499,8 @@ if ($action === 'login') {
     ensureRoleTables();
     $conn = getDBConnection();
     $stmt = $conn->prepare(
-        'SELECT id, username, password, full_name, employee_code, department_id, designation_id, role_id, employee_id, status
-         FROM users WHERE username = ? AND status = 1 LIMIT 1'
+        "SELECT id, username, password, full_name, employee_code, department_id, designation_id, role_id, employee_id, status
+         FROM users WHERE username = ? AND status = 'active' LIMIT 1"
     );
     $stmt->bind_param('s', $username);
     $stmt->execute();
@@ -647,7 +649,7 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
 
     if ($hasId && $hasNo) {
         $existing = getInquiryRow($id);
-        if (!$existing || (int) ($existing['status'] ?? 0) !== 1) {
+        if (!$existing || !dbIsStatusActive($existing['status'] ?? 0)) {
             apiJson(false, 'Inquiry not found for given id.', [
                 'id'         => $id,
                 'inquiry_no' => $inquiryNoIn,

@@ -79,7 +79,7 @@ function syncSessionAccessFromDb()
     }
     $conn = getDBConnection();
     $stmt = $conn->prepare(
-        'SELECT id, role_id, employee_id, department_id FROM users WHERE id = ? AND status = 1 LIMIT 1'
+        "SELECT id, role_id, employee_id, department_id FROM users WHERE id = ? AND status = 'active' LIMIT 1"
     );
     $stmt->bind_param('i', $uid);
     $stmt->execute();
@@ -99,7 +99,7 @@ function syncSessionAccessFromDb()
     $roleName = '';
     $roleCode = '';
     if ($roleId > 0) {
-        $rs = $conn->prepare('SELECT name, code FROM roles WHERE id = ? AND status = 1 LIMIT 1');
+        $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
         $rs->bind_param('i', $roleId);
         $rs->execute();
         $rr = $rs->get_result()->fetch_assoc();

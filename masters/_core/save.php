@@ -19,7 +19,7 @@ requireAccess('masters', $id > 0 ? 'edit' : 'add');
 
 if ($id > 0) {
     $existing = getMasterRow($master['table'], $id);
-    if (!$existing || (int) ($existing['status'] ?? 1) !== 1) {
+    if (!$existing || !dbIsStatusActive($existing['status'] ?? 1)) {
         if ($ajax) {
             jsonResponse(['ok' => false, 'message' => 'Record is deleted. Restore it first.'], 422);
         }

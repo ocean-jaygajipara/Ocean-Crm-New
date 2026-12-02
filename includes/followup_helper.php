@@ -20,21 +20,21 @@ function getFollowUps($inquiryId, $limit = 50)
         return [];
     }
     $stmt = $conn->prepare(
-        'SELECT f.*,
+        "SELECT f.*,
                 u.full_name AS created_by_name,
                 fs.name AS fu_status_name,
                 ins.name AS inq_status_name,
                 fr.name AS reason_name,
-                COALESCE(NULLIF(f.follow_up_through, \'\'), ft.name) AS through_name
+                COALESCE(NULLIF(f.follow_up_through, ''), ft.name) AS through_name
          FROM inquiry_follow_ups f
          LEFT JOIN users u ON u.id = f.created_by
-         LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 1
-         LEFT JOIN master_inquiry_statuses ins ON ins.id = f.inquiry_status_id AND ins.status = 1
-         LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id AND fr.status = 1
-         LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id AND ft.status = 1
-         WHERE f.inquiry_id = ? AND f.status = 1
+         LEFT JOIN master_follow_up_statuses fs ON fs.id = f.follow_up_status_id AND fs.status = 'active'
+         LEFT JOIN master_inquiry_statuses ins ON ins.id = f.inquiry_status_id AND ins.status = 'active'
+         LEFT JOIN master_follow_up_reasons fr ON fr.id = f.follow_up_reason_id AND fr.status = 'active'
+         LEFT JOIN master_follow_up_through ft ON ft.id = f.follow_up_through_id AND ft.status = 'active'
+         WHERE f.inquiry_id = ? AND f.status = 'active'
          ORDER BY f.follow_up_date DESC, f.follow_up_time DESC, f.id DESC
-         LIMIT ' . max(1, (int) $limit)
+         LIMIT " . max(1, (int) $limit)
     );
     $stmt->bind_param('i', $inquiryId);
     $stmt->execute();
@@ -144,7 +144,7 @@ function deleteFollowUp($id, $userId = 0)
         return false;
     }
     $stmt = $conn->prepare(
-        'UPDATE inquiry_follow_ups SET status = 0, updated_by = ? WHERE id = ?'
+        "UPDATE inquiry_follow_ups SET status = 'inactive', updated_by = ? WHERE id = ?"
     );
     $stmt->bind_param('ii', $userId, $id);
     $ok = $stmt->execute();
@@ -166,8 +166,8 @@ function processFollowUpReminders()
                 f.follow_up_through, f.created_by AS fu_created_by,
                 i.inquiry_no, i.customer_name, i.assign_to, i.created_by
          FROM inquiry_follow_ups f
-         JOIN inquiries i ON i.id = f.inquiry_id AND i.status = 1
-         WHERE f.status = 1
+         JOIN inquiries i ON i.id = f.inquiry_id AND i.status = 'active'
+         WHERE f.status = 'active'
            AND f.reminder_sent = 0
            AND f.reminder_at IS NOT NULL
            AND f.reminder_at <= '{$conn->real_escape_string($now)}'
@@ -244,7 +244,7 @@ function processFollowUpReminders()
         $notifyUsers = [];
         if ($candidates !== []) {
             $ph = implode(',', array_fill(0, count($candidates), '?'));
-            $stU = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 1");
+            $stU = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 'active'");
             if ($stU) {
                 $stU->bind_param(str_repeat('i', count($candidates)), ...$candidates);
                 $stU->execute();

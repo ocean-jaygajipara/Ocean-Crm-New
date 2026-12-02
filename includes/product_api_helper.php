@@ -3,6 +3,7 @@
  * Ocean CRM — Product Category / Subcategory API helpers
  * (add_edit cascade flow: category → subcategory)
  */
+require_once __DIR__ . '/dbsync.php';
 
 /**
  * Product category list
@@ -16,19 +17,16 @@ function productApiCategoryList(array $input = [])
     }
 
     $search = trim((string) ($input['search'] ?? ($input['q'] ?? '')));
-    $status = strtolower(trim((string) ($input['status'] ?? 'active')));
-    if (!in_array($status, ['active', 'deleted', 'all'], true)) {
-        $status = 'active';
-    }
+    $status = apiNormalizeRecordStatusFilter($input['status'] ?? 'active');
 
     $where = [];
     $types = '';
     $params = [];
 
     if ($status === 'active') {
-        $where[] = 'c.status = 1';
-    } elseif ($status === 'deleted') {
-        $where[] = 'c.status = 0';
+        $where[] = "c.status = 'active'";
+    } elseif ($status === 'inactive') {
+        $where[] = "c.status = 'inactive'";
     }
     if ($search !== '') {
         $where[] = 'c.name LIKE ?';
@@ -61,7 +59,7 @@ function productApiCategoryList(array $input = [])
             $items[] = [
                 'id'         => (string) ((int) ($row['id'] ?? 0)),
                 'name'       => (string) ($row['name'] ?? ''),
-                'status'     => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'status'     => apiRecordStatusLabel($row['status'] ?? 0),
                 'platform'   => normalizeApiPlatform($row['platform'] ?? 'web'),
                 'created_at' => (string) ($row['created_at'] ?? ''),
                 'updated_at' => (string) ($row['updated_at'] ?? ''),
@@ -94,19 +92,16 @@ function productApiSubcategoryList(array $input = [])
 
     $search = trim((string) ($input['search'] ?? ($input['q'] ?? '')));
     $categoryId = (int) ($input['product_category_id'] ?? ($input['category_id'] ?? 0));
-    $status = strtolower(trim((string) ($input['status'] ?? 'active')));
-    if (!in_array($status, ['active', 'deleted', 'all'], true)) {
-        $status = 'active';
-    }
+    $status = apiNormalizeRecordStatusFilter($input['status'] ?? 'active');
 
     $where = [];
     $types = '';
     $params = [];
 
     if ($status === 'active') {
-        $where[] = 's.status = 1';
-    } elseif ($status === 'deleted') {
-        $where[] = 's.status = 0';
+        $where[] = "s.status = 'active'";
+    } elseif ($status === 'inactive') {
+        $where[] = "s.status = 'inactive'";
     }
     if ($categoryId > 0) {
         $where[] = 's.product_category_id = ?';
@@ -148,7 +143,7 @@ function productApiSubcategoryList(array $input = [])
                 'product_category_id'    => (string) ((int) ($row['product_category_id'] ?? 0)),
                 'product_category_name'  => (string) ($row['product_category_name'] ?? ''),
                 'name'                   => (string) ($row['name'] ?? ''),
-                'status'                 => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'status'                 => apiRecordStatusLabel($row['status'] ?? 0),
                 'platform'               => normalizeApiPlatform($row['platform'] ?? 'web'),
                 'created_at'             => (string) ($row['created_at'] ?? ''),
                 'updated_at'             => (string) ($row['updated_at'] ?? ''),

@@ -435,15 +435,30 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     if ($assignTo < 0) {
         $assignTo = 0;
     }
-    // Admin can set Created By; sales/other users stay locked to themselves
+    // created_by: login user id (web panel admin can override on form)
+    // updated_by: always the user performing this save
+    $actingUserId = $userId > 0 ? $userId : auditUserId();
     $canEditCreatedBy = function_exists('isAdmin') ? isAdmin() : false;
-    if ($canEditCreatedBy) {
+    $existingRow = $id > 0 ? getInquiryRow($id) : null;
+    if ($id > 0) {
+        // UPDATE: keep existing created_by unless admin explicitly sends a new one
+        $createdBy = (int) ($existingRow['created_by'] ?? 0);
+        if ($canEditCreatedBy && array_key_exists('created_by', $data)) {
+            $cbIn = (int) ($data['created_by'] ?? 0);
+            if ($cbIn > 0) {
+                $createdBy = $cbIn;
+            }
+        }
+    } elseif ($canEditCreatedBy) {
         $createdBy = (int) ($data['created_by'] ?? 0);
         if ($createdBy <= 0) {
-            $createdBy = $userId;
+            $createdBy = $actingUserId;
         }
     } else {
-        $createdBy = $userId > 0 ? $userId : 0;
+        $createdBy = $actingUserId;
+    }
+    if ($createdBy <= 0) {
+        $createdBy = $actingUserId;
     }
 
     if ($customerName === '') {
@@ -505,7 +520,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $inquiryNoManual = trim((string) ($data['inquiry_no'] ?? ''));
 
     if ($id > 0) {
-        $existing = getInquiryRow($id);
+        $existing = $existingRow ?: getInquiryRow($id);
         $inquiryNo = $existing ? (string) ($existing['inquiry_no'] ?? '') : '';
         if (!$inquiryNoAuto) {
             if ($inquiryNoManual === '') {
@@ -518,7 +533,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             $inquiryNo = $inquiryNoManual;
         }
 
-        $updatedBy = $userId > 0 ? $userId : auditUserId();
+        $updatedBy = $actingUserId;
         if ($canEditCreatedBy) {
             $stmt = $conn->prepare(
                 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
@@ -629,20 +644,22 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $inquiryNo = $inquiryNoManual;
     }
 
-    $updatedBy = $createdBy > 0 ? $createdBy : auditUserId();
+    $updatedBy = $actingUserId;
     if ($createdBy <= 0) {
-        $createdBy = $updatedBy;
+        $createdBy = $actingUserId;
     }
+    // Web panel default web; Android/API passes platform=android
+    $platform = normalizeApiPlatform($data['platform'] ?? 'web');
     $stmt = $conn->prepare(
         'INSERT INTO inquiries
          (inquiry_no, inquiry_date, customer_name, company_name, email, phone, whatsapp,
           country_id, state_id, city_id, area_id, address, requirement_details,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
-          created_by, updated_by, assign_to, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1)'
+          created_by, updated_by, assign_to, status, platform)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1,?)'
     );
     $stmt->bind_param(
-        'sssssssiiiissiiisiii',
+        'sssssssiiiissiiisiiis',
         $inquiryNo,
         $inquiryDate,
         $customerName,
@@ -662,7 +679,8 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $nextFuDate,
         $createdBy,
         $updatedBy,
-        $assignTo
+        $assignTo,
+        $platform
     );
     $ok = $stmt->execute();
     $err = $stmt->error;
@@ -2036,6 +2054,7 @@ function inquiryApiList(array $input = [])
                 'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
                 'customer_id'         => (int) ($row['customer_id'] ?? 0),
                 'status'              => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'platform'            => normalizeApiPlatform($row['platform'] ?? 'web'),
                 'inquiry_status'      => [
                     'id'    => $statusId,
                     'name'  => $statusName,

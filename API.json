@@ -290,8 +290,9 @@
         { "name": "follow_up_status_id", "type": "integer", "required": false },
         { "name": "inquiry_source_id", "type": "integer", "required": false },
         { "name": "follow_up_date", "type": "string", "required": false },
-        { "name": "created_by", "type": "integer", "required": false, "description": "Admin only" },
+        { "name": "created_by", "type": "integer", "required": false, "description": "API ADD auto = token user id. Web admin form can override. UPDATE keeps original (admin web can change)." },
         { "name": "assign_to", "type": "integer", "required": false },
+        { "name": "platform", "type": "string", "required": false, "description": "web | android (default web; Android pass android)" },
         {
           "name": "products",
           "type": "array",
@@ -313,6 +314,7 @@
         "inquiry_status_id": 1,
         "inquiry_source_id": 1,
         "assign_to": 2,
+        "platform": "android",
         "address": "Ahmedabad",
         "requirement_details": "Need quotation",
         "products": [
@@ -367,7 +369,14 @@
         "status": true,
         "message": "Product category list fetched successfully.",
         "data": [
-          { "id": 1, "name": "Solar", "sort_order": 1, "status": "active" }
+          {
+            "id": "1",
+            "name": "Solar",
+            "status": "active",
+            "platform": "web",
+            "created_at": "2025-06-21 01:25:22",
+            "updated_at": "2025-06-21 01:25:22"
+          }
         ]
       }
     },
@@ -386,11 +395,24 @@
         "message": "Product subcategory list fetched successfully.",
         "data": [
           {
-            "id": 5,
-            "name": "Panel",
-            "sort_order": 1,
+            "id": "11",
+            "product_category_id": "18",
+            "product_category_name": "Demo Category",
+            "name": "Demo Sub Category",
             "status": "active",
-            "product_category_id": 1
+            "platform": "web",
+            "created_at": "2025-06-21 01:25:36",
+            "updated_at": "2025-06-21 01:25:36"
+          },
+          {
+            "id": "8",
+            "product_category_id": "9",
+            "product_category_name": "General Demo Product Category",
+            "name": "General Demo Product Sub Category",
+            "status": "active",
+            "platform": "web",
+            "created_at": "2025-06-19 01:46:34",
+            "updated_at": "2025-06-19 01:46:34"
           }
         ]
       }

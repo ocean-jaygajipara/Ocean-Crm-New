@@ -669,6 +669,9 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
         $input['inquiry_no'] = $inquiryNoIn;
     }
     $userId = (int) ($authUser['id'] ?? 0);
+    if ($userId <= 0) {
+        apiJson(false, 'Unauthorized. Invalid user on token.', null, 401);
+    }
 
     if ($isEdit) {
         if (!canAccess('inquiry', 'edit')) {
@@ -677,10 +680,16 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
         if (!canAccessInquiryRecord($existing)) {
             apiJson(false, 'Access denied for this inquiry.', null, 403);
         }
+        // Sales/app user cannot change created_by on update — only updated_by = login user
+        if (!isAdmin()) {
+            unset($input['created_by']);
+        }
     } else {
         if (!canAccess('inquiry', 'add')) {
             apiJson(false, 'Access denied. inquiry/add permission required.', null, 403);
         }
+        // App/API add → created_by hamesha login user (token) no id
+        $input['created_by'] = $userId;
     }
 
     $result = saveInquiry($input, $id, $userId);

@@ -18,7 +18,93 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 15; // seed default master_follow_up_reasons when empty
+    return 17; // audit column order: created_by, created_at, updated_at, updated_by, deleted_at, deleted_by
+}
+
+/**
+ * Standard audit columns — fixed sequence for all tables
+ * created_by → created_at → updated_at → updated_by → deleted_at → deleted_by
+ */
+function dbAuditColumnDefs()
+{
+    return [
+        'created_by' => 'INT NOT NULL DEFAULT 0',
+        'created_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+        'updated_by' => 'INT NOT NULL DEFAULT 0',
+        'deleted_at' => 'DATETIME NULL DEFAULT NULL',
+        'deleted_by' => 'INT NOT NULL DEFAULT 0',
+    ];
+}
+
+/**
+ * Ensure audit columns exist and sit at table end in proper sequence.
+ */
+function dbEnsureAuditColumnsOrdered(mysqli $conn, $table, array &$log)
+{
+    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    if ($table === '' || !dbTableExists($conn, $table)) {
+        return;
+    }
+
+    $defs = dbAuditColumnDefs();
+    $auditNames = array_keys($defs);
+    $hadDeletedAt = in_array('deleted_at', dbTableColumns($conn, $table), true);
+
+    foreach ($defs as $col => $def) {
+        dbAddColumnIfMissing($conn, $table, $col, $def, $log);
+    }
+
+    $addedDeletedAt = !$hadDeletedAt
+        && in_array('deleted_at', dbTableColumns($conn, $table), true);
+
+    $cols = dbTableColumns($conn, $table);
+    $suffix = array_slice($cols, -count($auditNames));
+    if ($suffix === $auditNames) {
+        return $addedDeletedAt;
+    }
+
+    $lastBusiness = null;
+    foreach ($cols as $c) {
+        if (!in_array($c, $auditNames, true)) {
+            $lastBusiness = $c;
+        }
+    }
+
+    $after = $lastBusiness;
+    foreach ($defs as $col => $def) {
+        if ($after === null) {
+            $sql = "ALTER TABLE `{$table}` MODIFY COLUMN `{$col}` {$def} FIRST";
+        } else {
+            $sql = "ALTER TABLE `{$table}` MODIFY COLUMN `{$col}` {$def} AFTER `{$after}`";
+        }
+        $ok = $conn->query($sql);
+        $log[] = [
+            'type' => $ok ? 'ok' : 'error',
+            'msg'  => ($ok ? 'Reordered' : 'Failed reorder') . " {$table}.{$col}"
+                . ($ok ? '' : (': ' . $conn->error)),
+        ];
+        if ($ok) {
+            $after = $col;
+            dbTableColumnsCacheClear($table);
+        } else {
+            break;
+        }
+    }
+
+    return $addedDeletedAt;
+}
+
+/**
+ * Normalize create-source platform: web panel = web, Android app = android
+ */
+function normalizeApiPlatform($value, $default = 'web')
+{
+    $p = strtolower(trim((string) $value));
+    if (in_array($p, ['web', 'android'], true)) {
+        return $p;
+    }
+    return $default;
 }
 
 function dbSchemaStampPath()
@@ -62,11 +148,11 @@ function getDbSchemaSql()
                 gstin VARCHAR(30) DEFAULT NULL,
                 website VARCHAR(150) DEFAULT NULL,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                deleted_at DATETIME NULL DEFAULT NULL
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'users' =>
@@ -88,11 +174,11 @@ function getDbSchemaSql()
                 address VARCHAR(255) DEFAULT NULL,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_users_role (role_id),
                 INDEX idx_users_employee (employee_id),
                 INDEX idx_users_reports_to (reports_to),
@@ -110,11 +196,11 @@ function getDbSchemaSql()
                 description TEXT DEFAULT NULL,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_roles_name (name),
                 INDEX idx_roles_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -130,11 +216,11 @@ function getDbSchemaSql()
                 can_edit TINYINT(1) NOT NULL DEFAULT 0,
                 can_delete TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_role_mod_dept (role_id, module_key, department_id),
                 INDEX idx_rp_role (role_id),
                 INDEX idx_rp_module (module_key),
@@ -149,11 +235,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_countries_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
@@ -165,11 +251,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_states_status (status),
                 INDEX idx_states_country (country_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -182,11 +268,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_cities_status (status),
                 INDEX idx_cities_state (state_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -199,11 +285,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_areas_status (status),
                 INDEX idx_areas_city (city_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -216,11 +302,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_departments_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
@@ -232,11 +318,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_designations_status (status),
                 INDEX idx_designations_dept (department_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -247,12 +333,13 @@ function getDbSchemaSql()
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_categories_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
@@ -263,12 +350,13 @@ function getDbSchemaSql()
                 name VARCHAR(150) NOT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_subcategories_status (status),
                 INDEX idx_product_subcategories_cat (product_category_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -286,11 +374,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_products_status (status),
                 INDEX idx_products_cat (product_category_id),
                 INDEX idx_products_sub (product_subcategory_id)
@@ -306,11 +394,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_variants_status (status),
                 INDEX idx_product_variants_product (product_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -325,11 +413,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_inquiry_statuses_status (status),
                 INDEX idx_inquiry_statuses_sort (sort_order),
                 INDEX idx_inquiry_statuses_default (is_default)
@@ -342,11 +430,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_fu_reasons_status (status),
                 INDEX idx_fu_reasons_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -358,11 +446,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_fu_through_status (status),
                 INDEX idx_fu_through_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -377,11 +465,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_follow_up_statuses_status (status),
                 INDEX idx_follow_up_statuses_sort (sort_order),
                 INDEX idx_follow_up_statuses_default (is_default)
@@ -397,11 +485,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_inquiry_sources_status (status),
                 INDEX idx_inquiry_sources_sort (sort_order),
                 INDEX idx_inquiry_sources_default (is_default)
@@ -415,11 +503,11 @@ function getDbSchemaSql()
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_customer_types_status (status),
                 INDEX idx_customer_types_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -447,12 +535,13 @@ function getDbSchemaSql()
                 assign_to INT NOT NULL DEFAULT 0,
                 customer_id INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_inquiries_no (inquiry_no),
                 INDEX idx_inquiries_status (status),
                 INDEX idx_inquiries_inq_status (inquiry_status_id),
@@ -486,11 +575,11 @@ function getDbSchemaSql()
                 reminder_sent TINYINT(1) NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_fu_inquiry (inquiry_id),
                 INDEX idx_fu_date (follow_up_date),
                 INDEX idx_fu_reminder (reminder_at, reminder_sent),
@@ -517,11 +606,11 @@ function getDbSchemaSql()
                 inquiry_id INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_customers_code (customer_code),
                 INDEX idx_customers_status (status),
                 INDEX idx_customers_type (customer_type_id),
@@ -539,11 +628,11 @@ function getDbSchemaSql()
                 requirements VARCHAR(500) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_inquiry_products_inq (inquiry_id),
                 INDEX idx_inquiry_products_product (product_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -560,11 +649,11 @@ function getDbSchemaSql()
                 ref_id INT NOT NULL DEFAULT 0,
                 is_read TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_notifications_user_read (user_id, is_read),
                 INDEX idx_notifications_created (created_at),
                 INDEX idx_notifications_ref (ref_type, ref_id)
@@ -580,11 +669,11 @@ function getDbSchemaSql()
                 expires_at DATETIME DEFAULT NULL,
                 last_used_at DATETIME DEFAULT NULL,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_api_tokens_token (token),
                 INDEX idx_api_tokens_user (user_id),
                 INDEX idx_api_tokens_expires (expires_at)
@@ -606,11 +695,11 @@ function getDbSchemaSql()
                 transferred_by INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
-                deleted_by INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_inq_assign_hist_inq (inquiry_id),
                 INDEX idx_inq_assign_hist_batch (batch_id),
                 INDEX idx_inq_assign_hist_action (action_type),
@@ -914,6 +1003,27 @@ function syncDatabase($conn = null, $withSeed = true)
         dbDropColumnIfExists($conn, 'master_product_categories', 'code', $log);
         dbDropColumnIfExists($conn, 'master_product_subcategories', 'code', $log);
     }
+    // platform: web panel = web, Android app = android
+    foreach ([
+        'master_product_categories',
+        'master_product_subcategories',
+        'inquiries',
+    ] as $platformTable) {
+        dbAddColumnIfMissing(
+            $conn,
+            $platformTable,
+            'platform',
+            "VARCHAR(20) NOT NULL DEFAULT 'web' AFTER status",
+            $log
+        );
+        if (dbTableExists($conn, $platformTable) && in_array('platform', dbTableColumns($conn, $platformTable), true)) {
+            $conn->query(
+                "UPDATE `{$platformTable}`
+                 SET platform = 'web'
+                 WHERE platform IS NULL OR platform = ''"
+            );
+        }
+    }
     foreach ($companyCols as $col => $def) {
         dbAddColumnIfMissing($conn, 'company_settings', $col, $def, $log);
     }
@@ -967,24 +1077,10 @@ function syncDatabase($conn = null, $withSeed = true)
         dbAddColumnIfMissing($conn, $sdTable, 'status', 'TINYINT(1) NOT NULL DEFAULT 1', $log);
     }
 
-    // Audit columns on ALL tables: created_by / updated_by / deleted_by / created_at / updated_at / deleted_at
-    $auditCols = [
-        'created_by' => 'INT NOT NULL DEFAULT 0',
-        'updated_by' => 'INT NOT NULL DEFAULT 0',
-        'deleted_by' => 'INT NOT NULL DEFAULT 0',
-        'created_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP',
-        'updated_at' => 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
-        'deleted_at' => 'DATETIME NULL DEFAULT NULL',
-    ];
+    // Audit columns on ALL tables — sequence:
+    // created_by → created_at → updated_at → updated_by → deleted_at → deleted_by
     foreach (getDbExpectedTables() as $auditTable) {
-        $addedDeletedAt = false;
-        foreach ($auditCols as $col => $def) {
-            $had = in_array($col, dbTableColumns($conn, $auditTable), true);
-            $okCol = dbAddColumnIfMissing($conn, $auditTable, $col, $def, $log);
-            if ($col === 'deleted_at' && $okCol && !$had) {
-                $addedDeletedAt = true;
-            }
-        }
+        $addedDeletedAt = dbEnsureAuditColumnsOrdered($conn, $auditTable, $log);
         // One-time backfill only when deleted_at was just added
         if (
             $addedDeletedAt

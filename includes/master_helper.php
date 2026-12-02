@@ -501,6 +501,15 @@ function saveMasterRow(array $config, array $data, $id = 0)
         return ['ok' => $ok, 'id' => $id, 'error' => $error];
     }
 
+    // Web panel create → platform = web (Android/API can pass platform in $data)
+    $tableCols = dbTableColumns($conn, $table);
+    if (in_array('platform', $tableCols, true) && !array_key_exists('platform', $data)) {
+        $data['platform'] = 'web';
+        $cols[] = 'platform';
+    } elseif (array_key_exists('platform', $data)) {
+        $data['platform'] = normalizeApiPlatform($data['platform']);
+    }
+
     $colParts = [];
     $phParts = [];
     $types = '';

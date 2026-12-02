@@ -40,7 +40,7 @@ function productApiCategoryList(array $input = [])
     }
     $whereSql = implode(' AND ', $where);
 
-    $sql = 'SELECT c.id, c.name, c.sort_order, c.status
+    $sql = 'SELECT c.id, c.name, c.status, c.platform, c.created_at, c.updated_at
             FROM master_product_categories c
             WHERE ' . $whereSql . '
             ORDER BY c.sort_order ASC, c.name ASC';
@@ -59,10 +59,12 @@ function productApiCategoryList(array $input = [])
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $items[] = [
-                'id'         => (int) ($row['id'] ?? 0),
+                'id'         => (string) ((int) ($row['id'] ?? 0)),
                 'name'       => (string) ($row['name'] ?? ''),
-                'sort_order' => (int) ($row['sort_order'] ?? 0),
                 'status'     => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'platform'   => normalizeApiPlatform($row['platform'] ?? 'web'),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'updated_at' => (string) ($row['updated_at'] ?? ''),
             ];
         }
     }
@@ -121,8 +123,10 @@ function productApiSubcategoryList(array $input = [])
     }
     $whereSql = implode(' AND ', $where);
 
-    $sql = 'SELECT s.id, s.name, s.sort_order, s.status, s.product_category_id
+    $sql = 'SELECT s.id, s.name, s.status, s.platform, s.product_category_id, s.created_at, s.updated_at,
+                   c.name AS product_category_name
             FROM master_product_subcategories s
+            LEFT JOIN master_product_categories c ON c.id = s.product_category_id
             WHERE ' . $whereSql . '
             ORDER BY s.sort_order ASC, s.name ASC';
 
@@ -140,11 +144,14 @@ function productApiSubcategoryList(array $input = [])
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $items[] = [
-                'id'                  => (int) ($row['id'] ?? 0),
-                'name'                => (string) ($row['name'] ?? ''),
-                'sort_order'          => (int) ($row['sort_order'] ?? 0),
-                'status'              => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
-                'product_category_id' => (int) ($row['product_category_id'] ?? 0),
+                'id'                     => (string) ((int) ($row['id'] ?? 0)),
+                'product_category_id'    => (string) ((int) ($row['product_category_id'] ?? 0)),
+                'product_category_name'  => (string) ($row['product_category_name'] ?? ''),
+                'name'                   => (string) ($row['name'] ?? ''),
+                'status'                 => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'platform'               => normalizeApiPlatform($row['platform'] ?? 'web'),
+                'created_at'             => (string) ($row['created_at'] ?? ''),
+                'updated_at'             => (string) ($row['updated_at'] ?? ''),
             ];
         }
     }

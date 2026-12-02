@@ -1,15 +1,10 @@
 <?php
 /**
  * ============================================================================
- *  OCEAN CRM — SINGLE CORE CONFIG
+ *  OCEAN CRM — CORE CONFIG
  * ============================================================================
- *  No .env / env.php / database.php
- *
- *  Switch only this:
- *    IS_LIVE = 0  → local XAMPP DB
- *    IS_LIVE = 1  → live hosting DB
- *
- *  Site URL path = auto from request (no hard-code)
+ *  Values from project .env (je pass / DB mukso e use thase)
+ *  Site URL path = auto from request
  * ============================================================================
  */
 
@@ -18,14 +13,20 @@ if (defined('CRM_CORE_LOADED')) {
 }
 define('CRM_CORE_LOADED', true);
 
+require_once __DIR__ . '/env.php';
+
 /* --------------------------------------------------------------------------
- * 0 = local | 1 = live   ← change only this for DB
+ * .env → IS_LIVE  (0 = local | 1 = live flag only; DB_* always from .env)
  * -------------------------------------------------------------------------- */
 if (!defined('IS_LIVE')) {
-    define('IS_LIVE', 0);
+    $isLiveRaw = env('IS_LIVE', '0');
+    define('IS_LIVE', in_array(strtolower((string) $isLiveRaw), ['1', 'true', 'yes', 'on'], true) ? 1 : 0);
 }
 
-@date_default_timezone_set('Asia/Kolkata');
+$tz = (string) env('APP_TIMEZONE', 'Asia/Kolkata');
+if ($tz !== '') {
+    @date_default_timezone_set($tz);
+}
 
 if (!defined('APP_ENV')) {
     define('APP_ENV', IS_LIVE === 1 ? 'production' : 'local');
@@ -46,36 +47,19 @@ if (!function_exists('isLocalEnv')) {
 }
 
 /* --------------------------------------------------------------------------
- * Database — local + live
+ * Database — je .env ma mukso e (DB_HOST / DB_USER / DB_PASS / DB_NAME)
  * -------------------------------------------------------------------------- */
 
-$CRM_DB_LOCAL = [
-    'host'       => 'localhost',
-    'port'       => 3306,
-    'user'       => 'root',
-    'pass'       => '',
-    'name'       => 'ocean_crm_new',
-    'persistent' => true,
-];
-
-$CRM_DB_LIVE = [
-    'host'       => 'localhost',
-    'port'       => 3306,
-    'user'       => 'jrosvllq_oceancrmnew-test',
-    'pass'       => 'jiMm{X!Xf5FshZZB',
-    'name'       => 'jrosvllq_oceancrmnew-test',
-    'persistent' => true,
-];
-
-$crmDb = IS_LIVE === 1 ? $CRM_DB_LIVE : $CRM_DB_LOCAL;
-
 if (!defined('DB_HOST')) {
-    define('DB_HOST', (string) $crmDb['host']);
-    define('DB_PORT', (string) $crmDb['port']);
-    define('DB_USER', (string) $crmDb['user']);
-    define('DB_PASS', (string) $crmDb['pass']);
-    define('DB_NAME', (string) $crmDb['name']);
-    define('DB_PERSISTENT', !empty($crmDb['persistent']));
+    define('DB_HOST', (string) env('DB_HOST', 'localhost'));
+    define('DB_PORT', (string) env('DB_PORT', '3306'));
+    define('DB_USER', (string) env('DB_USER', 'root'));
+    define('DB_PASS', (string) env('DB_PASS', ''));
+    define('DB_NAME', (string) env('DB_NAME', 'ocean_crm_new'));
+    define(
+        'DB_PERSISTENT',
+        in_array(strtolower((string) env('DB_PERSISTENT', '1')), ['1', 'true', 'yes', 'on'], true)
+    );
 }
 
 /* --------------------------------------------------------------------------

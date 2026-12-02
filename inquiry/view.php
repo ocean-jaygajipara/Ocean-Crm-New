@@ -240,7 +240,7 @@ require_once __DIR__ . '/../includes/header.php';
             <form id="fuAddForm" class="fu-add-form" autocomplete="off">
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="inquiry_id" value="<?php echo $id; ?>">
-                <input type="hidden" name="company_name" value="<?php echo htmlspecialchars((string) ($row['company_name'] ?? '')); ?>">
+
                 <div class="fu-form-row">
                     <div class="fu-form-field">
                         <label>Date <span class="required">*</span></label>
@@ -305,6 +305,27 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
             <h2 class="crm-view-section-title"><i class="fa-solid fa-align-left"></i> Additional Notes</h2>
             <div class="crm-view-notes"><?php echo nl2br(htmlspecialchars((string) $row['requirement_details'])); ?></div>
+        </section>
+        <?php endif; ?>
+
+        <?php
+        $viewAttachment = trim((string) ($row['attachment'] ?? ''));
+        if ($viewAttachment !== ''):
+            $attUrl = app_url('storage/attachments/inquiry/' . rawurlencode($viewAttachment));
+            $attExt = strtolower(pathinfo($viewAttachment, PATHINFO_EXTENSION));
+            $isImage = in_array($attExt, ['jpg','jpeg','png','gif']);
+        ?>
+        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+            <h2 class="crm-view-section-title"><i class="fa-solid fa-paperclip"></i> Attachment</h2>
+            <?php if ($isImage): ?>
+                <a href="<?php echo $attUrl; ?>" target="_blank">
+                    <img src="<?php echo $attUrl; ?>" alt="Attachment" style="max-width:300px;max-height:300px;border-radius:6px;">
+                </a>
+            <?php else: ?>
+                <a href="<?php echo $attUrl; ?>" target="_blank" class="btn-sm btn-primary" style="display:inline-flex;align-items:center;gap:4px;">
+                    <i class="fa-solid fa-download"></i> <?php echo htmlspecialchars($viewAttachment); ?>
+                </a>
+            <?php endif; ?>
         </section>
         <?php endif; ?>
 

@@ -35,10 +35,6 @@ if ($action === 'add') {
         jsonResponse(['ok' => false, 'error' => 'Valid follow-up date is required.'], 400);
     }
 
-    $companyName = trim((string) ($inq['company_name'] ?? ''));
-    if ($companyName === '') {
-        $companyName = trim((string) ($_POST['company_name'] ?? ''));
-    }
     $followUpDetails = trim((string) ($_POST['follow_up_details'] ?? ''));
     $notes = trim((string) ($_POST['notes'] ?? ''));
     if ($followUpDetails === '' && $notes !== '') {
@@ -49,7 +45,6 @@ if ($action === 'add') {
 
     $id = addFollowUp([
         'inquiry_id'           => $inquiryId,
-        'company_name'         => $companyName,
         'follow_up_date'       => $date,
         'follow_up_time'       => trim((string) ($_POST['follow_up_time'] ?? '')),
         'follow_up_status_id'  => (int) ($_POST['follow_up_status_id'] ?? 0),
@@ -87,48 +82,101 @@ if ($action === 'list') {
     $fuStatuses = getFollowUpStatuses();
     $inqStatuses = getInquiryStatuses();
     $rows = getFollowUps($inquiryId);
+    $canEdit = canAccess('inquiry', 'edit');
     $html = '';
     if (empty($rows)) {
         $html = '<p class="crm-view-empty">No follow-ups yet.</p>';
     } else {
         $html .= '<div class="table-wrap"><table class="data-table" style="width:100%">';
-        $html .= '<thead><tr><th>Date</th><th>Time</th><th>Inquiry Status</th><th>Follow-Up Status</th><th>Reason</th><th>Through</th><th>Details</th><th>By</th><th>Action</th></tr></thead><tbody>';
+        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date Details</th><th>Sales Person Name</th><th>Through - Description</th><th>Followup Status</th></tr></thead><tbody>';
+        $sr = 0;
         foreach ($rows as $r) {
+            $sr++;
+            $fId = (int) $r['id'];
             $fDate = $r['follow_up_date'] !== null ? date('d-m-Y', strtotime($r['follow_up_date'])) : '—';
             $fTime = trim((string) ($r['follow_up_time'] ?? ''));
-            $fTime = $fTime !== '' ? date('h:i A', strtotime($fTime)) : '—';
-            $stId = (int) ($r['follow_up_status_id'] ?? 0);
-            $stName = htmlspecialchars(trim((string) ($r['fu_status_name'] ?? ($fuStatuses[$stId] ?? ''))) ?: '—');
-            $inqStId = (int) ($r['inquiry_status_id'] ?? 0);
-            $inqStName = htmlspecialchars(trim((string) ($r['inq_status_name'] ?? ($inqStatuses[$inqStId] ?? ''))) ?: '—');
-            $reasonName = htmlspecialchars(trim((string) ($r['reason_name'] ?? '')) ?: '—');
-            $throughName = htmlspecialchars(trim((string) ($r['through_name'] ?? '')) ?: '—');
+            $fTimeDisplay = $fTime !== '' ? date('h:i A', strtotime($fTime)) : '';
+            $dateDetails = $fDate . ($fTimeDisplay !== '' ? ' ' . $fTimeDisplay : '');
+
+            $byName = htmlspecialchars(trim((string) ($r['created_by_name'] ?? '')) !== '' ? $r['created_by_name'] : '—');
+            $throughName = htmlspecialchars(trim((string) ($r['through_name'] ?? '')) ?: '');
             $detailRaw = trim((string) ($r['follow_up_details'] ?? ''));
             if ($detailRaw === '') {
                 $detailRaw = trim((string) ($r['notes'] ?? ''));
             }
-            $details = htmlspecialchars($detailRaw !== '' ? $detailRaw : '—');
-            $byName = htmlspecialchars(trim((string) ($r['created_by_name'] ?? '')) !== '' ? $r['created_by_name'] : '—');
-            $fId = (int) $r['id'];
-            $isPast = strtotime($r['follow_up_date']) < strtotime(date('Y-m-d'));
-            $isToday = $r['follow_up_date'] === date('Y-m-d');
-            $rowClass = $isToday ? ' class="fu-row-today"' : ($isPast ? ' class="fu-row-past"' : '');
+            $throughDesc = $throughName;
+            if ($detailRaw !== '') {
+                $throughDesc .= ($throughDesc !== '' ? ': ' : '') . htmlspecialchars($detailRaw);
+            }
+            if ($throughDesc === '') {
+                $throughDesc = '—';
+            }
 
-            $html .= '<tr' . $rowClass . '>';
-            $html .= '<td>' . htmlspecialchars($fDate) . ($isToday ? ' <span class="badge-today">Today</span>' : '') . '</td>';
-            $html .= '<td>' . htmlspecialchars($fTime) . '</td>';
-            $html .= '<td>' . $inqStName . '</td>';
-            $html .= '<td>' . $stName . '</td>';
-            $html .= '<td>' . $reasonName . '</td>';
-            $html .= '<td>' . $throughName . '</td>';
-            $html .= '<td>' . nl2br($details) . '</td>';
+            $stId = (int) ($r['follow_up_status_id'] ?? 0);
+            $stName = trim((string) ($r['fu_status_name'] ?? ($fuStatuses[$stId] ?? '')));
+
+            $responseText = trim((string) ($r['response'] ?? ''));
+            $hasResponse = $responseText !== '';
+
+            $responseCell = '';
+            if ($hasResponse) {
+                $responseCell = '<span class="badge badge-primary fu-response-badge">Response</span>'
+                    . '<div class="fu-response-text">' . htmlspecialchars($responseText) . '</div>';
+                if (!empty($r['response_at'])) {
+                    $responseCell .= '<div class="fu-response-date">' . date('d-m-Y h:i A', strtotime($r['response_at'])) . '</div>';
+                }
+            }
+
+            $statusCell = '';
+            if ($hasResponse) {
+                $statusCell = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Close</span>';
+            } elseif ($canEdit) {
+                $statusLabel = htmlspecialchars($stName ?: 'Pending');
+                $statusCell = '<button type="button" class="btn-sm btn-danger js-fu-close" data-id="' . $fId . '">' . $statusLabel . '</button>';
+            } else {
+                $statusCell = htmlspecialchars($stName ?: '—');
+            }
+
+            $html .= '<tr>';
+            $html .= '<td class="text-center">' . $sr . '</td>';
+            $html .= '<td>' . ($responseCell ?: '<span class="crm-cell-empty">—</span>') . '</td>';
+            $html .= '<td>' . htmlspecialchars($dateDetails) . '</td>';
             $html .= '<td>' . $byName . '</td>';
-            $html .= '<td><button type="button" class="btn-icon-sm btn-danger-sm js-fu-delete" data-id="' . $fId . '" title="Delete"><i class="fa-solid fa-trash"></i></button></td>';
+            $html .= '<td>' . $throughDesc . '</td>';
+            $html .= '<td class="text-center">' . $statusCell . '</td>';
             $html .= '</tr>';
         }
         $html .= '</tbody></table></div>';
     }
     jsonResponse(['ok' => true, 'html' => $html, 'count' => count($rows)]);
+}
+
+if ($action === 'add_response') {
+    requireAccess('inquiry', 'edit');
+    $fuId = (int) ($_POST['id'] ?? 0);
+    if ($fuId <= 0) {
+        jsonResponse(['ok' => false, 'error' => 'Invalid follow-up.'], 400);
+    }
+    $response = trim((string) ($_POST['response'] ?? ''));
+    if ($response === '') {
+        jsonResponse(['ok' => false, 'error' => 'Response is required.'], 400);
+    }
+    $followUpAction = trim((string) ($_POST['follow_up_action'] ?? ''));
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+    $conn = getDBConnection();
+    $stmt = $conn->prepare(
+        'UPDATE inquiry_follow_ups SET response = ?, follow_up_action = ?, response_at = NOW(), response_by = ?, updated_by = ? WHERE id = ? AND inquiry_id = ?'
+    );
+    $stmt->bind_param('ssiiii', $response, $followUpAction, $userId, $userId, $fuId, $inquiryId);
+    $ok = $stmt->execute();
+    $stmt->close();
+
+    jsonResponse([
+        'ok' => (bool) $ok,
+        'message' => 'Response saved.',
+        'follow_up_action' => $followUpAction,
+    ]);
 }
 
 if ($action === 'delete') {

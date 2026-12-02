@@ -411,6 +411,8 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     $areaId = (int) ($data['area_id'] ?? 0);
     $address = trim((string) ($data['address'] ?? ''));
     $requirementDetails = trim((string) ($data['requirement_details'] ?? ''));
+    $hasAttachment = array_key_exists('attachment', $data);
+    $attachment = $hasAttachment ? trim((string) ($data['attachment'] ?? '')) : null;
 
     $statusId = (int) ($data['inquiry_status_id'] ?? 0);
     $statuses = getInquiryStatuses();
@@ -534,69 +536,53 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         }
 
         $updatedBy = $actingUserId;
+        $attachSql = $hasAttachment ? ', attachment=?' : '';
         if ($canEditCreatedBy) {
             $stmt = $conn->prepare(
                 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
-                 created_by=?, assign_to=?, updated_by=?
+                 created_by=?, assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\''
             );
-            $stmt->bind_param(
-                'sssssssiiiissiiisiiii',
-                $inquiryNo,
-                $inquiryDate,
-                $customerName,
-                $companyName,
-                $email,
-                $phone,
-                $whatsapp,
-                $countryId,
-                $stateId,
-                $cityId,
-                $areaId,
-                $address,
-                $requirementDetails,
-                $statusId,
-                $fuStatusId,
-                $sourceId,
-                $nextFuDate,
-                $createdBy,
-                $assignTo,
-                $updatedBy,
-                $id
-            );
+            $params = [
+                $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
+                $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
+                $statusId, $fuStatusId, $sourceId, $nextFuDate,
+                $createdBy, $assignTo, $updatedBy,
+            ];
+            $types = 'sssssssiiiissiiisiiii';
+            if ($hasAttachment) {
+                $attVal = $attachment !== '' ? $attachment : null;
+                $params[] = $attVal;
+                $types .= 's';
+            }
+            $params[] = $id;
+            $types .= 'i';
+            $stmt->bind_param($types, ...$params);
         } else {
             $stmt = $conn->prepare(
                 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
-                 assign_to=?, updated_by=?
+                 assign_to=?, updated_by=?' . $attachSql . '
                  WHERE id=? AND status=\'active\''
             );
-            $stmt->bind_param(
-                'sssssssiiiissiiisiii',
-                $inquiryNo,
-                $inquiryDate,
-                $customerName,
-                $companyName,
-                $email,
-                $phone,
-                $whatsapp,
-                $countryId,
-                $stateId,
-                $cityId,
-                $areaId,
-                $address,
-                $requirementDetails,
-                $statusId,
-                $fuStatusId,
-                $sourceId,
-                $nextFuDate,
-                $assignTo,
-                $updatedBy,
-                $id
-            );
+            $params = [
+                $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
+                $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
+                $statusId, $fuStatusId, $sourceId, $nextFuDate,
+                $assignTo, $updatedBy,
+            ];
+            $types = 'sssssssiiiissiiisii';
+            if ($hasAttachment) {
+                $attVal = $attachment !== '' ? $attachment : null;
+                $params[] = $attVal;
+                $types .= 's';
+            }
+            $params[] = $id;
+            $types .= 'i';
+            $stmt->bind_param($types, ...$params);
         }
     $ok = $stmt->execute();
     $err = $stmt->error;
@@ -650,16 +636,17 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     }
     // Web panel default web; Android/API passes platform=android
     $platform = normalizeApiPlatform($data['platform'] ?? 'web');
+    $attVal = $hasAttachment && $attachment !== '' ? $attachment : null;
     $stmt = $conn->prepare(
         'INSERT INTO inquiries
          (inquiry_no, inquiry_date, customer_name, company_name, email, phone, whatsapp,
-          country_id, state_id, city_id, area_id, address, requirement_details,
+          country_id, state_id, city_id, area_id, address, requirement_details, attachment,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
           created_by, updated_by, assign_to, status, platform)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1,?)'
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1,?)'
     );
     $stmt->bind_param(
-        'sssssssiiiissiiisiiis',
+        'sssssssiiiiissiiisiiis',
         $inquiryNo,
         $inquiryDate,
         $customerName,
@@ -673,6 +660,7 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $areaId,
         $address,
         $requirementDetails,
+        $attVal,
         $statusId,
         $fuStatusId,
         $sourceId,
@@ -1706,11 +1694,22 @@ function inquiryAjaxListJson()
                         . ' data-inq-date="' . htmlspecialchars($dateShow) . '"'
                         . ' data-customer="' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '"'
                         . ' data-phone="' . htmlspecialchars($phoneText) . '"'
+                        . ' data-whatsapp="' . htmlspecialchars(trim((string) ($row['whatsapp'] ?? ''))) . '"'
                         . ' data-company="' . htmlspecialchars((string) ($row['company_name'] ?? '')) . '"'
                         . ' data-inquiry-status-id="' . (int) ($row['inquiry_status_id'] ?? 0) . '"'
                         . ' data-follow-up-status-id="' . (int) ($row['follow_up_status_id'] ?? 0) . '"'
                         . ' role="menuitem">'
                         . '<i class="fa-solid fa-clock-rotate-left"></i><span>Add Follow-Up</span></button></li>';
+                    $lis .= '<li role="none"><button type="button" class="crm-action-item js-followup-list"'
+                        . ' data-id="' . $id . '"'
+                        . ' data-inq-no="' . htmlspecialchars((string) ($row['inquiry_no'] ?? '')) . '"'
+                        . ' data-inq-date="' . htmlspecialchars($dateShow) . '"'
+                        . ' data-customer="' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '"'
+                        . ' data-phone="' . htmlspecialchars($phoneText) . '"'
+                        . ' data-whatsapp="' . htmlspecialchars(trim((string) ($row['whatsapp'] ?? ''))) . '"'
+                        . ' data-company="' . htmlspecialchars((string) ($row['company_name'] ?? '')) . '"'
+                        . ' role="menuitem">'
+                        . '<i class="fa-solid fa-list"></i><span>Followup List</span></button></li>';
                 }
                 if ($linkedCustomerId > 0 && (canAccess('customers', 'view') || $canView)) {
                     $lis .= '<li role="none"><a href="' . htmlspecialchars(app_url('customers/view.php?id=' . $linkedCustomerId)) . '" class="crm-action-item is-success" role="menuitem">'
@@ -1802,9 +1801,19 @@ function inquiryAjaxListJson()
             $rowData[] = ($canEdit && $isActive)
                 ? inquiryGridStatusSelectHtml($id, 'inquiry_status_id', $statusKey, $inqStatusRows, false)
                 : inquiryStatusBadge($statusKey);
-            $rowData[] = ($canEdit && $isActive)
-                ? inquiryGridStatusSelectHtml($id, 'follow_up_status_id', $fuKey, $fuStatusRows, true)
-                : followUpStatusBadge($fuKey);
+            $fuBadgeHtml = followUpStatusBadge($fuKey);
+            if ($fuBadgeHtml === '' || $fuBadgeHtml === '—') {
+                $fuBadgeHtml = '<span class="crm-cell-empty">— None —</span>';
+            }
+            $rowData[] = '<span class="js-open-fulist" style="cursor:pointer;"'
+                . ' data-id="' . $id . '"'
+                . ' data-inq-no="' . htmlspecialchars((string) ($row['inquiry_no'] ?? '')) . '"'
+                . ' data-inq-date="' . htmlspecialchars($dateShow) . '"'
+                . ' data-customer="' . htmlspecialchars($customerName) . '"'
+                . ' data-phone="' . htmlspecialchars($phoneText) . '"'
+                . ' data-whatsapp="' . htmlspecialchars(trim((string) ($row['whatsapp'] ?? ''))) . '"'
+                . ' data-company="' . htmlspecialchars($companyName) . '"'
+                . '>' . $fuBadgeHtml . '</span>';
             $rowData[] = $createdByHtml;
             $rowData[] = $assignToHtml;
             $rowData[] = $actions;

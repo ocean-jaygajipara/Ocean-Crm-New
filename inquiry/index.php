@@ -380,6 +380,73 @@ $assignUsers = getInquiryUserOptions();
 </div>
 <?php endif; ?>
 
+<?php if ($canEdit): ?>
+<!-- Follow-Up List Modal -->
+<div class="confirm-modal is-brand" id="fuListModal" hidden aria-hidden="true" role="dialog" aria-labelledby="fuListTitle">
+    <div class="confirm-modal-backdrop" data-close-fulist></div>
+    <div class="confirm-modal-box is-followup-modal" style="max-width:900px;">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-list"></i></div>
+                <div>
+                    <h3 id="fuListTitle">Followup List</h3>
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" class="btn-primary btn-sm" id="fuListAddBtn"><i class="fa-solid fa-plus"></i> Add Followup</button>
+                <button type="button" class="fu-modal-close" data-close-fulist aria-label="Close">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+        <div class="fu-modal-info" id="fuListInfo"></div>
+        <div id="fuListContent" style="padding:16px;max-height:400px;overflow-y:auto;">
+            <p class="crm-view-empty">Loading...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Follow-Up Response Modal -->
+<div class="confirm-modal is-brand" id="fuResponseModal" hidden aria-hidden="true" role="dialog" aria-labelledby="fuResponseTitle">
+    <div class="confirm-modal-backdrop" data-close-furesp></div>
+    <div class="confirm-modal-box is-followup-modal" style="max-width:650px;">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-reply"></i></div>
+                <div>
+                    <h3 id="fuResponseTitle">Add Followup Response</h3>
+                </div>
+            </div>
+            <button type="button" class="fu-modal-close" data-close-furesp aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div class="fu-modal-info" id="fuRespInfo"></div>
+        <form id="fuResponseForm" autocomplete="off" style="padding:16px;">
+            <input type="hidden" name="action" value="add_response">
+            <input type="hidden" name="inquiry_id" id="fuRespInquiryId" value="0">
+            <input type="hidden" name="id" id="fuRespFuId" value="0">
+            <div class="form-group">
+                <label for="fuRespText">Response <span class="req">*</span></label>
+                <textarea id="fuRespText" name="response" class="form-control" rows="4" required placeholder="Response"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="fuRespAction">Follow-up Action</label>
+                <select id="fuRespAction" name="follow_up_action" class="form-control">
+                    <option value="">Follow-up Action</option>
+                    <option value="Next Follow-up">Next Follow-up</option>
+                    <option value="Close">Close</option>
+                </select>
+            </div>
+            <div class="confirm-modal-actions fu-modal-actions">
+                <button type="button" class="btn-secondary" data-close-furesp>Close</button>
+                <button type="submit" class="btn-primary" id="fuRespSubmitBtn"><i class="fa-solid fa-paper-plane"></i> Submit</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
     window.INQUIRY_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
     window.INQUIRY_AJAX_URL = <?php echo json_encode(app_url('inquiry/ajax_list.php')); ?>;

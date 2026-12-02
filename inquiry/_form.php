@@ -51,7 +51,7 @@ if (!isset($canEditCreatedBy)) {
                 <?php echo htmlspecialchars((string) $formError); ?>
             </div>
         <?php endif; ?>
-        <form method="post" action="<?php echo app_url('inquiry/save.php'); ?>" id="inquiryForm" class="crm-form" autocomplete="off">
+        <form method="post" action="<?php echo app_url('inquiry/save.php'); ?>" id="inquiryForm" class="crm-form" autocomplete="off" enctype="multipart/form-data">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
 
             <div class="crm-row">
@@ -280,6 +280,26 @@ if (!isset($canEditCreatedBy)) {
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="attachment">Attachment</label>
+                        <?php
+                        $existingAttachment = trim((string) ($row['attachment'] ?? ''));
+                        if ($existingAttachment !== ''):
+                        ?>
+                            <div class="inq-existing-attachment" style="margin-bottom:6px;">
+                                <a href="<?php echo app_url('storage/attachments/inquiry/' . rawurlencode($existingAttachment)); ?>" target="_blank" class="btn-sm btn-primary" style="display:inline-flex;align-items:center;gap:4px;">
+                                    <i class="fa-solid fa-paperclip"></i> <?php echo htmlspecialchars($existingAttachment); ?>
+                                </a>
+                                <label style="margin-left:8px;font-weight:normal;cursor:pointer;">
+                                    <input type="checkbox" name="remove_attachment" value="1"> Remove
+                                </label>
+                            </div>
+                        <?php endif; ?>
+                        <input type="file" id="attachment" name="attachment" class="form-control">
                     </div>
                 </div>
 

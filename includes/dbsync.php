@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 19; // status VARCHAR active/inactive + heal via deleted_at
+    return 20; // drop inquiry_follow_ups.company_name
 }
 
 /**
@@ -682,6 +682,7 @@ function getDbSchemaSql()
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 updated_by INT NOT NULL DEFAULT 0,
+                attachment VARCHAR(255) DEFAULT NULL,
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_inquiries_no (inquiry_no),
@@ -703,7 +704,6 @@ function getDbSchemaSql()
             "CREATE TABLE IF NOT EXISTS inquiry_follow_ups (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 inquiry_id INT NOT NULL,
-                company_name VARCHAR(200) DEFAULT NULL,
                 follow_up_date DATE NOT NULL,
                 follow_up_time TIME DEFAULT NULL,
                 follow_up_status_id INT NOT NULL DEFAULT 0,
@@ -713,6 +713,10 @@ function getDbSchemaSql()
                 follow_up_details TEXT DEFAULT NULL,
                 inquiry_status_id INT NOT NULL DEFAULT 0,
                 notes TEXT DEFAULT NULL,
+                response TEXT DEFAULT NULL,
+                follow_up_action VARCHAR(40) DEFAULT NULL,
+                response_at DATETIME DEFAULT NULL,
+                response_by INT NOT NULL DEFAULT 0,
                 reminder_at DATETIME DEFAULT NULL,
                 reminder_sent TINYINT(1) NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -1002,12 +1006,17 @@ function dbIsSchemaCurrent(mysqli $conn)
     ) {
         return false;
     }
+    $inqCols = dbTableColumns($conn, 'inquiries');
+    if (!in_array('attachment', $inqCols, true)) {
+        return false;
+    }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
     return in_array('follow_up_reason_id', $fuCols, true)
         && in_array('follow_up_through', $fuCols, true)
         && in_array('follow_up_details', $fuCols, true)
         && in_array('inquiry_status_id', $fuCols, true)
-        && in_array('company_name', $fuCols, true);
+        && in_array('response', $fuCols, true)
+        && in_array('follow_up_action', $fuCols, true);
 }
 
 /**
@@ -1281,6 +1290,7 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiries', 'follow_up_date', 'DATE DEFAULT NULL AFTER inquiry_source_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'assign_to', 'INT NOT NULL DEFAULT 0 AFTER created_by', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'customer_id', 'INT NOT NULL DEFAULT 0 AFTER assign_to', $log);
+    dbAddColumnIfMissing($conn, 'inquiries', 'attachment', 'VARCHAR(255) DEFAULT NULL AFTER requirement_details', $log);
     // Rename legacy customers.customer_no → customer_code
     if (dbTableExists($conn, 'customers')) {
         $custCols = dbTableColumns($conn, 'customers');
@@ -1314,7 +1324,12 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_through', 'VARCHAR(40) DEFAULT NULL AFTER follow_up_through_id', $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_details', 'TEXT DEFAULT NULL AFTER follow_up_through', $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'inquiry_status_id', 'INT NOT NULL DEFAULT 0 AFTER follow_up_details', $log);
-    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'company_name', 'VARCHAR(200) DEFAULT NULL AFTER inquiry_id', $log);
+    // inquiry_follow_ups.company_name not needed (inquiry_id is enough)
+    dbDropColumnIfExists($conn, 'inquiry_follow_ups', 'company_name', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response', 'TEXT DEFAULT NULL AFTER notes', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_action', "VARCHAR(40) DEFAULT NULL AFTER response", $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_at', 'DATETIME DEFAULT NULL AFTER follow_up_action', $log);
+    dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_by', 'INT NOT NULL DEFAULT 0 AFTER response_at', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
 

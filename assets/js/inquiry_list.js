@@ -907,15 +907,23 @@
             return n < 10 ? '0' + n : String(n);
         }
 
+        var _fuCurrentInq = {};
+
         function openFollowupModal(btn) {
             var inqId = btn.getAttribute('data-id') || '';
             var inqNo = btn.getAttribute('data-inq-no') || '';
             var inqDate = btn.getAttribute('data-inq-date') || '';
             var customer = btn.getAttribute('data-customer') || '';
             var phone = btn.getAttribute('data-phone') || '';
+            var whatsapp = btn.getAttribute('data-whatsapp') || '';
             var company = btn.getAttribute('data-company') || '';
             var inqStatusId = btn.getAttribute('data-inquiry-status-id') || '0';
             var fuStatusId = btn.getAttribute('data-follow-up-status-id') || '0';
+
+            _fuCurrentInq = {
+                id: inqId, inqNo: inqNo, inqDate: inqDate,
+                customer: customer, phone: phone, whatsapp: whatsapp, company: company
+            };
 
             var now = new Date();
             var todayStr = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
@@ -958,6 +966,23 @@
             openFollowupModal(this);
         });
 
+        jQuery(document).on('click', '#inquiryTable .js-open-fulist, #inquiryTable .js-followup-list', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeAllActionMenus();
+            var btn = this;
+            _fuCurrentInq = {
+                id: btn.getAttribute('data-id') || '',
+                inqNo: btn.getAttribute('data-inq-no') || '',
+                inqDate: btn.getAttribute('data-inq-date') || '',
+                customer: btn.getAttribute('data-customer') || '',
+                phone: btn.getAttribute('data-phone') || '',
+                whatsapp: btn.getAttribute('data-whatsapp') || '',
+                company: btn.getAttribute('data-company') || ''
+            };
+            openFuListModal(_fuCurrentInq);
+        });
+
         $fuModal.on('click', '[data-close-followup]', function () {
             closeFollowupModal();
         });
@@ -978,6 +1003,8 @@
             $btn.prop('disabled', true);
             var fd = new FormData($fuForm[0]);
             fd.append('ajax', '1');
+
+            // Context already saved in openFollowupModal
 
             fetch(window.INQUIRY_FOLLOWUP_URL, {
                 method: 'POST',
@@ -1001,11 +1028,160 @@
                     if (window.CrmHeaderNotify && typeof window.CrmHeaderNotify.refresh === 'function') {
                         window.CrmHeaderNotify.refresh();
                     }
+                    // Open follow-up list modal
+                    openFuListModal(_fuCurrentInq);
                 })
                 .catch(function () {
                     $btn.prop('disabled', false);
                     toast('error', 'Network error. Please try again.');
                 });
+        });
+
+        // —— Follow-Up List Modal ——
+        var $fuListModal = jQuery('#fuListModal');
+        var $fuRespModal = jQuery('#fuResponseModal');
+
+        function openFuListModal(inqCtx) {
+            if (!$fuListModal.length) return;
+            _fuCurrentInq = inqCtx || _fuCurrentInq;
+            var infoHtml = fuInfoHtml();
+            jQuery('#fuListInfo').html(infoHtml);
+            jQuery('#fuListContent').html('<p class="crm-view-empty">Loading...</p>');
+            $fuListModal.prop('hidden', false).attr('aria-hidden', 'false');
+            document.body.classList.add('confirm-modal-open');
+            loadFuList();
+        }
+
+        function closeFuListModal() {
+            $fuListModal.prop('hidden', true).attr('aria-hidden', 'true');
+            document.body.classList.remove('confirm-modal-open');
+        }
+
+        function loadFuList() {
+            if (!_fuCurrentInq.id) return;
+            fetch(window.INQUIRY_FOLLOWUP_URL + '?action=list&inquiry_id=' + _fuCurrentInq.id + '&ajax=1')
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.ok) {
+                        jQuery('#fuListContent').html(d.html);
+                        bindFuListActions();
+                    }
+                })
+                .catch(function () {
+                    jQuery('#fuListContent').html('<p class="crm-view-empty">Failed to load.</p>');
+                });
+        }
+
+        function bindFuListActions() {
+            jQuery('#fuListContent').find('.js-fu-close').off('click').on('click', function () {
+                var fuId = jQuery(this).data('id');
+                openFuResponseModal(fuId);
+            });
+        }
+
+        $fuListModal.on('click', '[data-close-fulist]', function () {
+            closeFuListModal();
+        });
+
+        jQuery('#fuListAddBtn').on('click', function () {
+            closeFuListModal();
+            if (_fuCurrentInq.id) reopenAddFollowup();
+        });
+
+        function reopenAddFollowup() {
+            var fakeBtn = document.createElement('button');
+            fakeBtn.setAttribute('data-id', _fuCurrentInq.id || '');
+            fakeBtn.setAttribute('data-inq-no', _fuCurrentInq.inqNo || '');
+            fakeBtn.setAttribute('data-inq-date', _fuCurrentInq.inqDate || '');
+            fakeBtn.setAttribute('data-customer', _fuCurrentInq.customer || '');
+            fakeBtn.setAttribute('data-phone', _fuCurrentInq.phone || '');
+            fakeBtn.setAttribute('data-whatsapp', _fuCurrentInq.whatsapp || '');
+            fakeBtn.setAttribute('data-company', _fuCurrentInq.company || '');
+            fakeBtn.setAttribute('data-inquiry-status-id', '0');
+            fakeBtn.setAttribute('data-follow-up-status-id', '0');
+            openFollowupModal(fakeBtn);
+        }
+
+        // —— Follow-Up Response Modal ——
+        function fuInfoHtml() {
+            var phoneLink = (_fuCurrentInq.phone || '—');
+            if (_fuCurrentInq.phone) phoneLink = '<a href="tel:' + _fuCurrentInq.phone + '">' + _fuCurrentInq.phone + '</a>';
+            var wpLink = '';
+            if (_fuCurrentInq.whatsapp) wpLink = '<a href="tel:' + _fuCurrentInq.whatsapp + '">' + _fuCurrentInq.whatsapp + '</a>';
+            var html = '<div class="fu-modal-info-row"><span>Inquiry :-</span> <strong>' + (_fuCurrentInq.inqNo || '—') + '</strong></div>'
+                + '<div class="fu-modal-info-row"><span>Inquiry Date :-</span> <strong>' + (_fuCurrentInq.inqDate || '—') + '</strong></div>'
+                + '<div class="fu-modal-info-row"><span>Customer Name :-</span> <strong>' + (_fuCurrentInq.customer || '—') + '</strong></div>'
+                + '<div class="fu-modal-info-row"><span>Mobile No :-</span> <strong>' + phoneLink + '</strong></div>';
+            if (wpLink) {
+                html += '<div class="fu-modal-info-row"><span>Whatsapp No :-</span> <strong>' + wpLink + '</strong></div>';
+            }
+            return html;
+        }
+
+        function openFuResponseModal(fuId) {
+            if (!$fuRespModal.length) return;
+            closeFuListModal();
+            jQuery('#fuRespInfo').html(fuInfoHtml());
+            jQuery('#fuRespInquiryId').val(_fuCurrentInq.id);
+            jQuery('#fuRespFuId').val(fuId);
+            jQuery('#fuRespText').val('');
+            jQuery('#fuRespAction').val('');
+            $fuRespModal.prop('hidden', false).attr('aria-hidden', 'false');
+            document.body.classList.add('confirm-modal-open');
+        }
+
+        function closeFuResponseModal() {
+            $fuRespModal.prop('hidden', true).attr('aria-hidden', 'true');
+            document.body.classList.remove('confirm-modal-open');
+        }
+
+        $fuRespModal.on('click', '[data-close-furesp]', function () {
+            closeFuResponseModal();
+        });
+
+        jQuery('#fuResponseForm').on('submit', function (e) {
+            e.preventDefault();
+            var $btn = jQuery('#fuRespSubmitBtn');
+            $btn.prop('disabled', true);
+            var fd = new FormData(this);
+            fd.append('ajax', '1');
+
+            fetch(window.INQUIRY_FOLLOWUP_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                body: fd
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    $btn.prop('disabled', false);
+                    if (!data || !data.ok) {
+                        toast('error', (data && data.error) ? data.error : 'Failed to save response.');
+                        return;
+                    }
+                    toast('success', data.message || 'Response saved.');
+                    closeFuResponseModal();
+                    table.ajax.reload(null, false);
+
+                    if (data.follow_up_action === 'Next Follow-up') {
+                        reopenAddFollowup();
+                    } else {
+                        // Show list modal again
+                        openFuListModal(_fuCurrentInq);
+                    }
+                })
+                .catch(function () {
+                    $btn.prop('disabled', false);
+                    toast('error', 'Network error.');
+                });
+        });
+
+        // Escape key handling for new modals
+        jQuery(document).on('keydown.fuListResp', function (e) {
+            if (e.key === 'Escape') {
+                if (!$fuRespModal.prop('hidden')) { closeFuResponseModal(); return; }
+                if (!$fuListModal.prop('hidden')) { closeFuListModal(); return; }
+            }
         });
     }
 })();

@@ -56,7 +56,6 @@ function addFollowUp(array $data)
         return 0;
     }
 
-    $companyName = trim((string) ($data['company_name'] ?? ''));
     $time = trim((string) ($data['follow_up_time'] ?? ''));
     $statusId = (int) ($data['follow_up_status_id'] ?? 0);
     $reasonId = (int) ($data['follow_up_reason_id'] ?? 0);
@@ -81,16 +80,15 @@ function addFollowUp(array $data)
 
     $stmt = $conn->prepare(
         'INSERT INTO inquiry_follow_ups
-         (inquiry_id, company_name, follow_up_date, follow_up_time, follow_up_status_id,
+         (inquiry_id, follow_up_date, follow_up_time, follow_up_status_id,
           follow_up_reason_id, follow_up_through_id, follow_up_through, follow_up_details,
           inquiry_status_id, notes, reminder_at, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $timeVal = $time !== '' ? $time : null;
     $stmt->bind_param(
-        'isssiiississii',
+        'issiiississii',
         $inquiryId,
-        $companyName,
         $date,
         $timeVal,
         $statusId,

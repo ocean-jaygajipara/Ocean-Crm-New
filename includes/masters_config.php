@@ -278,16 +278,14 @@ function getMastersConfig()
             'name_field'   => 'name',
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Category Name'],
-                ['key' => 'code', 'label' => 'Code'],
                 ['key' => 'sort_order', 'label' => 'Sort'],
             ],
             'fields' => [
                 ['name' => 'name', 'label' => 'Category Name', 'type' => 'text', 'required' => true, 'span' => 2],
-                ['name' => 'code', 'label' => 'Code', 'type' => 'text', 'required' => false, 'span' => 1, 'help' => 'Short code e.g. SOLAR, PUMP'],
                 ['name' => 'sort_order', 'label' => 'Sort Order', 'type' => 'number', 'required' => false, 'span' => 1],
             ],
             'filters' => [
-                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Category name or code'],
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Category name'],
             ],
         ],
         'product_subcategories' => [
@@ -302,19 +300,17 @@ function getMastersConfig()
             'list_columns' => [
                 ['key' => 'product_category_id', 'label' => 'Category', 'fk_table' => 'product_categories'],
                 ['key' => 'name', 'label' => 'Subcategory Name'],
-                ['key' => 'code', 'label' => 'Code'],
                 ['key' => 'sort_order', 'label' => 'Sort'],
             ],
             'fields' => [
                 ['name' => 'product_category_id', 'label' => 'Product Category', 'type' => 'select', 'required' => true, 'span' => 1,
                     'options_from' => 'product_categories', 'bind' => 'int'],
                 ['name' => 'name', 'label' => 'Subcategory Name', 'type' => 'text', 'required' => true, 'span' => 1],
-                ['name' => 'code', 'label' => 'Code', 'type' => 'text', 'required' => false, 'span' => 1, 'help' => 'Short code'],
                 ['name' => 'sort_order', 'label' => 'Sort Order', 'type' => 'number', 'required' => false, 'span' => 1],
             ],
             'filters' => [
                 ['name' => 'product_category_id', 'label' => 'Category', 'type' => 'select', 'options_from' => 'product_categories'],
-                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Subcategory name or code'],
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Subcategory name'],
             ],
         ],
         'products' => [

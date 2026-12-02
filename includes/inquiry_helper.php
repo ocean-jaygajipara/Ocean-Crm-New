@@ -1797,3 +1797,338 @@ function inquiryAjaxListJson()
 
     return ['data' => $data, 'can_select' => $canBulkSelect];
 }
+
+/**
+ * API inquiry list — filters (no pagination block in response).
+ * Returns: ['ok'=>bool, 'error'=>'', 'items'=>[], 'filters'=>[]]
+ */
+function inquiryApiList(array $input = [])
+{
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+
+    if (!function_exists('isAdmin')) {
+        require_once __DIR__ . '/auth.php';
+    }
+    if (!function_exists('canAccess')) {
+        require_once __DIR__ . '/permission_helper.php';
+    }
+    if (!canAccess('inquiry', 'view')) {
+        return [
+            'ok'               => false,
+            'error'            => 'Access denied. inquiry/view permission required.',
+            'http'             => 403,
+            'items'            => [],
+            'inquiry_statuses' => [],
+            'total_count'      => 0,
+        ];
+    }
+
+    $search = trim((string) ($input['search'] ?? ($input['q'] ?? '')));
+    $inquiryStatusId = (int) ($input['inquiry_status_id'] ?? 0);
+    $followUpStatusId = (int) ($input['follow_up_status_id'] ?? 0);
+    $inquirySourceId = (int) ($input['inquiry_source_id'] ?? 0);
+    $assignTo = (int) ($input['assign_to'] ?? 0);
+    $createdByFilter = (int) ($input['created_by'] ?? 0);
+    $countryId = (int) ($input['country_id'] ?? 0);
+    $stateId = (int) ($input['state_id'] ?? 0);
+    $cityId = (int) ($input['city_id'] ?? 0);
+    $areaId = (int) ($input['area_id'] ?? 0);
+    $quickFilter = strtolower(trim((string) ($input['filter'] ?? '')));
+    $dateFrom = trim((string) ($input['date_from'] ?? ''));
+    $dateTo = trim((string) ($input['date_to'] ?? ''));
+    // status = active | deleted | all  (alias: record_status)
+    $recordStatus = strtolower(trim((string) ($input['status'] ?? ($input['record_status'] ?? 'active'))));
+    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
+        $recordStatus = 'active';
+    }
+    $canDelete = canAccess('inquiry', 'delete');
+    if (!$canDelete && $recordStatus !== 'active') {
+        $recordStatus = 'active';
+    }
+
+    $where = [];
+    $types = '';
+    $params = [];
+
+    if ($recordStatus === 'active') {
+        $where[] = 'i.status = 1';
+    } elseif ($recordStatus === 'deleted') {
+        $where[] = 'i.status = 0';
+    }
+
+    if ($quickFilter === 'today') {
+        $where[] = 'i.inquiry_date = ?';
+        $types .= 's';
+        $params[] = date('Y-m-d');
+    } elseif ($quickFilter === 'due_follow_up') {
+        $where[] = 'i.follow_up_date IS NOT NULL AND i.follow_up_date <= ?';
+        $types .= 's';
+        $params[] = date('Y-m-d');
+    }
+
+    if (!isAdmin()) {
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $where[] = 'i.created_by = ?';
+        $types .= 'i';
+        $params[] = $uid > 0 ? $uid : 0;
+    }
+
+    // inquiry_status_id / follow_up_status_id / inquiry_source_id — base where ma nathi (count mate)
+    if ($assignTo > 0) {
+        $where[] = 'i.assign_to = ?';
+        $types .= 'i';
+        $params[] = $assignTo;
+    }
+    if ($createdByFilter > 0) {
+        $where[] = 'i.created_by = ?';
+        $types .= 'i';
+        $params[] = $createdByFilter;
+    }
+    if ($countryId > 0) {
+        $where[] = 'i.country_id = ?';
+        $types .= 'i';
+        $params[] = $countryId;
+    }
+    if ($stateId > 0) {
+        $where[] = 'i.state_id = ?';
+        $types .= 'i';
+        $params[] = $stateId;
+    }
+    if ($cityId > 0) {
+        $where[] = 'i.city_id = ?';
+        $types .= 'i';
+        $params[] = $cityId;
+    }
+    if ($areaId > 0) {
+        $where[] = 'i.area_id = ?';
+        $types .= 'i';
+        $params[] = $areaId;
+    }
+    if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+        $where[] = 'i.inquiry_date >= ?';
+        $types .= 's';
+        $params[] = $dateFrom;
+    }
+    if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+        $where[] = 'i.inquiry_date <= ?';
+        $types .= 's';
+        $params[] = $dateTo;
+    }
+    if ($search !== '') {
+        $where[] = '(i.inquiry_no LIKE ? OR i.customer_name LIKE ? OR i.company_name LIKE ? OR i.phone LIKE ? OR i.whatsapp LIKE ? OR i.email LIKE ? OR i.address LIKE ?)';
+        $types .= 'sssssss';
+        $like = '%' . $search . '%';
+        array_push($params, $like, $like, $like, $like, $like, $like, $like);
+    }
+    if ($where === []) {
+        $where[] = '1=1';
+    }
+    // Base filters (without inquiry_status_id) — status-wise counts mate
+    $whereBaseSql = implode(' AND ', $where);
+    $typesBase = $types;
+    $paramsBase = $params;
+
+    // List filter: selected inquiry / follow-up status
+    $listWhere = $where;
+    $listTypes = $types;
+    $listParams = $params;
+    if ($inquiryStatusId > 0) {
+        $listWhere[] = 'i.inquiry_status_id = ?';
+        $listTypes .= 'i';
+        $listParams[] = $inquiryStatusId;
+    }
+    if ($followUpStatusId > 0) {
+        $listWhere[] = 'i.follow_up_status_id = ?';
+        $listTypes .= 'i';
+        $listParams[] = $followUpStatusId;
+    }
+    if ($inquirySourceId > 0) {
+        $listWhere[] = 'i.inquiry_source_id = ?';
+        $listTypes .= 'i';
+        $listParams[] = $inquirySourceId;
+    }
+    $whereSql = implode(' AND ', $listWhere);
+
+    // Inquiry status-wise counts
+    $statusCounts = [];
+    $countSql = 'SELECT i.inquiry_status_id, COUNT(*) AS cnt
+                 FROM inquiries i
+                 WHERE ' . $whereBaseSql . '
+                 GROUP BY i.inquiry_status_id';
+    if ($typesBase !== '') {
+        $cstmt = $conn->prepare($countSql);
+        $cstmt->bind_param($typesBase, ...$paramsBase);
+        $cstmt->execute();
+        $cres = $cstmt->get_result();
+        while ($crow = $cres->fetch_assoc()) {
+            $statusCounts[(int) ($crow['inquiry_status_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+        }
+        $cstmt->close();
+    } else {
+        $cres = $conn->query($countSql);
+        if ($cres) {
+            while ($crow = $cres->fetch_assoc()) {
+                $statusCounts[(int) ($crow['inquiry_status_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+            }
+        }
+    }
+
+    $listSql = 'SELECT i.* FROM inquiries i WHERE ' . $whereSql
+        . ' ORDER BY i.inquiry_date DESC, i.id DESC';
+
+    if ($listTypes !== '') {
+        $stmt = $conn->prepare($listSql);
+        $stmt->bind_param($listTypes, ...$listParams);
+        $stmt->execute();
+        $result = $stmt->get_result();
+    } else {
+        $result = $conn->query($listSql);
+        $stmt = null;
+    }
+
+    if (!function_exists('getMasterNameMap')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    $countries = getMasterNameMap('countries');
+    $states = getMasterNameMap('states');
+    $cities = getMasterNameMap('cities');
+    $areas = getMasterNameMap('areas');
+    $userNames = getInquiryUserOptions();
+    $inqStatuses = getInquiryStatuses();
+    $inqStatusRows = getInquiryStatusRows();
+    $fuStatuses = getFollowUpStatuses();
+    $fuStatusRows = getFollowUpStatusRows();
+    $sources = getInquirySources();
+    $sourceRows = getInquirySourceRows();
+
+    $items = [];
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $id = (int) ($row['id'] ?? 0);
+            $statusId = (int) ($row['inquiry_status_id'] ?? 0);
+            $fuId = (int) ($row['follow_up_status_id'] ?? 0);
+            $sourceId = (int) ($row['inquiry_source_id'] ?? 0);
+            $createdById = (int) ($row['created_by'] ?? 0);
+            $assignToId = (int) ($row['assign_to'] ?? 0);
+            $cId = (int) ($row['country_id'] ?? 0);
+            $sId = (int) ($row['state_id'] ?? 0);
+            $ciId = (int) ($row['city_id'] ?? 0);
+            $aId = (int) ($row['area_id'] ?? 0);
+            $statusRow = $inqStatusRows[$statusId] ?? null;
+            $statusName = (string) ($inqStatuses[$statusId] ?? ($statusRow['name'] ?? ''));
+            $fuRow = $fuStatusRows[$fuId] ?? null;
+            $fuName = (string) ($fuStatuses[$fuId] ?? ($fuRow['name'] ?? ''));
+            $srcRow = $sourceRows[$sourceId] ?? null;
+            $srcName = (string) ($sources[$sourceId] ?? ($srcRow['name'] ?? ''));
+
+            $item = [
+                'id'                  => $id,
+                'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
+                'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
+                'customer_name'       => (string) ($row['customer_name'] ?? ''),
+                'company_name'        => (string) ($row['company_name'] ?? ''),
+                'email'               => (string) ($row['email'] ?? ''),
+                'phone'               => (string) ($row['phone'] ?? ''),
+                'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
+                'address'             => (string) ($row['address'] ?? ''),
+                'requirement_details' => (string) ($row['requirement_details'] ?? ''),
+                'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
+                'customer_id'         => (int) ($row['customer_id'] ?? 0),
+                'status'              => ((int) ($row['status'] ?? 0) === 1) ? 'active' : 'deleted',
+                'inquiry_status'      => [
+                    'id'    => $statusId,
+                    'name'  => $statusName,
+                    'code'  => (string) ($statusRow['code'] ?? ''),
+                    'color' => (string) ($statusRow['color'] ?? ''),
+                ],
+                'follow_up_status'    => [
+                    'id'    => $fuId,
+                    'name'  => $fuName,
+                    'code'  => (string) ($fuRow['code'] ?? ''),
+                    'color' => (string) ($fuRow['color'] ?? ''),
+                ],
+                'source_of_inquiry'   => [
+                    'id'    => $sourceId,
+                    'name'  => $srcName,
+                    'code'  => (string) ($srcRow['code'] ?? ''),
+                    'color' => (string) ($srcRow['color'] ?? ''),
+                ],
+                'location'            => [
+                    'country_id'   => $cId,
+                    'country_name' => (string) ($countries[$cId] ?? ''),
+                    'state_id'     => $sId,
+                    'state_name'   => (string) ($states[$sId] ?? ''),
+                    'city_id'      => $ciId,
+                    'city_name'    => (string) ($cities[$ciId] ?? ''),
+                    'area_id'      => $aId,
+                    'area_name'    => (string) ($areas[$aId] ?? ''),
+                ],
+                'created_by'          => [
+                    'id'   => $createdById,
+                    'name' => (string) ($userNames[$createdById] ?? ''),
+                ],
+                'assign_to'           => [
+                    'id'   => $assignToId,
+                    'name' => (string) ($userNames[$assignToId] ?? ''),
+                ],
+            ];
+            $items[] = $item;
+        }
+    }
+    if ($stmt) {
+        $stmt->close();
+    }
+
+    // Badha active inquiry statuses
+    $inquiryStatuses = [];
+    $totalAllStatuses = 0;
+    foreach ($inqStatusRows as $sr) {
+        $sid = (int) ($sr['id'] ?? 0);
+        $totalAllStatuses += (int) ($statusCounts[$sid] ?? 0);
+        $inquiryStatuses[] = [
+            'id'         => $sid,
+            'name'       => (string) ($sr['name'] ?? ''),
+            'code'       => (string) ($sr['code'] ?? ''),
+            'color'      => (string) ($sr['color'] ?? ''),
+            'is_default' => (int) ($sr['is_default'] ?? 0),
+        ];
+    }
+
+    // Badha active follow-up statuses
+    $followUpStatuses = [];
+    foreach ($fuStatusRows as $fr) {
+        $fid = (int) ($fr['id'] ?? 0);
+        $followUpStatuses[] = [
+            'id'         => $fid,
+            'name'       => (string) ($fr['name'] ?? ''),
+            'code'       => (string) ($fr['code'] ?? ''),
+            'color'      => (string) ($fr['color'] ?? ''),
+            'is_default' => (int) ($fr['is_default'] ?? 0),
+        ];
+    }
+
+    // Badha active source of inquiry
+    $inquirySources = [];
+    foreach ($sourceRows as $sr) {
+        $srcId = (int) ($sr['id'] ?? 0);
+        $inquirySources[] = [
+            'id'         => $srcId,
+            'name'       => (string) ($sr['name'] ?? ''),
+            'code'       => (string) ($sr['code'] ?? ''),
+            'color'      => (string) ($sr['color'] ?? ''),
+            'is_default' => (int) ($sr['is_default'] ?? 0),
+        ];
+    }
+
+    return [
+        'ok'                 => true,
+        'error'              => '',
+        'http'               => 200,
+        'items'              => $items,
+        'inquiry_statuses'   => $inquiryStatuses,
+        'follow_up_statuses' => $followUpStatuses,
+        'source_of_inquiry'  => $inquirySources,
+        'total_count'        => $totalAllStatuses,
+    ];
+}

@@ -5,6 +5,10 @@
  * Proper endpoints:
  *   POST /api/login
  *   GET|POST /api/logout
+ *   POST /api/inquiry/add_edit
+ *   GET|POST /api/inquiry/list
+ *   GET|POST /api/product_category/list
+ *   GET|POST /api/product_subcategory/list
  *
  * Docs: API.txt
  */
@@ -22,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/config/app.php';
 require_once __DIR__ . '/includes/dbsync.php';
 require_once __DIR__ . '/includes/permission_helper.php';
+require_once __DIR__ . '/includes/api_response.php';
 
 /* --------------------------------------------------------------------------
  * Helpers
@@ -32,27 +37,24 @@ function apiLoginRoleEnum()
     return ['admin', 'sales_person'];
 }
 
+/**
+ * Common API JSON output via ApiResponse model.
+ * status true  → success + message + data
+ * status false → fail + message + data(null)
+ */
 function apiJson($status, $message, $data = null, $httpCode = 200, array $extra = [])
 {
-    http_response_code((int) $httpCode);
-    $out = [
-        'status'  => (bool) $status,
-        'message' => (string) $message,
-    ];
-    foreach ($extra as $k => $v) {
-        if ($k === 'status' || $k === 'ok' || $k === 'message' || $k === 'data') {
-            continue;
-        }
-        $out[$k] = $v;
-    }
-    if ($data !== null) {
-        $out['data'] = $data;
-    }
-    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if (function_exists('closeDBConnection')) {
-        closeDBConnection();
-    }
-    exit;
+    ApiResponse::send($status, $message, $data, $httpCode, $extra);
+}
+
+function apiSuccess($message = 'OK', $data = null, $httpCode = 200, array $extra = [])
+{
+    ApiResponse::success($message, $data, $httpCode, $extra);
+}
+
+function apiFail($message = 'Failed.', $data = null, $httpCode = 400, array $extra = [])
+{
+    ApiResponse::fail($message, $data, $httpCode, $extra);
 }
 
 function apiReadInput()
@@ -325,9 +327,125 @@ function apiResolveAction()
     $path = trim($path, '/');
     if ($path !== '') {
         $parts = explode('/', $path);
+        if (count($parts) >= 2) {
+            return strtolower(trim($parts[0] . '_' . $parts[1]));
+        }
         return strtolower(trim((string) ($parts[0] ?? '')));
     }
     return '';
+}
+
+/**
+ * Bootstrap web session from API token user so isAdmin/canAccess/saveInquiry work.
+ */
+function apiBootstrapSession(array $userRow)
+{
+    if (!function_exists('isLoggedIn')) {
+        require_once __DIR__ . '/includes/auth.php';
+    }
+    $uid = (int) ($userRow['id'] ?? 0);
+    if ($uid <= 0) {
+        return;
+    }
+    $_SESSION['user_id'] = $uid;
+    $_SESSION['username'] = (string) ($userRow['username'] ?? '');
+    $_SESSION['full_name'] = (string) ($userRow['full_name'] ?? '');
+    $_SESSION['role_id'] = (int) ($userRow['role_id'] ?? 0);
+    $_SESSION['employee_id'] = (int) ($userRow['employee_id'] ?? 0);
+    $_SESSION['department_id'] = (int) ($userRow['department_id'] ?? 0);
+    $_SESSION['designation_id'] = (int) ($userRow['designation_id'] ?? 0);
+
+    if (function_exists('syncSessionAccessFromDb')) {
+        // allow sync to run for this request
+        // syncSessionAccessFromDb uses static $synced — call only if needed
+    }
+    if (function_exists('deriveUserType')) {
+        $_SESSION['role'] = deriveUserType([
+            'role_id'     => (int) ($userRow['role_id'] ?? 0),
+            'employee_id' => (int) ($userRow['employee_id'] ?? 0),
+        ]);
+    }
+
+    $roleId = (int) ($userRow['role_id'] ?? 0);
+    $roleName = '';
+    $roleCode = '';
+    if ($roleId > 0) {
+        list($roleName, $roleCode) = apiLoadRoleMeta($roleId);
+        if (function_exists('loadUserPermissionsIntoSession')) {
+            loadUserPermissionsIntoSession($roleId, true);
+        }
+    } else {
+        $roleName = 'Admin';
+        $roleCode = 'ADMIN';
+        $_SESSION['permissions'] = [];
+        $_SESSION['permissions_role_id'] = 0;
+    }
+    $_SESSION['role_name'] = $roleName;
+    $_SESSION['role_code'] = $roleCode;
+}
+
+/**
+ * Normalize product lines from JSON for saveInquiryProducts().
+ * Accepts either:
+ *   product_id[] + qty[] + line_requirements[]
+ *   OR products: [{ product_id, qty, requirements }]
+ */
+function apiNormalizeInquiryInput(array $input)
+{
+    if (isset($input['products']) && is_array($input['products'])) {
+        $pids = [];
+        $qtys = [];
+        $reqs = [];
+        foreach ($input['products'] as $p) {
+            if (!is_array($p)) {
+                continue;
+            }
+            $pids[] = (int) ($p['product_id'] ?? 0);
+            $qtys[] = $p['qty'] ?? 1;
+            $reqs[] = (string) ($p['requirements'] ?? ($p['line_requirements'] ?? ''));
+        }
+        $input['product_id'] = $pids;
+        $input['qty'] = $qtys;
+        $input['line_requirements'] = $reqs;
+    }
+    return $input;
+}
+
+function apiInquiryPayload($inquiryId)
+{
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0 || !function_exists('getInquiryRow')) {
+        return null;
+    }
+    $row = getInquiryRow($inquiryId);
+    if (!$row || (int) ($row['status'] ?? 0) !== 1) {
+        return null;
+    }
+    $products = function_exists('getInquiryProducts') ? getInquiryProducts($inquiryId) : [];
+    return [
+        'id'                  => (int) ($row['id'] ?? 0),
+        'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
+        'inquiry_date'        => (string) ($row['inquiry_date'] ?? ''),
+        'customer_name'       => (string) ($row['customer_name'] ?? ''),
+        'company_name'        => (string) ($row['company_name'] ?? ''),
+        'email'               => (string) ($row['email'] ?? ''),
+        'phone'               => (string) ($row['phone'] ?? ''),
+        'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
+        'country_id'          => (int) ($row['country_id'] ?? 0),
+        'state_id'            => (int) ($row['state_id'] ?? 0),
+        'city_id'             => (int) ($row['city_id'] ?? 0),
+        'area_id'             => (int) ($row['area_id'] ?? 0),
+        'address'             => (string) ($row['address'] ?? ''),
+        'requirement_details' => (string) ($row['requirement_details'] ?? ''),
+        'inquiry_status_id'   => (int) ($row['inquiry_status_id'] ?? 0),
+        'follow_up_status_id' => (int) ($row['follow_up_status_id'] ?? 0),
+        'inquiry_source_id'   => (int) ($row['inquiry_source_id'] ?? 0),
+        'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
+        'created_by'          => (int) ($row['created_by'] ?? 0),
+        'assign_to'           => (int) ($row['assign_to'] ?? 0),
+        'customer_id'         => (int) ($row['customer_id'] ?? 0),
+        'products'            => $products,
+    ];
 }
 
 /* --------------------------------------------------------------------------
@@ -340,8 +458,12 @@ $input = apiReadInput();
 if ($action === '' || $action === 'help' || $action === 'docs') {
     apiJson(true, 'Ocean CRM API', [
         'endpoints' => [
-            'login'  => app_url('api/login'),
-            'logout' => app_url('api/logout'),
+            'login'              => app_url('api/login'),
+            'logout'             => app_url('api/logout'),
+            'inquiry_add_edit'         => app_url('api/inquiry/add_edit'),
+            'inquiry_list'             => app_url('api/inquiry/list'),
+            'product_category_list'    => app_url('api/product_category/list'),
+            'product_subcategory_list' => app_url('api/product_subcategory/list'),
         ],
         'docs' => 'API.txt',
     ]);
@@ -429,7 +551,157 @@ if ($action === 'logout') {
     apiJson(true, 'Logout successful.', null);
 }
 
-apiJson(false, 'Unknown action. Use login or logout.', [
+/* ---- PRODUCT CATEGORY LIST (GET or POST) ---- */
+if ($action === 'product_category_list' || $action === 'product_category/list') {
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/product_api_helper.php';
+    if (function_exists('ensureMasterTables')) {
+        require_once __DIR__ . '/includes/master_helper.php';
+        ensureMasterTables();
+    }
+
+    $result = productApiCategoryList($input);
+    apiJson(true, 'Product category list fetched successfully.', $result['items'] ?? []);
+}
+
+/* ---- PRODUCT SUBCATEGORY LIST (GET or POST) ---- */
+if ($action === 'product_subcategory_list' || $action === 'product_subcategory/list') {
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/product_api_helper.php';
+    if (function_exists('ensureMasterTables')) {
+        require_once __DIR__ . '/includes/master_helper.php';
+        ensureMasterTables();
+    }
+
+    $result = productApiSubcategoryList($input);
+    apiJson(true, 'Product subcategory list fetched successfully.', $result['items'] ?? []);
+}
+
+/* ---- INQUIRY LIST (GET or POST) ---- */
+if ($action === 'inquiry_list' || $action === 'inquiry/list') {
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
+
+    $result = inquiryApiList($input);
+    if (empty($result['ok'])) {
+        apiJson(false, (string) ($result['error'] ?? 'List failed.'), null, (int) ($result['http'] ?? 403));
+    }
+
+    apiJson(true, 'Inquiry list fetched successfully.', [
+        'total_count'        => (int) ($result['total_count'] ?? 0),
+        'inquiry_statuses'   => $result['inquiry_statuses'] ?? [],
+        'follow_up_statuses' => $result['follow_up_statuses'] ?? [],
+        'source_of_inquiry'  => $result['source_of_inquiry'] ?? [],
+        'items'              => $result['items'] ?? [],
+    ]);
+}
+
+/* ---- INQUIRY ADD / EDIT (POST) ---- */
+if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
+
+    $input = apiNormalizeInquiryInput($input);
+
+    // ADD  : id null/empty/0  AND  (inquiry_no blank OR new number)
+    // EDIT : id + inquiry_no  BANNE ek sathe required, same row match
+    $rawId = array_key_exists('id', $input) ? $input['id'] : null;
+    if ($rawId === null || $rawId === '' || $rawId === false) {
+        $id = 0;
+    } else {
+        $id = (int) $rawId;
+        if ($id < 0) {
+            $id = 0;
+        }
+    }
+    $inquiryNoIn = trim((string) ($input['inquiry_no'] ?? ''));
+    $existing = null;
+    $hasId = $id > 0;
+    $hasNo = $inquiryNoIn !== '';
+
+    // Edit mate banne ek sathe j — ek j hoy to error
+    if ($hasId xor $hasNo) {
+        apiJson(false, 'Edit mate id ane inquiry_no banne ek sathe moklva. Add mate banne khali / null rakho.', [
+            'id'         => $hasId ? $id : null,
+            'inquiry_no' => $hasNo ? $inquiryNoIn : null,
+            'hint'       => [
+                'add'  => ['id' => null, 'inquiry_no' => ''],
+                'edit' => ['id' => 15, 'inquiry_no' => 'INQ-00015'],
+            ],
+        ], 422);
+    }
+
+    if ($hasId && $hasNo) {
+        $existing = getInquiryRow($id);
+        if (!$existing || (int) ($existing['status'] ?? 0) !== 1) {
+            apiJson(false, 'Inquiry not found for given id.', [
+                'id'         => $id,
+                'inquiry_no' => $inquiryNoIn,
+            ], 404);
+        }
+        $existingNo = trim((string) ($existing['inquiry_no'] ?? ''));
+        if (strcasecmp($existingNo, $inquiryNoIn) !== 0) {
+            apiJson(false, 'id ane inquiry_no same inquiry na nathi (match nathi thatu).', [
+                'id'                  => $id,
+                'inquiry_no'          => $inquiryNoIn,
+                'expected_inquiry_no' => $existingNo,
+            ], 422);
+        }
+    }
+
+    $isEdit = $hasId && $hasNo && $existing !== null;
+    $input['id'] = $id;
+    if ($hasNo) {
+        $input['inquiry_no'] = $inquiryNoIn;
+    }
+    $userId = (int) ($authUser['id'] ?? 0);
+
+    if ($isEdit) {
+        if (!canAccess('inquiry', 'edit')) {
+            apiJson(false, 'Access denied. inquiry/edit permission required.', null, 403);
+        }
+        if (!canAccessInquiryRecord($existing)) {
+            apiJson(false, 'Access denied for this inquiry.', null, 403);
+        }
+    } else {
+        if (!canAccess('inquiry', 'add')) {
+            apiJson(false, 'Access denied. inquiry/add permission required.', null, 403);
+        }
+    }
+
+    $result = saveInquiry($input, $id, $userId);
+    if (empty($result['ok'])) {
+        apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 422);
+    }
+
+    $savedId = (int) ($result['id'] ?? $id);
+    $payload = apiInquiryPayload($savedId);
+    if (!is_array($payload)) {
+        $payload = ['id' => $savedId];
+    }
+    apiJson(
+        true,
+        $isEdit ? 'Inquiry updated.' : 'Inquiry added.',
+        $payload,
+        200
+    );
+}
+
+apiJson(false, 'Unknown action. See API.txt for endpoints.', [
     'action' => $action,
     'docs'   => 'API.txt',
 ], 404);

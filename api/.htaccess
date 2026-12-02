@@ -2,6 +2,10 @@
 # Proper endpoints:
 #   /api/login
 #   /api/logout
+#   /api/inquiry/list
+#   /api/inquiry/add_edit
+#   /api/product_category/list
+#   /api/product_subcategory/list
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
@@ -13,4 +17,20 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^logout/?$ logout.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^inquiry/list/?$ inquiry/list.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^inquiry/add_edit/?$ inquiry/add_edit.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^product_category/list/?$ product_category/list.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^product_subcategory/list/?$ product_subcategory/list.php [L,QSA]
 </IfModule>

@@ -1,0 +1,406 @@
+{
+  "name": "Ocean CRM API",
+  "version": "1.0",
+  "base_url": {
+    "local": "http://localhost/Ocean%20Crm%20New",
+    "live": "https://oceancrmnew-test.oceanhub.co.in"
+  },
+  "common": {
+    "format": "json",
+    "content_type": "application/json",
+    "token_life_days": 30,
+    "model": "includes/api_response.php (ApiResponse)",
+    "auth_methods": [
+      "Authorization: Bearer <token>",
+      "X-Api-Token: <token>",
+      "token=<token> (body or query)"
+    ],
+    "response_model": {
+      "success": {
+        "status": true,
+        "message": "string",
+        "data": "object|array|null"
+      },
+      "fail": {
+        "status": false,
+        "message": "string",
+        "data": null
+      }
+    }
+  },
+  "endpoints": [
+    {
+      "name": "Login",
+      "method": "POST",
+      "url": "{BASE}/api/login",
+      "alternate_url": "{BASE}/api/login.php",
+      "auth_required": false,
+      "request_parameters": [
+        {
+          "name": "username",
+          "type": "string",
+          "required": true,
+          "description": "CRM username"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "required": true,
+          "description": "Plain password (same as website login)"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "required": true,
+          "allowed": ["admin", "sales_person"],
+          "aliases": ["sales", "salesperson"],
+          "description": "Login role"
+        },
+        {
+          "name": "device_info",
+          "type": "string",
+          "required": false,
+          "description": "Device / app name"
+        },
+        {
+          "name": "device",
+          "type": "string",
+          "required": false,
+          "description": "Alias of device_info"
+        }
+      ],
+      "request_example": {
+        "username": "ADMIN",
+        "password": "your_password",
+        "role": "admin",
+        "device_info": "android-app"
+      },
+      "response_parameters": [
+        {
+          "name": "status",
+          "type": "boolean",
+          "description": "true on success"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "description": "Login successful."
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "description": "API token for Authorization header"
+        },
+        {
+          "name": "data",
+          "type": "object",
+          "description": "Logged-in user object",
+          "fields": [
+            { "name": "id", "type": "integer", "description": "User id" },
+            { "name": "username", "type": "string", "description": "Username" },
+            { "name": "full_name", "type": "string", "description": "Full name" },
+            { "name": "role", "type": "string", "allowed": ["admin", "sales_person"], "description": "User role" },
+            { "name": "department_id", "type": "integer", "description": "Department id (0 if none)" },
+            { "name": "designation_id", "type": "integer", "description": "Designation id (0 if none)" },
+            { "name": "employee_id", "type": "integer", "description": "Employee id (0 if none)" },
+            { "name": "employee_code", "type": "string", "description": "Employee code" },
+            { "name": "status", "type": "string", "allowed": ["active", "inactive"], "description": "User status label" }
+          ]
+        }
+      ],
+      "response_example": {
+        "status": true,
+        "message": "Login successful.",
+        "token": "a1b2c3d4e5f6....",
+        "data": {
+          "id": 1,
+          "username": "ADMIN",
+          "full_name": "Jay Ocean",
+          "role": "admin",
+          "department_id": 0,
+          "designation_id": 0,
+          "employee_id": 0,
+          "employee_code": "",
+          "status": "active"
+        }
+      },
+      "errors": [
+        { "http": 405, "message": "Method not allowed. Use POST." },
+        { "http": 422, "message": "username and password are required." },
+        { "http": 422, "message": "Invalid role. Allowed: admin, sales_person." },
+        { "http": 401, "message": "Invalid username or password." },
+        { "http": 403, "message": "Selected role does not match this account." },
+        { "http": 500, "message": "Login OK but failed to create token." }
+      ]
+    },
+    {
+      "name": "Logout",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/logout",
+      "alternate_url": "{BASE}/api/logout.php",
+      "auth_required": true,
+      "request_parameters": [
+        {
+          "name": "token",
+          "type": "string",
+          "required": true,
+          "where": ["Authorization: Bearer <token>", "X-Api-Token: <token>", "body/query token"],
+          "description": "API token from login"
+        }
+      ],
+      "request_example": {
+        "headers": {
+          "Authorization": "Bearer a1b2c3d4e5f6...."
+        }
+      },
+      "response_parameters": [
+        {
+          "name": "status",
+          "type": "boolean",
+          "description": "true on success"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "description": "Logout successful."
+        }
+      ],
+      "response_example": {
+        "status": true,
+        "message": "Logout successful."
+      },
+      "errors": [
+        { "http": 422, "message": "token is required." },
+        { "http": 404, "message": "Token not found or already logged out." }
+      ]
+    },
+    {
+      "name": "Inquiry List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/inquiry/list",
+      "alternate_url": "{BASE}/api/inquiry/list.php",
+      "auth_required": true,
+      "request_parameters": [
+        { "name": "search", "type": "string", "required": false, "description": "Search inquiry_no, name, phone, email..." },
+        { "name": "inquiry_status_id", "type": "integer", "required": false },
+        { "name": "follow_up_status_id", "type": "integer", "required": false },
+        { "name": "inquiry_source_id", "type": "integer", "required": false },
+        { "name": "assign_to", "type": "integer", "required": false },
+        { "name": "created_by", "type": "integer", "required": false },
+        { "name": "country_id", "type": "integer", "required": false },
+        { "name": "state_id", "type": "integer", "required": false },
+        { "name": "city_id", "type": "integer", "required": false },
+        { "name": "area_id", "type": "integer", "required": false },
+        { "name": "date_from", "type": "string", "required": false, "description": "YYYY-MM-DD" },
+        { "name": "date_to", "type": "string", "required": false, "description": "YYYY-MM-DD" },
+        { "name": "filter", "type": "string", "required": false, "allowed": ["today", "due_follow_up"] },
+        { "name": "status", "type": "string", "required": false, "allowed": ["active", "deleted", "all"], "description": "Default active" }
+      ],
+      "request_example": {
+        "search": "ravi",
+        "inquiry_status_id": 1,
+        "assign_to": 2,
+        "date_from": "2026-01-01",
+        "date_to": "2026-04-02",
+        "status": "active"
+      },
+      "response_example": {
+        "status": true,
+        "message": "Inquiry list fetched successfully.",
+        "data": {
+          "total_count": 20,
+          "inquiry_statuses": [
+            {
+              "id": 1,
+              "name": "New",
+              "code": "NEW",
+              "color": "#3B82F6",
+              "is_default": 1
+            }
+          ],
+          "follow_up_statuses": [
+            {
+              "id": 1,
+              "name": "Pending",
+              "code": "PENDING",
+              "color": "#EF4444",
+              "is_default": 1
+            }
+          ],
+          "source_of_inquiry": [
+            {
+              "id": 1,
+              "name": "Website",
+              "code": "WEB",
+              "color": "#6366F1",
+              "is_default": 1
+            }
+          ],
+          "items": [
+            {
+              "id": 15,
+              "inquiry_no": "INQ-00015",
+              "inquiry_date": "2026-04-02",
+              "customer_name": "Ravi Patel",
+              "company_name": "Patel Traders",
+              "phone": "9876543210",
+              "status": "active",
+              "inquiry_status": { "id": 1, "name": "New", "code": "NEW", "color": "#3B82F6" },
+              "follow_up_status": { "id": 0, "name": "" },
+              "source_of_inquiry": { "id": 1, "name": "Website", "code": "WEB", "color": "#6366F1" },
+              "location": {
+                "country_id": 0, "country_name": "",
+                "state_id": 0, "state_name": "",
+                "city_id": 0, "city_name": "",
+                "area_id": 0, "area_name": ""
+              },
+              "created_by": { "id": 1, "name": "Jay Ocean (ADMIN)" },
+              "assign_to": { "id": 2, "name": "Sales User" }
+            }
+          ]
+        }
+      },
+      "errors": [
+        { "http": 401, "message": "Unauthorized." },
+        { "http": 403, "message": "Access denied. inquiry/view permission required." }
+      ]
+    },
+    {
+      "name": "Inquiry Add / Edit",
+      "method": "POST",
+      "url": "{BASE}/api/inquiry/add_edit",
+      "alternate_url": "{BASE}/api/inquiry/add_edit.php",
+      "auth_required": true,
+      "request_parameters": [
+        { "name": "id", "type": "integer", "required": false, "description": "EDIT: inquiry_no sathe required. ADD: null/0" },
+        { "name": "inquiry_no", "type": "string", "required": false, "description": "EDIT: id sathe required (same row). ADD: blank or new manual no" },
+        { "name": "inquiry_date", "type": "string", "required": false, "description": "YYYY-MM-DD (default today)" },
+        { "name": "customer_name", "type": "string", "required": true, "description": "Customer name" },
+        { "name": "company_name", "type": "string", "required": false },
+        { "name": "phone", "type": "string", "required": false, "description": "Unique among inquiries if set" },
+        { "name": "whatsapp", "type": "string", "required": false },
+        { "name": "email", "type": "string", "required": false },
+        { "name": "country_id", "type": "integer", "required": false },
+        { "name": "state_id", "type": "integer", "required": false },
+        { "name": "city_id", "type": "integer", "required": false },
+        { "name": "area_id", "type": "integer", "required": false },
+        { "name": "address", "type": "string", "required": false },
+        { "name": "requirement_details", "type": "string", "required": false },
+        { "name": "inquiry_status_id", "type": "integer", "required": false },
+        { "name": "follow_up_status_id", "type": "integer", "required": false },
+        { "name": "inquiry_source_id", "type": "integer", "required": false },
+        { "name": "follow_up_date", "type": "string", "required": false },
+        { "name": "created_by", "type": "integer", "required": false, "description": "Admin only" },
+        { "name": "assign_to", "type": "integer", "required": false },
+        {
+          "name": "products",
+          "type": "array",
+          "required": false,
+          "item_fields": [
+            { "name": "product_id", "type": "integer" },
+            { "name": "qty", "type": "number" },
+            { "name": "requirements", "type": "string" }
+          ]
+        }
+      ],
+      "request_example": {
+        "customer_name": "Ravi Patel",
+        "company_name": "Patel Traders",
+        "phone": "9876543210",
+        "whatsapp": "9876543210",
+        "email": "ravi@example.com",
+        "inquiry_date": "2026-04-02",
+        "inquiry_status_id": 1,
+        "inquiry_source_id": 1,
+        "assign_to": 2,
+        "address": "Ahmedabad",
+        "requirement_details": "Need quotation",
+        "products": [
+          { "product_id": 1, "qty": 2, "requirements": "Blue colour" }
+        ]
+      },
+      "response_example": {
+        "status": true,
+        "message": "Inquiry added.",
+        "data": {
+          "id": 15,
+          "inquiry_no": "INQ-00015",
+          "inquiry_date": "2026-04-02",
+          "customer_name": "Ravi Patel",
+          "company_name": "Patel Traders",
+          "email": "ravi@example.com",
+          "phone": "9876543210",
+          "whatsapp": "9876543210",
+          "country_id": 0,
+          "state_id": 0,
+          "city_id": 0,
+          "area_id": 0,
+          "address": "Ahmedabad",
+          "requirement_details": "Need quotation",
+          "inquiry_status_id": 1,
+          "follow_up_status_id": 0,
+          "inquiry_source_id": 1,
+          "follow_up_date": "",
+          "created_by": 1,
+          "assign_to": 2,
+          "customer_id": 0,
+          "products": [
+            { "product_id": 1, "qty": 2, "requirements": "Blue colour" }
+          ]
+        }
+      },
+      "errors": [
+        { "http": 401, "message": "Unauthorized. Token required / invalid / expired." },
+        { "http": 403, "message": "Access denied." },
+        { "http": 404, "message": "Inquiry not found." },
+        { "http": 405, "message": "Method not allowed. Use POST." },
+        { "http": 422, "message": "Customer Name is required. / duplicate phone / etc." }
+      ]
+    },
+    {
+      "name": "Product Category List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/product_category/list",
+      "auth_required": true,
+      "request_example": { "search": "", "status": "active" },
+      "response_example": {
+        "status": true,
+        "message": "Product category list fetched successfully.",
+        "data": [
+          { "id": 1, "name": "Solar", "sort_order": 1, "status": "active" }
+        ]
+      }
+    },
+    {
+      "name": "Product Subcategory List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/product_subcategory/list",
+      "auth_required": true,
+      "request_example": {
+        "product_category_id": 1,
+        "search": "",
+        "status": "active"
+      },
+      "response_example": {
+        "status": true,
+        "message": "Product subcategory list fetched successfully.",
+        "data": [
+          {
+            "id": 5,
+            "name": "Panel",
+            "sort_order": 1,
+            "status": "active",
+            "product_category_id": 1
+          }
+        ]
+      }
+    }
+  ],
+  "notes": {
+    "admin_role": "users.role_id empty/0 → role = admin",
+    "sales_role": "users with CRM role → role = sales_person",
+    "password": "plain text (same as website)",
+    "db_status": "1 / 0",
+    "api_status": "active / inactive"
+  }
+}

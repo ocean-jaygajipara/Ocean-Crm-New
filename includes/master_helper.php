@@ -732,9 +732,8 @@ function masterAjaxListJson(array $config)
             $params[] = $productCategoryId;
         }
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
+            $where[] = 't.name LIKE ?';
+            $types .= 's';
             $params[] = '%' . $q . '%';
         }
     } elseif ($key === 'products') {
@@ -788,7 +787,13 @@ function masterAjaxListJson(array $config)
             $params[] = '%' . $q . '%';
             $params[] = '%' . $q . '%';
         }
-    } elseif ($key === 'departments' || $key === 'countries' || $key === 'product_categories') {
+    } elseif ($key === 'product_categories') {
+        if ($q !== '') {
+            $where[] = 't.name LIKE ?';
+            $types .= 's';
+            $params[] = '%' . $q . '%';
+        }
+    } elseif ($key === 'departments' || $key === 'countries') {
         if ($q !== '') {
             $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
             $types .= 'ss';

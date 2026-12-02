@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ocean-crm-api-001",
     "name": "Ocean CRM API",
-    "description": "Ocean CRM API — login, logout.\n\nProper endpoints:\n- POST {{base_url}}/api/login\n- POST {{base_url}}/api/logout\n\nUser data fields:\n- role: admin | sales_person\n- status: active | inactive\n- designation_id\n\nSet collection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live: https://oceancrmnew-test.oceanhub.co.in\n\nDocs: API.txt",
+    "description": "Ocean CRM API — login, logout, inquiry list, inquiry add/edit.\n\nProper endpoints:\n- POST {{base_url}}/api/login\n- POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list\n- POST {{base_url}}/api/inquiry/add_edit\n\nSet collection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live: https://oceancrmnew-test.oceanhub.co.in\n\nDocs: API.txt",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -152,6 +152,148 @@
                 }
               ],
               "body": "{\n  \"status\": true,\n  \"message\": \"Logout successful.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inquiry",
+      "item": [
+        {
+          "name": "List Inquiries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/list?search=&inquiry_status_id=&assign_to=&status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "list"],
+              "query": [
+                { "key": "search", "value": "" },
+                { "key": "inquiry_status_id", "value": "" },
+                { "key": "follow_up_status_id", "value": "" },
+                { "key": "inquiry_source_id", "value": "" },
+                { "key": "assign_to", "value": "" },
+                { "key": "created_by", "value": "" },
+                { "key": "country_id", "value": "" },
+                { "key": "state_id", "value": "" },
+                { "key": "city_id", "value": "" },
+                { "key": "date_from", "value": "" },
+                { "key": "date_to", "value": "" },
+                { "key": "filter", "value": "" },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET {{base_url}}/api/inquiry/list\n\nAuth: Bearer {{token}}\n\nFilters: search, inquiry_status_id, follow_up_status_id, inquiry_source_id, assign_to, created_by, country/state/city/area, date_from, date_to, filter=today|due_follow_up, status"
+          },
+          "response": [
+            {
+              "name": "List success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/inquiry/list?search=&status=active",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "inquiry", "list"],
+                  "query": [
+                    { "key": "search", "value": "" },
+                    { "key": "status", "value": "active" }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry list fetched successfully.\",\n  \"data\": {\n    \"total_count\": 0,\n    \"inquiry_statuses\": [],\n    \"items\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Add / Edit Inquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_name\": \"Ravi Patel\",\n  \"company_name\": \"Patel Traders\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"email\": \"ravi@example.com\",\n  \"inquiry_date\": \"2026-04-02\",\n  \"inquiry_status_id\": 1,\n  \"inquiry_source_id\": 1,\n  \"assign_to\": 2,\n  \"address\": \"Ahmedabad\",\n  \"requirement_details\": \"Need quotation\",\n  \"products\": [\n    { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nAuth: Bearer {{token}}\n\nid omit/0 = Add, id>0 = Edit\nRequired: customer_name"
+          },
+          "response": [
+            {
+              "name": "Inquiry added",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"customer_name\": \"Ravi Patel\",\n  \"phone\": \"9876543210\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/inquiry/add_edit",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "inquiry", "add_edit"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry added.\",\n  \"data\": {\n    \"id\": 15,\n    \"inquiry_no\": \"INQ-00015\",\n    \"inquiry_date\": \"2026-04-02\",\n    \"customer_name\": \"Ravi Patel\",\n    \"company_name\": \"Patel Traders\",\n    \"email\": \"ravi@example.com\",\n    \"phone\": \"9876543210\",\n    \"whatsapp\": \"9876543210\",\n    \"country_id\": 0,\n    \"state_id\": 0,\n    \"city_id\": 0,\n    \"area_id\": 0,\n    \"address\": \"Ahmedabad\",\n    \"requirement_details\": \"Need quotation\",\n    \"inquiry_status_id\": 1,\n    \"follow_up_status_id\": 0,\n    \"inquiry_source_id\": 1,\n    \"follow_up_date\": \"\",\n    \"created_by\": 1,\n    \"assign_to\": 2,\n    \"customer_id\": 0,\n    \"products\": [\n      { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n    ]\n  }\n}"
             }
           ]
         }

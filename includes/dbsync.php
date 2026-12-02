@@ -245,7 +245,6 @@ function getDbSchemaSql()
             "CREATE TABLE IF NOT EXISTS master_product_categories (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
-                code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
@@ -262,7 +261,6 @@ function getDbSchemaSql()
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 product_category_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
-                code VARCHAR(40) DEFAULT NULL,
                 sort_order INT NOT NULL DEFAULT 0,
                 status TINYINT(1) NOT NULL DEFAULT 1,
                 created_by INT NOT NULL DEFAULT 0,
@@ -912,6 +910,9 @@ function syncDatabase($conn = null, $withSeed = true)
     // Remove legacy company_settings.db_schema_version (moved to storage/db_schema.version)
     if (function_exists('dbDropColumnIfExists')) {
         dbDropColumnIfExists($conn, 'company_settings', 'db_schema_version', $log);
+        // Product category / subcategory — code column removed
+        dbDropColumnIfExists($conn, 'master_product_categories', 'code', $log);
+        dbDropColumnIfExists($conn, 'master_product_subcategories', 'code', $log);
     }
     foreach ($companyCols as $col => $def) {
         dbAddColumnIfMissing($conn, 'company_settings', $col, $def, $log);

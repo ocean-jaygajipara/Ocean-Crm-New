@@ -3,7 +3,7 @@
 # Keep secrets & local junk out of repository
 # =====================================================
 
-# Environment / secrets (NEVER commit real passwords)
+# Legacy .env leftovers (config is now in config/config.php)
 .env
 .env.live
 .env.local

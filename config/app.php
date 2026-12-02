@@ -1,7 +1,7 @@
 <?php
 /**
- * App Bootstrap
- * Loads: env + database + URL config → company → date helpers
+ * App Bootstrap — PHP core
+ * Loads: config/config.php (URL + DB) → company → date helpers
  */
 
 require_once __DIR__ . '/config.php';

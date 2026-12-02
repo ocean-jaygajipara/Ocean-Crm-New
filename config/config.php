@@ -1,30 +1,86 @@
 <?php
 /**
  * ============================================================================
- *  OCEAN CRM — CORE CONFIG (URL + ENVIRONMENT)
+ *  OCEAN CRM — SINGLE CORE CONFIG
  * ============================================================================
- *  Site URL / folder path is NOT hard-coded.
- *  Path is taken from the current request + project location:
- *    Local:  http://localhost/Ocean Crm New/...  → base /Ocean Crm New
- *    Live:   https://domain/inquiry/...          → base /inquiry
- *    Live:   https://domain/...                  → base ""
+ *  No .env / env.php / database.php
  *
- *  Optional .env override only: APP_BASE_PATH / APP_URL
- *  (leave them unset for auto path)
+ *  Switch only this:
+ *    IS_LIVE = 0  → local XAMPP DB
+ *    IS_LIVE = 1  → live hosting DB
+ *
+ *  Site URL path = auto from request (no hard-code)
  * ============================================================================
  */
 
-require_once __DIR__ . '/env.php';
-require_once __DIR__ . '/database.php';
-
-$tz = env('APP_TIMEZONE', 'Asia/Kolkata');
-if ($tz) {
-    @date_default_timezone_set($tz);
+if (defined('CRM_CORE_LOADED')) {
+    return;
 }
+define('CRM_CORE_LOADED', true);
+
+/* --------------------------------------------------------------------------
+ * 0 = local | 1 = live   ← change only this for DB
+ * -------------------------------------------------------------------------- */
+if (!defined('IS_LIVE')) {
+    define('IS_LIVE', 0);
+}
+
+@date_default_timezone_set('Asia/Kolkata');
 
 if (!defined('APP_ENV')) {
-    define('APP_ENV', strtolower(trim((string) env('APP_ENV', 'local'))) ?: 'local');
+    define('APP_ENV', IS_LIVE === 1 ? 'production' : 'local');
 }
+
+if (!function_exists('isProduction')) {
+    function isProduction()
+    {
+        return IS_LIVE === 1 || strtolower((string) APP_ENV) === 'production';
+    }
+}
+
+if (!function_exists('isLocalEnv')) {
+    function isLocalEnv()
+    {
+        return !isProduction();
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * Database — local + live
+ * -------------------------------------------------------------------------- */
+
+$CRM_DB_LOCAL = [
+    'host'       => 'localhost',
+    'port'       => 3306,
+    'user'       => 'root',
+    'pass'       => '',
+    'name'       => 'ocean_crm_new',
+    'persistent' => true,
+];
+
+$CRM_DB_LIVE = [
+    'host'       => 'localhost',
+    'port'       => 3306,
+    'user'       => 'jrosvllq_oceancrmnew-test',
+    'pass'       => 'jiMm{X!Xf5FshZZB',
+    'name'       => 'jrosvllq_oceancrmnew-test',
+    'persistent' => true,
+];
+
+$crmDb = IS_LIVE === 1 ? $CRM_DB_LIVE : $CRM_DB_LOCAL;
+
+if (!defined('DB_HOST')) {
+    define('DB_HOST', (string) $crmDb['host']);
+    define('DB_PORT', (string) $crmDb['port']);
+    define('DB_USER', (string) $crmDb['user']);
+    define('DB_PASS', (string) $crmDb['pass']);
+    define('DB_NAME', (string) $crmDb['name']);
+    define('DB_PERSISTENT', !empty($crmDb['persistent']));
+}
+
+/* --------------------------------------------------------------------------
+ * URL helpers — path from current site request
+ * -------------------------------------------------------------------------- */
 
 if (!function_exists('crmNormalizeAppBase')) {
     function crmNormalizeAppBase($base)
@@ -53,32 +109,24 @@ if (!function_exists('crmDetectAppBaseFromFs')) {
         if (stripos($projRoot, $docRoot) !== 0) {
             return '';
         }
-        $rel = substr($projRoot, strlen($docRoot));
-        return crmNormalizeAppBase($rel);
+        return crmNormalizeAppBase(substr($projRoot, strlen($docRoot)));
     }
 }
 
 if (!function_exists('crmDetectAppBaseFromRequest')) {
-    /**
-     * Best source: compare SCRIPT_FILENAME (disk) with SCRIPT_NAME (URL)
-     * → exact public base path for this site URL (no hard-coded folder name).
-     */
     function crmDetectAppBaseFromRequest()
     {
         $projRoot = realpath(dirname(__DIR__));
         $scriptFile = isset($_SERVER['SCRIPT_FILENAME'])
             ? realpath((string) $_SERVER['SCRIPT_FILENAME'])
             : false;
-        $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
-        $scriptName = rawurldecode($scriptName);
+        $scriptName = rawurldecode(str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '')));
 
         if ($projRoot !== false && $scriptFile !== false && $scriptName !== '') {
             $projRoot = str_replace('\\', '/', $projRoot);
             $scriptFile = str_replace('\\', '/', $scriptFile);
             if (stripos($scriptFile, $projRoot) === 0) {
-                $relInProject = substr($scriptFile, strlen($projRoot));
-                $relInProject = '/' . ltrim(str_replace('\\', '/', $relInProject), '/');
-                // SCRIPT_NAME ends with project-relative path → prefix = APP_BASE
+                $relInProject = '/' . ltrim(substr($scriptFile, strlen($projRoot)), '/');
                 $len = strlen($relInProject);
                 if ($len > 0 && strlen($scriptName) >= $len
                     && substr($scriptName, -$len) === $relInProject
@@ -120,13 +168,7 @@ if (!function_exists('crmEncodeUrlPath')) {
 }
 
 if (!defined('APP_BASE')) {
-    // Optional manual override only — otherwise take path from site URL / disk
-    if (array_key_exists('APP_BASE_PATH', $_ENV) || getenv('APP_BASE_PATH') !== false) {
-        $base = crmNormalizeAppBase(env('APP_BASE_PATH', ''));
-    } else {
-        $base = crmDetectAppBaseFromRequest();
-    }
-    define('APP_BASE', $base);
+    define('APP_BASE', crmDetectAppBaseFromRequest());
 }
 
 if (!defined('APP_BASE_URL')) {
@@ -135,7 +177,6 @@ if (!defined('APP_BASE_URL')) {
 
 if (!defined('APP_URL')) {
     $httpHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
-    $envUrl = rtrim((string) env('APP_URL', ''), '/');
     if ($httpHost !== '') {
         $isHttps = (
             (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
@@ -144,17 +185,12 @@ if (!defined('APP_URL')) {
         );
         $scheme = $isHttps ? 'https' : 'http';
         define('APP_URL', rtrim($scheme . '://' . $httpHost . APP_BASE_URL, '/'));
-    } elseif ($envUrl !== '') {
-        define('APP_URL', $envUrl);
     } else {
         define('APP_URL', rtrim('http://localhost' . APP_BASE_URL, '/'));
     }
 }
 
 if (!function_exists('app_url')) {
-    /**
-     * Head / links / assets — path always from detected site base
-     */
     function app_url($path = '')
     {
         $path = ltrim((string) $path, '/');
@@ -174,5 +210,152 @@ if (!function_exists('app_full_url')) {
             return APP_URL;
         }
         return rtrim(APP_URL, '/') . '/' . crmEncodeUrlPath($path);
+    }
+}
+
+/* --------------------------------------------------------------------------
+ * MySQLi helpers
+ * -------------------------------------------------------------------------- */
+
+if (!function_exists('dbConnectionRef')) {
+    /** @return mysqli|null */
+    function &dbConnectionRef()
+    {
+        static $conn = null;
+        return $conn;
+    }
+}
+
+if (!function_exists('dbConnectionPingedRef')) {
+    function &dbConnectionPingedRef()
+    {
+        static $pinged = false;
+        return $pinged;
+    }
+}
+
+if (!function_exists('dbRegisterShutdownClose')) {
+    function dbRegisterShutdownClose()
+    {
+        static $registered = false;
+        if ($registered) {
+            return;
+        }
+        $registered = true;
+        register_shutdown_function(static function () {
+            closeDBConnection();
+        });
+    }
+}
+
+if (!function_exists('getDBConnection')) {
+    function getDBConnection()
+    {
+        dbRegisterShutdownClose();
+
+        $conn = &dbConnectionRef();
+        $pinged = &dbConnectionPingedRef();
+
+        if ($conn instanceof mysqli) {
+            if ($pinged) {
+                return $conn;
+            }
+            $alive = false;
+            try {
+                $alive = @$conn->ping();
+            } catch (Throwable $e) {
+                $alive = false;
+            }
+            if ($alive) {
+                $pinged = true;
+                return $conn;
+            }
+            try {
+                @$conn->close();
+            } catch (Throwable $e) {
+                // ignore
+            }
+            $conn = null;
+            $pinged = false;
+        }
+
+        $port = (int) DB_PORT;
+        $host = DB_HOST;
+        if (DB_PERSISTENT && strpos($host, 'p:') !== 0) {
+            $host = 'p:' . $host;
+        }
+
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $mysqli = @new mysqli($host, DB_USER, DB_PASS, DB_NAME, $port > 0 ? $port : 3306);
+
+        if ($mysqli->connect_error) {
+            if (isProduction()) {
+                die('Database connection failed. Please contact administrator.');
+            }
+            die('Database connection failed: ' . $mysqli->connect_error);
+        }
+
+        $mysqli->set_charset('utf8mb4');
+        @$mysqli->query("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $conn = $mysqli;
+        $pinged = true;
+        return $conn;
+    }
+}
+
+if (!function_exists('closeDBConnection')) {
+    function closeDBConnection()
+    {
+        $conn = &dbConnectionRef();
+        $pinged = &dbConnectionPingedRef();
+        if ($conn instanceof mysqli) {
+            try {
+                @$conn->close();
+            } catch (Throwable $e) {
+                // ignore
+            }
+        }
+        $conn = null;
+        $pinged = false;
+    }
+}
+
+if (!function_exists('isAjaxRequest')) {
+    function isAjaxRequest()
+    {
+        if (!empty($_POST['ajax']) || !empty($_GET['ajax'])) {
+            return true;
+        }
+        $xrw = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+        if ($xrw === 'xmlhttprequest') {
+            return true;
+        }
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+        return strpos($accept, 'application/json') !== false;
+    }
+}
+
+if (!function_exists('jsonResponse')) {
+    function jsonResponse(array $payload, $httpCode = 200)
+    {
+        if (!headers_sent()) {
+            http_response_code((int) $httpCode);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+        }
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        closeDBConnection();
+        exit;
+    }
+}
+
+if (!function_exists('dbRedirect')) {
+    function dbRedirect($url)
+    {
+        closeDBConnection();
+        if (!headers_sent()) {
+            header('Location: ' . $url);
+        }
+        exit;
     }
 }

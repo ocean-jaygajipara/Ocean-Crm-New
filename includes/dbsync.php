@@ -3,9 +3,7 @@
  * Ocean CRM — Database Sync
  * All CREATE / ALTER / rename table SQL managed here.
  */
-
-require_once __DIR__ . '/../config/database.php';
-
+require_once __DIR__ . '/../config/config.php';
 /**
  * Logged-in user id for audit columns (safe without auth.php)
  */

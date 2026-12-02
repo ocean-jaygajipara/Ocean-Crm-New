@@ -3,8 +3,7 @@
  * Company Settings Helper
  * Separate logos for Login page and Dashboard header.
  */
-
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/dbsync.php';
 
 /**

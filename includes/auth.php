@@ -74,8 +74,9 @@ function syncSessionAccessFromDb()
     if ($uid <= 0) {
         return;
     }
-
-    require_once __DIR__ . '/../config/database.php';
+    if (!function_exists('getDBConnection')) {
+        require_once __DIR__ . '/../config/config.php';
+    }
     $conn = getDBConnection();
     $stmt = $conn->prepare(
         'SELECT id, role_id, employee_id, department_id FROM users WHERE id = ? AND status = 1 LIMIT 1'

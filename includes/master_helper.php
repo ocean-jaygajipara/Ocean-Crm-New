@@ -3,8 +3,7 @@
  * CRM Master Helper — tables + CRUD
  * Uses shared getDBConnection() — do not close mid-request.
  */
-
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/dbsync.php';
 require_once __DIR__ . '/masters_config.php';
 require_once __DIR__ . '/date_helper.php';

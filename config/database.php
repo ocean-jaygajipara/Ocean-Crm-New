@@ -1,15 +1,27 @@
 <?php
 /**
- * Database Connection & Request Lifecycle Helpers
- * Credentials & Local/Live switch are defined in: config/config.php
+ * Database Configuration
+ * Values come from .env (local + live same code)
+ * Defaults below = LOCAL XAMPP (used if .env key missing)
  *
- * Pattern (smooth AJAX + pages):
- *  - Open once per request via getDBConnection()
- *  - Reuse everywhere in the same request (never open/close mid-request)
- *  - Close on jsonResponse / apiJson / shutdown
+ * Live hosting: set DB_* in server .env
  */
 
-require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/env.php';
+
+if (!defined('DB_HOST')) {
+    define('DB_HOST', env('DB_HOST', 'localhost'));
+    define('DB_PORT', env('DB_PORT', '3306'));
+    define('DB_USER', env('DB_USER', 'root'));
+    define('DB_PASS', env('DB_PASS', ''));
+    define('DB_NAME', env('DB_NAME', 'ocean_crm_new'));
+}
+if (!defined('DB_PERSISTENT')) {
+    define(
+        'DB_PERSISTENT',
+        in_array(strtolower((string) env('DB_PERSISTENT', '1')), ['1', 'true', 'yes', 'on'], true)
+    );
+}
 
 /**
  * Request-scoped connection store
@@ -21,18 +33,12 @@ function &dbConnectionRef()
     return $conn;
 }
 
-/**
- * Whether this request already verified the live connection with ping
- */
 function &dbConnectionPingedRef()
 {
     static $pinged = false;
     return $pinged;
 }
 
-/**
- * Register one-time shutdown closer
- */
 function dbRegisterShutdownClose()
 {
     static $registered = false;
@@ -47,7 +53,6 @@ function dbRegisterShutdownClose()
 
 /**
  * Open / reuse shared MySQL connection for this request.
- * Mid-request: always reuse. Dead link: one ping/reconnect then reuse.
  */
 function getDBConnection()
 {
@@ -89,7 +94,7 @@ function getDBConnection()
     $mysqli = @new mysqli($host, DB_USER, DB_PASS, DB_NAME, $port > 0 ? $port : 3306);
 
     if ($mysqli->connect_error) {
-        if (function_exists('isProduction') && isProduction()) {
+        if (isProduction()) {
             die('Database connection failed. Please contact administrator.');
         }
         die('Database connection failed: ' . $mysqli->connect_error);
@@ -102,10 +107,6 @@ function getDBConnection()
     return $conn;
 }
 
-/**
- * Close shared connection (end of request / before JSON exit).
- * Safe to call multiple times. Do NOT call mid-request between queries.
- */
 function closeDBConnection()
 {
     $conn = &dbConnectionRef();
@@ -114,16 +115,13 @@ function closeDBConnection()
         try {
             @$conn->close();
         } catch (Throwable $e) {
-            // ignore already-closed
+            // ignore
         }
     }
     $conn = null;
     $pinged = false;
 }
 
-/**
- * Is this an AJAX / JSON API request?
- */
 function isAjaxRequest()
 {
     if (!empty($_POST['ajax']) || !empty($_GET['ajax'])) {
@@ -137,9 +135,6 @@ function isAjaxRequest()
     return strpos($accept, 'application/json') !== false;
 }
 
-/**
- * Send JSON, close DB, and exit (use for all AJAX endpoints)
- */
 function jsonResponse(array $payload, $httpCode = 200)
 {
     if (!headers_sent()) {
@@ -152,9 +147,6 @@ function jsonResponse(array $payload, $httpCode = 200)
     exit;
 }
 
-/**
- * Redirect after closing DB (pages / form posts)
- */
 function dbRedirect($url)
 {
     closeDBConnection();
@@ -163,3 +155,4 @@ function dbRedirect($url)
     }
     exit;
 }
+

@@ -1,6 +1,7 @@
 <?php
 /**
- * App Bootstrap — Loads core config (config/config.php), company defaults & date helpers.
+ * App Bootstrap
+ * Loads: env + database + URL config → company → date helpers
  */
 
 require_once __DIR__ . '/config.php';

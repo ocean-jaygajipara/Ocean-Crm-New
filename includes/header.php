@@ -15,10 +15,10 @@ $loginLogo = getLoginLogo();
 if (isCustomLogo($loginLogo)) {
     $companyLogo = $loginLogo;
 }
-// Logo path may be relative - prefix with APP_BASE if needed
-$logoSrc = $companyLogo;
-if ($logoSrc && strpos($logoSrc, 'http') !== 0 && strpos($logoSrc, '/') !== 0) {
-    $logoSrc = app_url($logoSrc);
+// Logo / asset paths → local & live safe via app_url()
+$logoSrc = (string) $companyLogo;
+if ($logoSrc !== '' && strpos($logoSrc, 'http://') !== 0 && strpos($logoSrc, 'https://') !== 0) {
+    $logoSrc = app_url(ltrim($logoSrc, '/'));
 }
 
 $headerNotifyItems = [];

@@ -10,9 +10,6 @@
 .env.production
 .env.*.local
 
-# Legacy env loader (keep local only)
-config/env.php
-
 # OS / editor
 .DS_Store
 Thumbs.db

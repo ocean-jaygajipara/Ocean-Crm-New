@@ -3,21 +3,20 @@
  * ============================================================================
  *  OCEAN CRM — CORE CONFIG (URL + ENVIRONMENT)
  * ============================================================================
- *  Same pattern as HRMS:
- *    env.php      → loads .env + env() + isProduction()
- *    database.php → DB_* + getDBConnection()
- *    config.php   → APP_BASE / APP_URL + app_url()
+ *  Site URL / folder path is NOT hard-coded.
+ *  Path is taken from the current request + project location:
+ *    Local:  http://localhost/Ocean Crm New/...  → base /Ocean Crm New
+ *    Live:   https://domain/inquiry/...          → base /inquiry
+ *    Live:   https://domain/...                  → base ""
  *
- *  Local .env  → APP_ENV=local,  APP_BASE_PATH=/Ocean Crm New
- *  Live  .env  → APP_ENV=production, APP_BASE_PATH=
- *  Code stays the same on both.
+ *  Optional .env override only: APP_BASE_PATH / APP_URL
+ *  (leave them unset for auto path)
  * ============================================================================
  */
 
 require_once __DIR__ . '/env.php';
 require_once __DIR__ . '/database.php';
 
-// Timezone
 $tz = env('APP_TIMEZONE', 'Asia/Kolkata');
 if ($tz) {
     @date_default_timezone_set($tz);
@@ -38,6 +37,58 @@ if (!function_exists('crmNormalizeAppBase')) {
             $base = '/' . $base;
         }
         return rtrim($base, '/');
+    }
+}
+
+if (!function_exists('crmDetectAppBaseFromFs')) {
+    function crmDetectAppBaseFromFs()
+    {
+        $docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? realpath((string) $_SERVER['DOCUMENT_ROOT']) : false;
+        $projRoot = realpath(dirname(__DIR__));
+        if ($docRoot === false || $projRoot === false) {
+            return '';
+        }
+        $docRoot = str_replace('\\', '/', $docRoot);
+        $projRoot = str_replace('\\', '/', $projRoot);
+        if (stripos($projRoot, $docRoot) !== 0) {
+            return '';
+        }
+        $rel = substr($projRoot, strlen($docRoot));
+        return crmNormalizeAppBase($rel);
+    }
+}
+
+if (!function_exists('crmDetectAppBaseFromRequest')) {
+    /**
+     * Best source: compare SCRIPT_FILENAME (disk) with SCRIPT_NAME (URL)
+     * → exact public base path for this site URL (no hard-coded folder name).
+     */
+    function crmDetectAppBaseFromRequest()
+    {
+        $projRoot = realpath(dirname(__DIR__));
+        $scriptFile = isset($_SERVER['SCRIPT_FILENAME'])
+            ? realpath((string) $_SERVER['SCRIPT_FILENAME'])
+            : false;
+        $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        $scriptName = rawurldecode($scriptName);
+
+        if ($projRoot !== false && $scriptFile !== false && $scriptName !== '') {
+            $projRoot = str_replace('\\', '/', $projRoot);
+            $scriptFile = str_replace('\\', '/', $scriptFile);
+            if (stripos($scriptFile, $projRoot) === 0) {
+                $relInProject = substr($scriptFile, strlen($projRoot));
+                $relInProject = '/' . ltrim(str_replace('\\', '/', $relInProject), '/');
+                // SCRIPT_NAME ends with project-relative path → prefix = APP_BASE
+                $len = strlen($relInProject);
+                if ($len > 0 && strlen($scriptName) >= $len
+                    && substr($scriptName, -$len) === $relInProject
+                ) {
+                    return crmNormalizeAppBase(substr($scriptName, 0, -$len));
+                }
+            }
+        }
+
+        return crmDetectAppBaseFromFs();
     }
 }
 
@@ -69,25 +120,11 @@ if (!function_exists('crmEncodeUrlPath')) {
 }
 
 if (!defined('APP_BASE')) {
+    // Optional manual override only — otherwise take path from site URL / disk
     if (array_key_exists('APP_BASE_PATH', $_ENV) || getenv('APP_BASE_PATH') !== false) {
         $base = crmNormalizeAppBase(env('APP_BASE_PATH', ''));
-    } elseif (isProduction()) {
-        $base = '';
     } else {
-        $base = '';
-        $docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? realpath((string) $_SERVER['DOCUMENT_ROOT']) : false;
-        $projRoot = realpath(dirname(__DIR__));
-        if ($docRoot !== false && $projRoot !== false) {
-            $docRoot = str_replace('\\', '/', $docRoot);
-            $projRoot = str_replace('\\', '/', $projRoot);
-            if (stripos($projRoot, $docRoot) === 0) {
-                $rel = substr($projRoot, strlen($docRoot));
-                $base = crmNormalizeAppBase($rel);
-            }
-        }
-        if ($base === '') {
-            $base = '/Ocean Crm New';
-        }
+        $base = crmDetectAppBaseFromRequest();
     }
     define('APP_BASE', $base);
 }
@@ -116,9 +153,7 @@ if (!defined('APP_URL')) {
 
 if (!function_exists('app_url')) {
     /**
-     * Root-relative URL for <head>, links, assets
-     * Local: /Ocean%20Crm%20New/dashboard.php
-     * Live:  /dashboard.php
+     * Head / links / assets — path always from detected site base
      */
     function app_url($path = '')
     {
@@ -132,9 +167,6 @@ if (!function_exists('app_url')) {
 }
 
 if (!function_exists('app_full_url')) {
-    /**
-     * Absolute URL (notifications / emails / browser Notification icon)
-     */
     function app_full_url($path = '')
     {
         $path = ltrim((string) $path, '/');

@@ -1,25 +1,54 @@
 <?php
 /**
  * Database Configuration
- * Values come from .env (local + live same code)
- * Defaults below = LOCAL XAMPP (used if .env key missing)
+ * Same code local + live — switch only:
+ *   IS_LIVE = 0  → local XAMPP
+ *   IS_LIVE = 1  → live hosting
  *
- * Live hosting: set DB_* in server .env
+ * Set in .env:  IS_LIVE=0  or  IS_LIVE=1
+ * (optional DB_* in .env still override the selected block)
  */
 
 require_once __DIR__ . '/env.php';
 
+// 0 = local | 1 = live
+if (!defined('IS_LIVE')) {
+    $isLiveRaw = env('IS_LIVE', '0');
+    define('IS_LIVE', in_array(strtolower((string) $isLiveRaw), ['1', 'true', 'yes', 'on'], true) ? 1 : 0);
+}
+
+$CRM_DB_LOCAL = [
+    'host'       => 'localhost',
+    'port'       => '3306',
+    'user'       => 'root',
+    'pass'       => '',
+    'name'       => 'ocean_crm_new',
+    'persistent' => true,
+];
+
+$CRM_DB_LIVE = [
+    'host'       => 'localhost',
+    'port'       => '3306',
+    'user'       => 'jrosvllq_oceancrmnew-test',
+    'pass'       => 'jiMm{X!Xf5FshZZB',
+    'name'       => 'jrosvllq_oceancrmnew-test',
+    'persistent' => true,
+];
+
+$crmDb = IS_LIVE === 1 ? $CRM_DB_LIVE : $CRM_DB_LOCAL;
+
 if (!defined('DB_HOST')) {
-    define('DB_HOST', env('DB_HOST', 'localhost'));
-    define('DB_PORT', env('DB_PORT', '3306'));
-    define('DB_USER', env('DB_USER', 'root'));
-    define('DB_PASS', env('DB_PASS', ''));
-    define('DB_NAME', env('DB_NAME', 'ocean_crm_new'));
+    define('DB_HOST', env('DB_HOST', $crmDb['host']));
+    define('DB_PORT', env('DB_PORT', $crmDb['port']));
+    define('DB_USER', env('DB_USER', $crmDb['user']));
+    define('DB_PASS', env('DB_PASS', $crmDb['pass']));
+    define('DB_NAME', env('DB_NAME', $crmDb['name']));
 }
 if (!defined('DB_PERSISTENT')) {
+    $persistDefault = !empty($crmDb['persistent']) ? '1' : '0';
     define(
         'DB_PERSISTENT',
-        in_array(strtolower((string) env('DB_PERSISTENT', '1')), ['1', 'true', 'yes', 'on'], true)
+        in_array(strtolower((string) env('DB_PERSISTENT', $persistDefault)), ['1', 'true', 'yes', 'on'], true)
     );
 }
 

@@ -19,7 +19,7 @@ if ($id <= 0) {
     if ($ajax) {
         jsonResponse(['ok' => false, 'message' => 'Invalid follow-up.'], 400);
     }
-    header('Location: ' . app_url('inquiry/followups.php?record_status=deleted&msg=error'));
+    header('Location: ' . app_url('inquiry/followups.php?record_status=inactive&msg=error'));
     exit;
 }
 
@@ -45,7 +45,7 @@ if ($ajax) {
 }
 
 header('Location: ' . app_url(
-    'inquiry/followups.php?record_status=' . ($ok ? 'active' : 'deleted')
+    'inquiry/followups.php?record_status=' . ($ok ? 'active' : 'inactive')
     . '&msg=' . ($ok ? 'restored' : 'error')
 ));
 exit;

@@ -53,9 +53,9 @@ if (!empty($canMasterDelete)) {
         'label'   => 'Status',
         'type'    => 'select',
         'options' => [
-            'active'  => 'Active',
-            'deleted' => 'Deleted',
-            'all'     => 'All',
+            'all'      => 'All',
+            'active'   => 'Active',
+            'inactive' => 'Inactive',
         ],
         'default' => 'active',
     ];

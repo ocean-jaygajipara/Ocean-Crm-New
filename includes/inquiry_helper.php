@@ -1965,13 +1965,7 @@ function inquiryAjaxListJson()
     $stateId = (int) ($_POST['state_id'] ?? 0);
     $cityId = (int) ($_POST['city_id'] ?? 0);
     $quickFilter = strtolower(trim((string) ($_POST['filter'] ?? '')));
-    $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
-    if ($recordStatus === 'inactive') {
-        $recordStatus = 'deleted';
-    }
-    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-        $recordStatus = 'active';
-    }
+    $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
 
     $canDelete = function_exists('canAccess') ? canAccess('inquiry', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('inquiry', 'edit') : false;
@@ -1991,7 +1985,7 @@ function inquiryAjaxListJson()
 
     if ($recordStatus === 'active') {
         $where[] = "i.status = 'active'";
-    } elseif ($recordStatus === 'deleted') {
+    } elseif ($recordStatus === 'inactive') {
         $where[] = "i.status = 'inactive'";
     }
 
@@ -2161,7 +2155,7 @@ function inquiryAjaxListJson()
                 }
             } else {
                 $lis .= '<li role="none"><span class="crm-action-item is-muted" role="menuitem">'
-                    . '<i class="fa-solid fa-ban"></i><span>Deleted</span></span></li>';
+                    . '<i class="fa-solid fa-ban"></i><span>Inactive</span></span></li>';
                 if ($canDelete) {
                     $lis .= '<li role="none"><a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a></li>';

@@ -126,6 +126,26 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
         </div>
         <?php endif; ?>
 
+        <?php if (isAdmin() || canAccess('integrations', 'view')): ?>
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Integrations</div>
+            <nav class="sidebar-nav">
+                <a href="<?php echo app_url('integrations/settings.php?platform=indiamart'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'integrations_indiamart' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-industry"></i><span>IndiaMart</span>
+                </a>
+                <a href="<?php echo app_url('integrations/settings.php?platform=tradeindia'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'integrations_tradeindia' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-globe"></i><span>TradeIndia</span>
+                </a>
+                <a href="<?php echo app_url('integrations/settings.php?platform=facebook'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'integrations_facebook' ? 'active' : ''; ?>">
+                    <i class="fa-brands fa-facebook-f"></i><span>Facebook</span>
+                </a>
+            </nav>
+        </div>
+        <?php endif; ?>
+
         <?php if (isAdmin()): ?>
         <div class="sidebar-section">
             <div class="sidebar-section-title">Administration</div>

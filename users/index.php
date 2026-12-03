@@ -13,10 +13,7 @@ requireAdmin();
 ensureRoleTables();
 ensureMasterTables();
 
-$recordStatus = strtolower(trim((string) ($_GET['record_status'] ?? 'not_deleted')));
-if (!in_array($recordStatus, ['not_deleted', 'active', 'inactive', 'deleted', 'all'], true)) {
-    $recordStatus = 'not_deleted';
-}
+$recordStatus = apiNormalizeRecordStatusFilter($_GET['record_status'] ?? 'all');
 $filters = [
     'q'              => trim((string) ($_GET['q'] ?? '')),
     'department_id'  => (int) ($_GET['department_id'] ?? 0),
@@ -165,11 +162,9 @@ if (isset($_GET['msg'])) {
                     <div class="form-group crm-filter-item">
                         <label for="flt_record_status">Status</label>
                         <select id="flt_record_status" name="record_status" class="form-control js-select2">
-                            <option value="not_deleted" <?php echo $recordStatus === 'not_deleted' ? 'selected' : ''; ?>>All (Active &amp; Inactive)</option>
+                            <option value="all" <?php echo $recordStatus === 'all' ? 'selected' : ''; ?>>All</option>
                             <option value="active" <?php echo $recordStatus === 'active' ? 'selected' : ''; ?>>Active</option>
                             <option value="inactive" <?php echo $recordStatus === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
-                            <option value="deleted" <?php echo $recordStatus === 'deleted' ? 'selected' : ''; ?>>Deleted</option>
-                            <option value="all" <?php echo $recordStatus === 'all' ? 'selected' : ''; ?>>All (Incl. Deleted)</option>
                         </select>
                     </div>
                 </div>
@@ -275,7 +270,7 @@ if (isset($_GET['msg'])) {
                             </td>
                             <td class="crm-col-status">
                                 <?php if ($uIsDeleted): ?>
-                                    <span class="badge badge-muted">Deleted</span>
+                                    <span class="badge badge-muted">Inactive</span>
                                 <?php elseif ($uIsSelf): ?>
                                     <span class="badge badge-success" title="You cannot change your own status">Active</span>
                                 <?php else: ?>

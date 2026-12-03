@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 25; // role_permissions personal_data + all_data columns
+    return 31; // one integrations table; inquiry.integration_uid for dedupe
 }
 
 /**
@@ -704,6 +704,7 @@ function getDbSchemaSql()
                 customer_id INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 platform VARCHAR(20) NOT NULL DEFAULT 'web',
+                integration_uid VARCHAR(160) DEFAULT NULL COMMENT 'platform:external_id for 3rd-party dedupe',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -712,6 +713,7 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_inquiries_no (inquiry_no),
+                UNIQUE KEY uq_inquiries_integration_uid (integration_uid),
                 INDEX idx_inquiries_status (status),
                 INDEX idx_inquiries_inq_status (inquiry_status_id),
                 INDEX idx_inquiries_fu_status (follow_up_status_id),
@@ -900,6 +902,27 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'third_party_integrations' =>
+            "CREATE TABLE IF NOT EXISTS third_party_integrations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                platform VARCHAR(50) NOT NULL COMMENT 'indiamart, tradeindia, facebook, _cron',
+                api_key VARCHAR(255) DEFAULT NULL,
+                api_secret VARCHAR(255) DEFAULT NULL,
+                access_token TEXT DEFAULT NULL,
+                is_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                auto_import TINYINT(1) NOT NULL DEFAULT 0,
+                import_interval INT NOT NULL DEFAULT 15 COMMENT 'Minutes between auto imports',
+                last_imported_at DATETIME DEFAULT NULL,
+                last_error TEXT DEFAULT NULL,
+                extra_config JSON DEFAULT NULL COMMENT 'Platform-specific settings',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_platform (platform)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
     ];
 }
 
@@ -1306,6 +1329,22 @@ function syncDatabase($conn = null, $withSeed = true)
     }
 
     // inquiries: address + requirement_details + status columns
+    if (dbTableExists($conn, 'third_party_integrations')) {
+        dbAddColumnIfMissing($conn, 'third_party_integrations', 'last_error', 'TEXT DEFAULT NULL AFTER last_imported_at', $log);
+    }
+
+    dbAddColumnIfMissing($conn, 'inquiries', 'integration_uid', 'VARCHAR(160) DEFAULT NULL AFTER platform', $log);
+    if (dbTableExists($conn, 'inquiries') && in_array('integration_uid', dbTableColumns($conn, 'inquiries'), true)) {
+        // Best-effort unique index for third-party dedupe
+        $idx = $conn->query("SHOW INDEX FROM inquiries WHERE Key_name = 'uq_inquiries_integration_uid'");
+        if (!$idx || $idx->num_rows === 0) {
+            @$conn->query(
+                "ALTER TABLE inquiries
+                 ADD UNIQUE KEY uq_inquiries_integration_uid (integration_uid)"
+            );
+        }
+    }
+
     dbAddColumnIfMissing($conn, 'inquiries', 'whatsapp', 'VARCHAR(40) DEFAULT NULL AFTER phone', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'requirement_details', 'TEXT DEFAULT NULL AFTER address', $log);

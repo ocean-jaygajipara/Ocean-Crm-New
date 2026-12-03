@@ -471,13 +471,7 @@ function customerAjaxListJson()
     $countryId = (int) ($_POST['country_id'] ?? 0);
     $stateId = (int) ($_POST['state_id'] ?? 0);
     $cityId = (int) ($_POST['city_id'] ?? 0);
-    $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
-    if ($recordStatus === 'inactive') {
-        $recordStatus = 'deleted';
-    }
-    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-        $recordStatus = 'active';
-    }
+    $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
 
     $canDelete = function_exists('canAccess') ? canAccess('customers', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('customers', 'edit') : false;
@@ -490,7 +484,7 @@ function customerAjaxListJson()
 
     if ($recordStatus === 'active') {
         $where[] = "c.status = 'active'";
-    } elseif ($recordStatus === 'deleted') {
+    } elseif ($recordStatus === 'inactive') {
         $where[] = "c.status = 'inactive'";
     }
 
@@ -572,7 +566,7 @@ function customerAjaxListJson()
                 }
             } else {
                 $menuItems .= '<span class="crm-action-item is-muted" role="menuitem">'
-                    . '<i class="fa-solid fa-ban"></i><span>Deleted</span></span>';
+                    . '<i class="fa-solid fa-ban"></i><span>Inactive</span></span>';
                 if ($canDelete) {
                     $menuItems .= '<a href="' . htmlspecialchars($restoreUrl) . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a>';

@@ -32,6 +32,11 @@ function getPermissionModules()
             'label' => 'Roles & Access',
             'icon'  => 'fa-user-shield',
         ],
+        'integrations' => [
+            'key'   => 'integrations',
+            'label' => 'Third Party Integrations',
+            'icon'  => 'fa-plug',
+        ],
     ];
 }
 

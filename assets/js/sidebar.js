@@ -238,4 +238,60 @@
             }
         });
     }
+
+    // Keep sidebar scroll position after menu click / page reload
+    var SCROLL_KEY = 'crm_sidebar_scroll_top';
+    var scrollSaveTimer = null;
+
+    function saveSidebarScroll() {
+        if (!sidebarScroll) return;
+        try {
+            sessionStorage.setItem(SCROLL_KEY, String(sidebarScroll.scrollTop || 0));
+        } catch (e) {}
+    }
+
+    function restoreSidebarScroll() {
+        if (!sidebarScroll) return;
+        var y = 0;
+        try {
+            y = parseInt(sessionStorage.getItem(SCROLL_KEY) || '0', 10) || 0;
+        } catch (e) {
+            y = 0;
+        }
+
+        if (y > 0) {
+            sidebarScroll.scrollTop = y;
+            return;
+        }
+
+        // First visit / no saved scroll: keep active item in view without forcing top
+        var active = sidebarScroll.querySelector('a.sidebar-link.active');
+        if (active && typeof active.scrollIntoView === 'function') {
+            try {
+                active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            } catch (e) {
+                active.scrollIntoView(false);
+            }
+        }
+    }
+
+    if (sidebarScroll) {
+        sidebarScroll.addEventListener('scroll', function () {
+            if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+            scrollSaveTimer = setTimeout(saveSidebarScroll, 80);
+        }, { passive: true });
+
+        sidebarScroll.querySelectorAll('a.sidebar-link[href]').forEach(function (link) {
+            link.addEventListener('click', function () {
+                saveSidebarScroll();
+            });
+        });
+
+        // Restore after layout paints (fonts/icons can shift height)
+        requestAnimationFrame(function () {
+            restoreSidebarScroll();
+            setTimeout(restoreSidebarScroll, 60);
+            setTimeout(restoreSidebarScroll, 200);
+        });
+    }
 })();

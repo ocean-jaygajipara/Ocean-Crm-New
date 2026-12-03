@@ -90,7 +90,7 @@ function fetchRoles($activeOnly = false, $recordStatus = 'all')
         $recordStatus = strtolower(trim((string) $recordStatus));
         if ($recordStatus === 'active') {
             $where[] = "r.status = 'active'";
-        } elseif ($recordStatus === 'deleted') {
+        } elseif ($recordStatus === 'inactive' || $recordStatus === 'deleted') {
             $where[] = "r.status = 'inactive'";
         }
     }
@@ -709,13 +709,12 @@ function fetchStaffUsers($recordStatus = 'active', array $filters = [])
     $where = ['(u.employee_id IS NULL OR u.employee_id = 0)'];
 
     if ($recordStatus === 'active') {
-        $where[] = "u.status = 'active' AND u.deleted_at IS NULL";
-    } elseif ($recordStatus === 'inactive') {
-        $where[] = "u.status = 'inactive' AND u.deleted_at IS NULL";
+        $where[] = "u.status = 'active'";
+    } elseif ($recordStatus === 'inactive' || $recordStatus === 'deleted') {
+        $where[] = "u.status = 'inactive'";
     } elseif ($recordStatus === 'not_deleted') {
+        // Legacy alias → All non-soft-deleted (kept for old links)
         $where[] = 'u.deleted_at IS NULL';
-    } elseif ($recordStatus === 'deleted') {
-        $where[] = 'u.deleted_at IS NOT NULL';
     }
 
     $deptId = (int) ($filters['department_id'] ?? 0);

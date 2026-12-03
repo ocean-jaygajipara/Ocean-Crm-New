@@ -1,9 +1,10 @@
 ﻿<?php
 /**
- * Follow-Ups — All follow-ups list (Active / Deleted / All)
+ * Follow-Ups — All follow-ups list (All / Active / Inactive)
  */
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/dbsync.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/inquiry_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
@@ -34,13 +35,7 @@ $fuStatuses = getActiveMasterRows('follow_up_statuses', 'sort_order ASC, name AS
 // Filter params
 $filterStatus = trim($_GET['status'] ?? 'upcoming');
 $filterFuStatusId = (int) ($_GET['fu_status_id'] ?? 0);
-$recordStatus = strtolower(trim((string) ($_GET['record_status'] ?? 'active')));
-if ($recordStatus === 'inactive') {
-    $recordStatus = 'deleted';
-}
-if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-    $recordStatus = 'active';
-}
+$recordStatus = apiNormalizeRecordStatusFilter($_GET['record_status'] ?? 'active');
 if (!$canDelete && $recordStatus !== 'active') {
     $recordStatus = 'active';
 }
@@ -52,12 +47,12 @@ $todayEsc = $conn->real_escape_string($today);
 
 if ($recordStatus === 'active') {
     $where[] = "f.status = 'active'";
-} elseif ($recordStatus === 'deleted') {
+} elseif ($recordStatus === 'inactive') {
     $where[] = "f.status = 'inactive'";
 }
-// 'all' → no follow-up status filter
+// 'all' → no follow-up record-status filter
 
-if ($recordStatus !== 'deleted') {
+if ($recordStatus !== 'inactive') {
     if ($filterStatus === 'upcoming') {
         $where[] = "f.follow_up_date >= '" . $todayEsc . "'";
     } elseif ($filterStatus === 'overdue') {
@@ -113,7 +108,7 @@ if ($msg === 'restored') {
     <?php if ($canDelete): ?>
     <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
         <?php
-        $rsFilters = ['active' => 'Active', 'deleted' => 'Deleted', 'all' => 'All'];
+        $rsFilters = ['all' => 'All', 'active' => 'Active', 'inactive' => 'Inactive'];
         foreach ($rsFilters as $rk => $rl):
             $qs = $_GET;
             $qs['record_status'] = $rk;

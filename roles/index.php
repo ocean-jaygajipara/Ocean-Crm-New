@@ -11,10 +11,7 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 requireAdmin();
 ensureRoleTables();
 
-$recordStatus = strtolower(trim((string) ($_GET['record_status'] ?? 'active')));
-if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-    $recordStatus = 'active';
-}
+$recordStatus = apiNormalizeRecordStatusFilter($_GET['record_status'] ?? 'active');
 $rows = fetchRoles(false, $recordStatus);
 
 $pageTitle = 'Roles & Access';
@@ -74,7 +71,7 @@ if (isset($_GET['msg'])) {
 
         <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
             <?php
-            $rsFilters = ['active' => 'Active', 'deleted' => 'Deleted', 'all' => 'All'];
+            $rsFilters = ['all' => 'All', 'active' => 'Active', 'inactive' => 'Inactive'];
             foreach ($rsFilters as $rk => $rl):
                 $href = app_url('roles/index.php?record_status=' . $rk);
                 $cls = $recordStatus === $rk ? 'btn-primary' : 'btn-secondary';
@@ -118,7 +115,7 @@ if (isset($_GET['msg'])) {
                                 <?php if (dbIsStatusActive($r['status'] ?? 0)): ?>
                                     <span class="badge badge-success">Active</span>
                                 <?php else: ?>
-                                    <span class="badge badge-muted">Deleted</span>
+                                    <span class="badge badge-muted">Inactive</span>
                                 <?php endif; ?>
                             </td>
                             <td class="actions-cell">

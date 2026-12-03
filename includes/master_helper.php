@@ -651,15 +651,9 @@ function masterAjaxListJson(array $config)
     $cityId       = (int) ($_POST['city_id'] ?? 0);
     $departmentId = (int) ($_POST['department_id'] ?? 0);
     $q            = trim((string) ($_POST['q'] ?? ''));
-    $recordStatus = strtolower(trim((string) ($_POST['record_status'] ?? 'active')));
-    if ($recordStatus === 'inactive') {
-        $recordStatus = 'deleted';
-    }
-    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
-        $recordStatus = 'active';
-    }
+    $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
 
-    // Only users with delete right can browse deleted / restore
+    // Only users with delete right can browse inactive / restore
     $canDelete = function_exists('canAccess') ? canAccess('masters', 'delete') : false;
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
@@ -668,7 +662,7 @@ function masterAjaxListJson(array $config)
     $where = [];
     if ($recordStatus === 'active') {
         $where[] = "t.status = 'active'";
-    } elseif ($recordStatus === 'deleted') {
+    } elseif ($recordStatus === 'inactive') {
         $where[] = "t.status = 'inactive'";
     }
     // 'all' → no status filter
@@ -831,7 +825,7 @@ function masterAjaxListJson(array $config)
                     $actions .= '<a href="' . htmlspecialchars($delUrl) . '" class="action-btn delete btn-delete" data-ajax="1" data-name="' . htmlspecialchars((string) $label) . '" title="Delete"><i class="fa-solid fa-trash"></i></a>';
                 }
             } else {
-                $actions .= '<span class="crm-status-badge is-deleted">Deleted</span>';
+                $actions .= '<span class="crm-status-badge is-deleted">Inactive</span>';
                 if ($canDelete) {
                     $actions .= '<a href="' . htmlspecialchars($restoreUrl) . '" class="action-btn restore btn-restore" data-ajax="1" data-name="' . htmlspecialchars((string) $label) . '" title="Restore"><i class="fa-solid fa-rotate-left"></i></a>';
                 }

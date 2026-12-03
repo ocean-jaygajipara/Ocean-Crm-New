@@ -1,0 +1,334 @@
+<?php
+/**
+ * Per-platform integration settings (UI aligned to platform mockups)
+ */
+require_once __DIR__ . '/../config/app.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/permission_helper.php';
+require_once __DIR__ . '/../includes/dbsync.php';
+require_once __DIR__ . '/../includes/third_party_helper.php';
+
+requireLogin();
+if (!isAdmin() && !canAccess('integrations', 'view')) {
+    header('Location: ' . app_url('dashboard.php'));
+    exit;
+}
+
+$platform = strtolower(trim((string) ($_GET['platform'] ?? $_POST['platform'] ?? '')));
+if (!thirdPartyIsValid($platform)) {
+    header('Location: ' . app_url('integrations/index.php'));
+    exit;
+}
+
+$conn = getDBConnection();
+syncDatabase($conn, false);
+$meta = thirdPartyCatalog()[$platform];
+$canEdit = isAdmin() || canAccess('integrations', 'edit');
+$toastMsg = '';
+$toastType = 'success';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_integration'])) {
+    if (!$canEdit) {
+        $toastMsg = 'You do not have permission to edit integrations.';
+        $toastType = 'error';
+    } else {
+        thirdPartyEnsureRow($conn, $platform);
+        $apiKey = $conn->real_escape_string(trim((string) ($_POST['api_key'] ?? '')));
+        $apiSecret = '';
+        $accessToken = '';
+        $interval = (int) ($_POST['import_interval'] ?? 15);
+        if ($interval < 5) {
+            $interval = 5;
+        }
+        if ($interval > 1440) {
+            $interval = 1440;
+        }
+        $updatedBy = (int) ($_SESSION['user_id'] ?? 0);
+        $extra = thirdPartyParseExtra((thirdPartyGetSettings($platform, $conn)['extra_config'] ?? ''));
+
+        if ($platform === 'tradeindia') {
+            $extra['userid'] = trim((string) ($_POST['userid'] ?? ''));
+            $extra['profile_id'] = trim((string) ($_POST['profile_id'] ?? ''));
+        }
+
+        if ($platform === 'facebook') {
+            // Keep existing tokens; Submit enables sync. OAuth button only marks connect intent.
+            if (trim((string) ($extra['verify_token'] ?? '')) === '') {
+                $extra['verify_token'] = thirdPartyRandomToken();
+            }
+            if (!empty($_POST['page_access_token'])) {
+                $extra['page_access_token'] = trim((string) $_POST['page_access_token']);
+            }
+            $accessToken = $conn->real_escape_string((string) ($extra['page_access_token'] ?? ''));
+        }
+
+        // Mockup has no checkboxes — Submit turns integration ON
+        $isEnabled = 1;
+        $autoImport = 1;
+
+        $extraJson = $conn->real_escape_string(json_encode($extra, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $ok = $conn->query(
+            "UPDATE third_party_integrations
+             SET api_key = '{$apiKey}',
+                 api_secret = '{$apiSecret}',
+                 access_token = '{$accessToken}',
+                 is_enabled = {$isEnabled},
+                 auto_import = {$autoImport},
+                 import_interval = {$interval},
+                 extra_config = '{$extraJson}',
+                 updated_by = {$updatedBy}
+             WHERE platform = '" . $conn->real_escape_string($platform) . "'"
+        );
+        $toastMsg = $ok ? $meta['label'] . ' settings saved.' : 'Failed to save settings.';
+        $toastType = $ok ? 'success' : 'error';
+    }
+}
+
+$settings = thirdPartyGetSettings($platform, $conn);
+$extra = thirdPartyParseExtra($settings['extra_config'] ?? '');
+$intervalVal = max(5, (int) ($settings['import_interval'] ?? 15));
+
+$pageTitle = $meta['label'] . ' Integration';
+$useSidebar = true;
+$sidebarMode = 'workspace';
+$sidebarActive = 'integrations_' . $platform;
+$extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
+$extraJs = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js'];
+require_once __DIR__ . '/../includes/header.php';
+?>
+
+<main class="dashboard-main">
+    <div class="page-toolbar flex-between">
+        <a href="<?php echo app_url('integrations/index.php'); ?>" class="back-link">
+            <i class="fa-solid fa-arrow-left"></i> Back to Integrations
+        </a>
+    </div>
+
+    <div class="form-page-card tp-mock-card">
+        <div class="form-page-header">
+            <div class="master-list-title">
+                <div class="master-list-icon" style="background:<?php echo htmlspecialchars($meta['color']); ?>;">
+                    <i class="fa-solid <?php echo htmlspecialchars($meta['icon']); ?>"></i>
+                </div>
+                <div>
+                    <h1><?php echo htmlspecialchars($meta['label']); ?> Integration</h1>
+                    <p><?php echo !empty($meta['coming_soon'])
+                        ? 'Facebook API integration is coming soon.'
+                        : ('Configure API details — leads import into Inquiry with source = ' . htmlspecialchars($meta['label'])); ?></p>
+                </div>
+            </div>
+        </div>
+
+        <form method="POST" class="employee-form tp-mock-form" autocomplete="off">
+            <input type="hidden" name="save_integration" value="1">
+            <input type="hidden" name="platform" value="<?php echo htmlspecialchars($platform); ?>">
+
+            <?php if ($platform === 'indiamart'): ?>
+                <div class="tp-row tp-row-3">
+                    <div class="form-group">
+                        <label for="platform_label">Platform</label>
+                        <input type="text" class="form-control" id="platform_label"
+                               value="IndiaMart" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="api_key">API Key</label>
+                        <input type="text" class="form-control" id="api_key" name="api_key"
+                               placeholder="IndiaMart API Key"
+                               value="<?php echo htmlspecialchars((string) ($settings['api_key'] ?? '')); ?>"
+                               <?php echo $canEdit ? '' : 'readonly'; ?>>
+                    </div>
+                    <div class="form-group">
+                        <label for="import_interval">API Run Time (In minutes)</label>
+                        <div class="tp-addon">
+                            <input type="number" class="form-control" id="import_interval" name="import_interval"
+                                   placeholder="IndiaMart API Run Time"
+                                   value="<?php echo $intervalVal; ?>" min="5" max="1440" step="5"
+                                   <?php echo $canEdit ? '' : 'readonly'; ?>>
+                            <span class="tp-addon-label">Minutes</span>
+                        </div>
+                    </div>
+                </div>
+
+            <?php elseif ($platform === 'tradeindia'): ?>
+                <div class="tp-row tp-row-3">
+                    <div class="form-group">
+                        <label for="platform_label">Platform</label>
+                        <input type="text" class="form-control" id="platform_label"
+                               value="TradeIndia" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="api_key">API Key</label>
+                        <input type="text" class="form-control" id="api_key" name="api_key"
+                               placeholder="TradeIndia API Key"
+                               value="<?php echo htmlspecialchars((string) ($settings['api_key'] ?? '')); ?>"
+                               <?php echo $canEdit ? '' : 'readonly'; ?>>
+                    </div>
+                    <div class="form-group">
+                        <label for="userid">User ID</label>
+                        <input type="text" class="form-control" id="userid" name="userid"
+                               placeholder="TradeIndia User ID"
+                               value="<?php echo htmlspecialchars((string) ($extra['userid'] ?? '')); ?>"
+                               <?php echo $canEdit ? '' : 'readonly'; ?>>
+                    </div>
+                </div>
+                <div class="tp-row tp-row-2">
+                    <div class="form-group">
+                        <label for="profile_id">Profile ID</label>
+                        <input type="text" class="form-control" id="profile_id" name="profile_id"
+                               placeholder="TradeIndia Profile ID"
+                               value="<?php echo htmlspecialchars((string) ($extra['profile_id'] ?? '')); ?>"
+                               <?php echo $canEdit ? '' : 'readonly'; ?>>
+                    </div>
+                    <div class="form-group">
+                        <label for="import_interval">API Run Time (in minutes)</label>
+                        <div class="tp-addon">
+                            <input type="number" class="form-control" id="import_interval" name="import_interval"
+                                   placeholder="TradeIndia API Run Time"
+                                   value="<?php echo $intervalVal; ?>" min="5" max="1440" step="5"
+                                   <?php echo $canEdit ? '' : 'readonly'; ?>>
+                            <span class="tp-addon-label">Minutes</span>
+                        </div>
+                    </div>
+                </div>
+
+            <?php else: ?>
+                <div class="tp-coming-soon">
+                    <div class="tp-coming-icon">
+                        <i class="fa-brands fa-facebook-f"></i>
+                    </div>
+                    <h2>Coming Soon</h2>
+                    <p>Facebook Lead Ads API integration will be available soon. Please check back later.</p>
+                    <a href="<?php echo app_url('integrations/index.php'); ?>" class="btn-secondary">
+                        <i class="fa-solid fa-arrow-left"></i> Back to Integrations
+                    </a>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($platform !== 'facebook' && $canEdit): ?>
+            <div class="tp-submit-wrap">
+                <button type="submit" class="tp-submit-btn">Submit</button>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($platform !== 'facebook' && (!empty($settings['last_imported_at']) || !empty($settings['last_error']))): ?>
+            <div class="form-group" style="margin-top:12px;">
+                <?php if (!empty($settings['last_imported_at'])): ?>
+                <div class="tp-info">
+                    <i class="fa-solid fa-clock"></i>
+                    Last sync: <strong><?php echo htmlspecialchars((string) $settings['last_imported_at']); ?></strong>
+                </div>
+                <?php endif; ?>
+                <?php if (!empty($settings['last_error'])): ?>
+                <div class="tp-err" style="margin-top:8px;">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <?php echo htmlspecialchars((string) $settings['last_error']); ?>
+                </div>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+        </form>
+    </div>
+</main>
+
+<style>
+.form-hint { display:block; margin-top:4px; font-size:12px; color:#64748b; }
+.tp-mock-card { background:#fff; }
+.tp-row {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.tp-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tp-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tp-addon {
+    display: flex;
+    align-items: stretch;
+}
+.tp-addon .form-control {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.tp-addon-label {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-left: 0;
+    border-radius: 0 10px 10px 0;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.tp-submit-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+}
+.tp-submit-btn {
+    appearance: none;
+    border: 0;
+    background: #22c55e;
+    color: #fff;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 10px 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    min-width: 120px;
+}
+.tp-submit-btn:hover { background: #16a34a; }
+.tp-coming-soon {
+    text-align: center;
+    padding: 36px 20px 28px;
+}
+.tp-coming-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 16px;
+    border-radius: 18px;
+    background: #1877f2;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+}
+.tp-coming-soon h2 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+}
+.tp-coming-soon p {
+    margin: 0 auto 20px;
+    max-width: 420px;
+    color: #64748b;
+    font-size: 14.5px;
+    line-height: 1.5;
+}
+.tp-info {
+    display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:10px;
+    background:#ecfeff; border:1px solid #a5f3fc; color:#0e7490; font-size:13.5px;
+}
+.tp-err {
+    display:inline-flex; align-items:flex-start; gap:8px; padding:10px 14px; border-radius:10px;
+    background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; font-size:13px;
+}
+@media (max-width: 900px) {
+    .tp-row-3, .tp-row-2 { grid-template-columns: 1fr; }
+}
+</style>
+
+<?php if ($toastMsg !== ''): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof toastr !== 'undefined') {
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 4500 };
+        toastr.<?php echo $toastType === 'error' ? 'error' : 'success'; ?>('<?php echo addslashes($toastMsg); ?>');
+    }
+});
+</script>
+<?php endif; ?>
+
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

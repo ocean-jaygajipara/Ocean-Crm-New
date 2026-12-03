@@ -221,9 +221,9 @@ $assignUsers = getInquiryUserOptions();
                     <div class="form-group crm-filter-item">
                         <label for="flt_record_status">Status</label>
                         <select id="flt_record_status" name="record_status" class="form-control js-select2 js-inq-filter">
-                            <option value="active" selected>Active</option>
-                            <option value="deleted">Deleted</option>
                             <option value="all">All</option>
+                            <option value="active" selected>Active</option>
+                            <option value="inactive">Inactive</option>
                         </select>
                     </div>
                 </div>

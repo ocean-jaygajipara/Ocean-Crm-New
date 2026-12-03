@@ -754,7 +754,7 @@
 
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Delete "' + delName + '"? This will soft-delete it. You can restore later from Deleted.',
+                    'Delete "' + delName + '"? This will soft-delete it. You can restore later from Inactive.',
                     function () { ajaxInquiryAction(delHref, 'Inquiry deleted.'); },
                     { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );

@@ -197,7 +197,9 @@
         { "name": "date_from", "type": "string", "required": false, "description": "YYYY-MM-DD" },
         { "name": "date_to", "type": "string", "required": false, "description": "YYYY-MM-DD" },
         { "name": "filter", "type": "string", "required": false, "allowed": ["today", "due_follow_up"] },
-        { "name": "status", "type": "string", "required": false, "allowed": ["active", "inactive", "all"], "description": "Default active. DB 1/0 → API active/inactive" }
+        { "name": "status", "type": "string", "required": false, "allowed": ["active", "inactive", "all"], "description": "Default active. DB 1/0 → API active/inactive" },
+        { "name": "page", "type": "integer", "required": false, "description": "Page number (default 1)" },
+        { "name": "per_page", "type": "integer", "required": false, "description": "Items per page (default 10, max 100)" }
       ],
       "request_example": {
         "search": "ravi",
@@ -212,6 +214,14 @@
         "message": "Inquiry list fetched successfully.",
         "data": {
           "total_count": 20,
+          "pagination": {
+            "current_page": 1,
+            "per_page": 10,
+            "total_records": 20,
+            "total_pages": 2,
+            "has_next_page": true,
+            "has_prev_page": false
+          },
           "inquiry_statuses": [
             {
               "id": 1,

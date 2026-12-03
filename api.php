@@ -609,6 +609,7 @@ if ($action === 'inquiry_list' || $action === 'inquiry/list') {
 
     apiJson(true, 'Inquiry list fetched successfully.', [
         'total_count'        => (int) ($result['total_count'] ?? 0),
+        'pagination'         => $result['pagination'] ?? [],
         'inquiry_statuses'   => $result['inquiry_statuses'] ?? [],
         'follow_up_statuses' => $result['follow_up_statuses'] ?? [],
         'source_of_inquiry'  => $result['source_of_inquiry'] ?? [],

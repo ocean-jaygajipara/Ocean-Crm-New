@@ -2210,6 +2210,16 @@ function inquiryApiList(array $input = [])
     $quickFilter = strtolower(trim((string) ($input['filter'] ?? '')));
     $dateFrom = trim((string) ($input['date_from'] ?? ''));
     $dateTo = trim((string) ($input['date_to'] ?? ''));
+    $currentPage = (int) ($input['page'] ?? ($input['current_page'] ?? 1));
+    if ($currentPage < 1) {
+        $currentPage = 1;
+    }
+    $perPage = (int) ($input['per_page'] ?? ($input['limit'] ?? 10));
+    if ($perPage < 1) {
+        $perPage = 10;
+    } elseif ($perPage > 100) {
+        $perPage = 100;
+    }
     // status = active | inactive | all  (alias: deleted → inactive, record_status)
     $recordStatus = apiNormalizeRecordStatusFilter($input['status'] ?? ($input['record_status'] ?? 'active'));
     $canDelete = canAccess('inquiry', 'delete');
@@ -2353,17 +2363,50 @@ function inquiryApiList(array $input = [])
     $fuStatusCounts = $fetchGroupedCounts('i.follow_up_status_id');
     $sourceCounts   = $fetchGroupedCounts('i.inquiry_source_id');
 
-    $listSql = 'SELECT i.* FROM inquiries i WHERE ' . $whereSql
-        . ' ORDER BY i.inquiry_date DESC, i.id DESC';
-
+    // Filtered list total for pagination (includes inquiry_status_id / follow_up_status_id / inquiry_source_id)
+    $totalRecords = 0;
+    $totalSql = 'SELECT COUNT(*) AS cnt FROM inquiries i WHERE ' . $whereSql;
     if ($listTypes !== '') {
-        $stmt = $conn->prepare($listSql);
-        $stmt->bind_param($listTypes, ...$listParams);
+        $tstmt = $conn->prepare($totalSql);
+        if ($tstmt) {
+            $tstmt->bind_param($listTypes, ...$listParams);
+            $tstmt->execute();
+            $tres = $tstmt->get_result();
+            if ($tres && ($trow = $tres->fetch_assoc())) {
+                $totalRecords = (int) ($trow['cnt'] ?? 0);
+            }
+            $tstmt->close();
+        }
+    } else {
+        $tres = $conn->query($totalSql);
+        if ($tres && ($trow = $tres->fetch_assoc())) {
+            $totalRecords = (int) ($trow['cnt'] ?? 0);
+        }
+    }
+
+    $totalPages = $totalRecords > 0 ? (int) ceil($totalRecords / $perPage) : 0;
+    $offset = ($currentPage - 1) * $perPage;
+    $pagination = [
+        'current_page'  => $currentPage,
+        'per_page'      => $perPage,
+        'total_records' => $totalRecords,
+        'total_pages'   => $totalPages,
+        'has_next_page' => $currentPage < $totalPages,
+        'has_prev_page' => $currentPage > 1 && $totalPages > 0,
+    ];
+
+    $listSql = 'SELECT i.* FROM inquiries i WHERE ' . $whereSql
+        . ' ORDER BY i.inquiry_date DESC, i.id DESC LIMIT ? OFFSET ?';
+    $pageTypes = $listTypes . 'ii';
+    $pageParams = array_merge($listParams, [$perPage, $offset]);
+
+    $stmt = $conn->prepare($listSql);
+    if ($stmt) {
+        $stmt->bind_param($pageTypes, ...$pageParams);
         $stmt->execute();
         $result = $stmt->get_result();
     } else {
-        $result = $conn->query($listSql);
-        $stmt = null;
+        $result = false;
     }
 
     if (!function_exists('getMasterNameMap')) {
@@ -2513,6 +2556,7 @@ function inquiryApiList(array $input = [])
         'error'              => '',
         'http'               => 200,
         'items'              => $items,
+        'pagination'         => $pagination,
         'inquiry_statuses'   => $inquiryStatuses,
         'follow_up_statuses' => $followUpStatuses,
         'source_of_inquiry'  => $inquirySources,

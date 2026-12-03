@@ -313,7 +313,7 @@ require_once __DIR__ . '/../includes/header.php';
         if ($viewAttachment !== ''):
             $attUrl = app_url('storage/attachments/inquiry/' . rawurlencode($viewAttachment));
             $attExt = strtolower(pathinfo($viewAttachment, PATHINFO_EXTENSION));
-            $isImage = in_array($attExt, ['jpg','jpeg','png','gif']);
+            $isImage = in_array($attExt, ['jpg','jpeg','png','gif','webp']);
         ?>
         <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
             <h2 class="crm-view-section-title"><i class="fa-solid fa-paperclip"></i> Attachment</h2>

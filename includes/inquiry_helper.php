@@ -35,6 +35,345 @@ function ensureInquiryTables($conn = null)
 }
 
 /**
+ * Allowed inquiry attachment extensions (lowercase).
+ */
+function inquiryAttachmentAllowedExtensions()
+{
+    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'rar'];
+}
+
+/**
+ * Absolute directory for inquiry attachments (created if missing).
+ */
+function inquiryAttachmentUploadDir()
+{
+    $dir = __DIR__ . '/../storage/attachments/inquiry/';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+/**
+ * Public full URL for an inquiry attachment filename (empty string if none).
+ */
+function inquiryAttachmentUrl($filename)
+{
+    $filename = basename(trim((string) $filename));
+    if ($filename === '') {
+        return '';
+    }
+    if (function_exists('app_full_url')) {
+        return app_full_url('storage/attachments/inquiry/' . $filename);
+    }
+    if (function_exists('app_url')) {
+        return app_url('storage/attachments/inquiry/' . $filename);
+    }
+    return '/storage/attachments/inquiry/' . rawurlencode($filename);
+}
+
+/**
+ * Remove a stored inquiry attachment file from disk if present.
+ */
+function inquiryDeleteAttachmentFile($filename)
+{
+    $filename = basename(trim((string) $filename));
+    if ($filename === '') {
+        return;
+    }
+    $path = inquiryAttachmentUploadDir() . $filename;
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}
+
+/**
+ * Map common MIME types to allowed attachment extensions (for base64/data-URI uploads).
+ */
+function inquiryAttachmentExtFromMime($mime)
+{
+    $map = [
+        'image/jpeg'                                                              => 'jpg',
+        'image/jpg'                                                               => 'jpg',
+        'image/pjpeg'                                                             => 'jpg',
+        'image/png'                                                               => 'png',
+        'image/gif'                                                               => 'gif',
+        'image/webp'                                                              => 'webp',
+        'application/pdf'                                                         => 'pdf',
+        'text/plain'                                                              => 'txt',
+        'text/csv'                                                                => 'csv',
+        'application/csv'                                                         => 'csv',
+        'application/msword'                                                      => 'doc',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+        'application/vnd.ms-excel'                                                => 'xls',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'       => 'xlsx',
+        'application/zip'                                                         => 'zip',
+        'application/x-zip-compressed'                                            => 'zip',
+        'application/x-rar-compressed'                                            => 'rar',
+        'application/vnd.rar'                                                     => 'rar',
+    ];
+    $mime = strtolower(trim((string) $mime));
+    return $map[$mime] ?? '';
+}
+
+/**
+ * Image extensions that are automatically optimized & converted to WebP.
+ */
+function inquiryAttachmentImageExtensions()
+{
+    return ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+}
+
+/**
+ * Convert a source image file (including large mobile/high-quality photos) to optimized WebP.
+ * Handles EXIF orientation, preserves PNG/GIF/WebP transparency, and caps max dimension at 1920px.
+ */
+function inquiryConvertImageToWebp($sourcePath, $destPath, $ext = '', $maxDim = 1920, $quality = 82)
+{
+    if (!function_exists('imagewebp') || !is_file($sourcePath)) {
+        return false;
+    }
+    $bytes = @file_get_contents($sourcePath);
+    if ($bytes === false || $bytes === '') {
+        return false;
+    }
+    // Give GD enough memory for high-megapixel phone/camera photos
+    @ini_set('memory_limit', '256M');
+    $src = @imagecreatefromstring($bytes);
+    unset($bytes);
+    if (!$src) {
+        return false;
+    }
+
+    // Fix EXIF orientation (portrait camera photos) before stripping metadata into WebP
+    $extLower = strtolower((string) $ext);
+    if (in_array($extLower, ['jpg', 'jpeg'], true) && function_exists('exif_read_data')) {
+        $exif = @exif_read_data($sourcePath);
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+        $angle = 0;
+        if ($orientation === 3) {
+            $angle = 180;
+        } elseif ($orientation === 6) {
+            $angle = -90;
+        } elseif ($orientation === 8) {
+            $angle = 90;
+        }
+        if ($angle !== 0 && function_exists('imagerotate')) {
+            $rotated = @imagerotate($src, $angle, 0);
+            if ($rotated) {
+                imagedestroy($src);
+                $src = $rotated;
+            }
+        }
+    }
+
+    $srcW = (int) imagesx($src);
+    $srcH = (int) imagesy($src);
+    if ($srcW <= 0 || $srcH <= 0) {
+        imagedestroy($src);
+        return false;
+    }
+
+    $dstW = $srcW;
+    $dstH = $srcH;
+    if ($maxDim > 0 && ($srcW > $maxDim || $srcH > $maxDim)) {
+        if ($srcW >= $srcH) {
+            $dstW = $maxDim;
+            $dstH = max(1, (int) round($srcH * ($maxDim / $srcW)));
+        } else {
+            $dstH = $maxDim;
+            $dstW = max(1, (int) round($srcW * ($maxDim / $srcH)));
+        }
+    }
+
+    // Resample onto a TrueColor RGBA canvas (also converts palette PNG/GIF so imagewebp never fails)
+    $dst = imagecreatetruecolor($dstW, $dstH);
+    if (!$dst) {
+        imagedestroy($src);
+        return false;
+    }
+    imagealphablending($dst, false);
+    imagesavealpha($dst, true);
+    $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+    imagefilledrectangle($dst, 0, 0, $dstW, $dstH, $transparent);
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+    imagedestroy($src);
+
+    $ok = @imagewebp($dst, $destPath, max(1, min(100, (int) $quality)));
+    imagedestroy($dst);
+    return $ok && is_file($destPath);
+}
+
+/**
+ * Save a validated upload source file into $uploadDir (converting images to .webp).
+ *
+ * @return array{ok:bool,filename:string,error:string}
+ */
+function inquiryStoreAttachmentSource($sourcePath, $ext, $uploadDir, $isUploadedFile = false)
+{
+    $ext = strtolower(trim((string) $ext));
+    $prefix = 'INQ_' . date('YmdHis') . '_' . mt_rand(1000, 9999);
+
+    if (in_array($ext, inquiryAttachmentImageExtensions(), true)) {
+        $webpName = $prefix . '.webp';
+        if (inquiryConvertImageToWebp($sourcePath, $uploadDir . $webpName, $ext)) {
+            if (!$isUploadedFile && is_file($sourcePath)) {
+                @unlink($sourcePath);
+            }
+            return ['ok' => true, 'filename' => $webpName, 'error' => ''];
+        }
+        // Fallback only if GD WebP isn't available or source was already an animated/special WebP
+        if (function_exists('imagewebp') && $ext !== 'webp') {
+            return ['ok' => false, 'filename' => '', 'error' => 'Invalid or corrupted image file.'];
+        }
+    }
+
+    $origName = $prefix . '.' . $ext;
+    $destPath = $uploadDir . $origName;
+    $saved = $isUploadedFile
+        ? move_uploaded_file($sourcePath, $destPath)
+        : @rename($sourcePath, $destPath);
+    if (!$saved && !$isUploadedFile) {
+        $saved = @copy($sourcePath, $destPath);
+        if (is_file($sourcePath)) {
+            @unlink($sourcePath);
+        }
+    }
+    if (!$saved || !is_file($destPath)) {
+        return ['ok' => false, 'filename' => '', 'error' => 'Failed to save uploaded attachment.'];
+    }
+    return ['ok' => true, 'filename' => $origName, 'error' => ''];
+}
+
+/**
+ * Process inquiry attachment upload (multipart $_FILES, base64 JSON, or remove_attachment).
+ * Images (jpg/jpeg/png/gif/webp) are automatically resized (max 1920px) & converted to WebP.
+ * Does NOT delete old_file until caller confirms saveInquiry() succeeded.
+ *
+ * @return array{ok:bool,error:string,has_change:bool,value:string,new_file:string,old_file:string}
+ */
+function inquiryPrepareAttachmentUpload(array $input, $fileInfo = null, ?array $existingRow = null)
+{
+    $allowed = inquiryAttachmentAllowedExtensions();
+    $uploadDir = inquiryAttachmentUploadDir();
+    $oldFile = trim((string) ($existingRow['attachment'] ?? ''));
+    $baseResult = [
+        'ok'         => true,
+        'error'      => '',
+        'has_change' => false,
+        'value'      => '',
+        'new_file'   => '',
+        'old_file'   => '',
+    ];
+
+    // 1. Multipart file upload ($_FILES['attachment'])
+    if (is_array($fileInfo) && isset($fileInfo['error']) && (int) $fileInfo['error'] !== UPLOAD_ERR_NO_FILE) {
+        $err = (int) $fileInfo['error'];
+        if ($err !== UPLOAD_ERR_OK) {
+            if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+                $baseResult['ok'] = false;
+                $baseResult['error'] = 'Attachment exceeds maximum upload size.';
+                return $baseResult;
+            }
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Attachment upload failed (error code ' . $err . ').';
+            return $baseResult;
+        }
+        $origName = (string) ($fileInfo['name'] ?? '');
+        $tmpName = (string) ($fileInfo['tmp_name'] ?? '');
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if ($ext === '' || !in_array($ext, $allowed, true)) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Invalid file type. Allowed: ' . implode(', ', $allowed);
+            return $baseResult;
+        }
+        if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Failed to save uploaded attachment.';
+            return $baseResult;
+        }
+        $stored = inquiryStoreAttachmentSource($tmpName, $ext, $uploadDir, true);
+        if (empty($stored['ok'])) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = (string) ($stored['error'] ?? 'Failed to save uploaded attachment.');
+            return $baseResult;
+        }
+        $baseResult['has_change'] = true;
+        $baseResult['value'] = $stored['filename'];
+        $baseResult['new_file'] = $stored['filename'];
+        $baseResult['old_file'] = $oldFile;
+        return $baseResult;
+    }
+
+    // 2. Explicit removal flag (edit only)
+    $removeRaw = $input['remove_attachment'] ?? '';
+    $shouldRemove = ($removeRaw === true || $removeRaw === 1 || in_array(strtolower(trim((string) $removeRaw)), ['1', 'true', 'yes', 'on'], true));
+    if ($shouldRemove && $existingRow !== null) {
+        $baseResult['has_change'] = true;
+        $baseResult['value'] = '';
+        $baseResult['old_file'] = $oldFile;
+        return $baseResult;
+    }
+
+    // 3. Base64 / data-URI upload via JSON API (attachment_base64 or data:... in attachment)
+    $b64Raw = trim((string) ($input['attachment_base64'] ?? ''));
+    if ($b64Raw === '' && isset($input['attachment']) && is_string($input['attachment']) && stripos(trim($input['attachment']), 'data:') === 0) {
+        $b64Raw = trim($input['attachment']);
+    }
+    if ($b64Raw !== '') {
+        $mimeExt = '';
+        if (preg_match('/^data:([^;]+);base64,(.*)$/is', $b64Raw, $m)) {
+            $mimeExt = inquiryAttachmentExtFromMime($m[1]);
+            $b64Payload = $m[2];
+        } else {
+            $b64Payload = $b64Raw;
+        }
+        $ext = strtolower(trim((string) ($input['attachment_ext'] ?? '')));
+        if ($ext === '' && !empty($input['attachment_name'])) {
+            $ext = strtolower(pathinfo((string) $input['attachment_name'], PATHINFO_EXTENSION));
+        }
+        if ($ext === '') {
+            $ext = $mimeExt;
+        }
+        if ($ext === '' || !in_array($ext, $allowed, true)) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Invalid file type. Allowed: ' . implode(', ', $allowed);
+            return $baseResult;
+        }
+        $b64Payload = preg_replace('/\s+/', '', (string) $b64Payload);
+        $binary = base64_decode($b64Payload, true);
+        if ($binary === false || $binary === '') {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Invalid base64 attachment data.';
+            return $baseResult;
+        }
+        $tmpFile = $uploadDir . '.tmp_' . uniqid('', true) . '.' . $ext;
+        if (@file_put_contents($tmpFile, $binary) === false) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Failed to save uploaded attachment.';
+            return $baseResult;
+        }
+        unset($binary);
+        $stored = inquiryStoreAttachmentSource($tmpFile, $ext, $uploadDir, false);
+        if (is_file($tmpFile)) {
+            @unlink($tmpFile);
+        }
+        if (empty($stored['ok'])) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = (string) ($stored['error'] ?? 'Failed to save uploaded attachment.');
+            return $baseResult;
+        }
+        $baseResult['has_change'] = true;
+        $baseResult['value'] = $stored['filename'];
+        $baseResult['new_file'] = $stored['filename'];
+        $baseResult['old_file'] = $oldFile;
+        return $baseResult;
+    }
+
+    return $baseResult;
+}
+
+/**
  * Active inquiry statuses: id => name
  */
 function getInquiryStatuses()
@@ -2050,6 +2389,8 @@ function inquiryApiList(array $input = [])
             $srcRow = $sourceRows[$sourceId] ?? null;
             $srcName = (string) ($sources[$sourceId] ?? ($srcRow['name'] ?? ''));
 
+            $attFile = trim((string) ($row['attachment'] ?? ''));
+
             $item = [
                 'id'                  => $id,
                 'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
@@ -2061,6 +2402,7 @@ function inquiryApiList(array $input = [])
                 'whatsapp'            => (string) ($row['whatsapp'] ?? ''),
                 'address'             => (string) ($row['address'] ?? ''),
                 'requirement_details' => (string) ($row['requirement_details'] ?? ''),
+                'attachment_url'      => inquiryAttachmentUrl($attFile),
                 'follow_up_date'      => (string) ($row['follow_up_date'] ?? ''),
                 'customer_id'         => (int) ($row['customer_id'] ?? 0),
                 'status'              => apiRecordStatusLabel($row['status'] ?? 0),

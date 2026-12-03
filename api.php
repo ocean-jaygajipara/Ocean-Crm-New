@@ -397,6 +397,12 @@ function apiBootstrapSession(array $userRow)
  */
 function apiNormalizeInquiryInput(array $input)
 {
+    if (isset($input['products']) && is_string($input['products'])) {
+        $decodedProducts = json_decode($input['products'], true);
+        if (is_array($decodedProducts)) {
+            $input['products'] = $decodedProducts;
+        }
+    }
     if (isset($input['products']) && is_array($input['products'])) {
         $pids = [];
         $qtys = [];
@@ -427,6 +433,7 @@ function apiInquiryPayload($inquiryId)
         return null;
     }
     $products = function_exists('getInquiryProducts') ? getInquiryProducts($inquiryId) : [];
+    $attachment = trim((string) ($row['attachment'] ?? ''));
     return [
         'id'                  => (int) ($row['id'] ?? 0),
         'inquiry_no'          => (string) ($row['inquiry_no'] ?? ''),
@@ -442,6 +449,7 @@ function apiInquiryPayload($inquiryId)
         'area_id'             => (int) ($row['area_id'] ?? 0),
         'address'             => (string) ($row['address'] ?? ''),
         'requirement_details' => (string) ($row['requirement_details'] ?? ''),
+        'attachment_url'      => function_exists('inquiryAttachmentUrl') ? inquiryAttachmentUrl($attachment) : '',
         'inquiry_status_id'   => (int) ($row['inquiry_status_id'] ?? 0),
         'follow_up_status_id' => (int) ($row['follow_up_status_id'] ?? 0),
         'inquiry_source_id'   => (int) ($row['inquiry_source_id'] ?? 0),
@@ -687,9 +695,29 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
         $input['created_by'] = $userId;
     }
 
+    $attRes = inquiryPrepareAttachmentUpload(
+        $input,
+        $_FILES['attachment'] ?? null,
+        $isEdit ? $existing : null
+    );
+    if (empty($attRes['ok'])) {
+        apiJson(false, (string) ($attRes['error'] ?? 'Invalid attachment.'), null, 422);
+    }
+    if (!empty($attRes['has_change'])) {
+        $input['attachment'] = (string) ($attRes['value'] ?? '');
+    } else {
+        unset($input['attachment']);
+    }
+
     $result = saveInquiry($input, $id, $userId);
     if (empty($result['ok'])) {
+        if (!empty($attRes['new_file'])) {
+            inquiryDeleteAttachmentFile($attRes['new_file']);
+        }
         apiJson(false, (string) ($result['error'] ?? 'Save failed.'), null, 422);
+    }
+    if (!empty($attRes['old_file'])) {
+        inquiryDeleteAttachmentFile($attRes['old_file']);
     }
 
     $savedId = (int) ($result['id'] ?? $id);

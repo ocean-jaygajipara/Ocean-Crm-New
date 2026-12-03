@@ -166,8 +166,193 @@
 
         syncEmptyState();
 
+        initInquiryAttachmentUpload();
+
         if (typeof window.autosize === 'function') {
             window.autosize($('#inquiryForm .autosize'));
         }
     });
+
+    function initInquiryAttachmentUpload() {
+        var wrap = document.getElementById('inqUploadWrap');
+        var input = document.getElementById('attachment');
+        var drop = document.getElementById('inqUploadDrop');
+        var preview = document.getElementById('inqUploadPreview');
+        var thumb = document.getElementById('inqUploadThumb');
+        var nameEl = document.getElementById('inqUploadName');
+        var subEl = document.getElementById('inqUploadSub');
+        var viewBtn = document.getElementById('inqUploadViewBtn');
+        var removeBtn = document.getElementById('inqUploadRemoveBtn');
+        var removeChk = document.getElementById('inqRemoveAttachment');
+        if (!wrap || !input || !drop || !preview || !thumb || !nameEl || !subEl || !removeBtn) {
+            return;
+        }
+
+        var allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'rar'];
+        var imgExts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+        var existingName = wrap.getAttribute('data-existing-name') || '';
+        var existingUrl = wrap.getAttribute('data-existing-url') || '';
+        var existingImg = wrap.getAttribute('data-existing-img') === '1';
+        var objectUrl = '';
+
+        function formatSize(bytes) {
+            if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(2) + ' MB';
+        }
+
+        function iconClassForExt(ext) {
+            if (ext === 'pdf') return 'fa-solid fa-file-pdf';
+            if (ext === 'doc' || ext === 'docx') return 'fa-solid fa-file-word';
+            if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') return 'fa-solid fa-file-excel';
+            if (ext === 'zip' || ext === 'rar') return 'fa-solid fa-file-zipper';
+            if (ext === 'txt') return 'fa-solid fa-file-lines';
+            return 'fa-solid fa-paperclip';
+        }
+
+        function revokeObjUrl() {
+            if (objectUrl && window.URL && typeof window.URL.revokeObjectURL === 'function') {
+                window.URL.revokeObjectURL(objectUrl);
+                objectUrl = '';
+            }
+        }
+
+        function showDrop() {
+            revokeObjUrl();
+            preview.classList.remove('is-marked-remove');
+            preview.setAttribute('hidden', '');
+            drop.removeAttribute('hidden');
+            if (viewBtn) viewBtn.setAttribute('hidden', '');
+        }
+
+        function showExisting() {
+            revokeObjUrl();
+            if (!existingName) {
+                showDrop();
+                return;
+            }
+            if (removeChk) removeChk.checked = false;
+            preview.classList.remove('is-marked-remove');
+            thumb.innerHTML = '';
+            if (existingImg && existingUrl) {
+                var img = document.createElement('img');
+                img.src = existingUrl;
+                img.alt = existingName;
+                thumb.appendChild(img);
+            } else {
+                var ext = (existingName.split('.').pop() || '').toLowerCase();
+                var ico = document.createElement('i');
+                ico.className = iconClassForExt(ext);
+                thumb.appendChild(ico);
+            }
+            nameEl.textContent = existingName;
+            nameEl.title = existingName;
+            subEl.textContent = 'Saved attachment';
+            if (viewBtn && existingUrl) {
+                viewBtn.href = existingUrl;
+                viewBtn.removeAttribute('hidden');
+            }
+            removeBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+            removeBtn.title = 'Remove file';
+            drop.setAttribute('hidden', '');
+            preview.removeAttribute('hidden');
+        }
+
+        function showSelectedFile(file) {
+            if (!file) {
+                showExisting();
+                return;
+            }
+            var ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (allowed.indexOf(ext) === -1) {
+                input.value = '';
+                if (window.toastr) {
+                    toastr.error('Invalid file type. Allowed: ' + allowed.join(', '));
+                }
+                showExisting();
+                return;
+            }
+            if (removeChk) removeChk.checked = false;
+            preview.classList.remove('is-marked-remove');
+            revokeObjUrl();
+            thumb.innerHTML = '';
+
+            var isImg = imgExts.indexOf(ext) !== -1;
+            if (isImg && window.URL && typeof window.URL.createObjectURL === 'function') {
+                objectUrl = window.URL.createObjectURL(file);
+                var img = document.createElement('img');
+                img.src = objectUrl;
+                img.alt = file.name;
+                thumb.appendChild(img);
+            } else {
+                var ico = document.createElement('i');
+                ico.className = iconClassForExt(ext);
+                thumb.appendChild(ico);
+            }
+
+            nameEl.textContent = file.name;
+            nameEl.title = file.name;
+            subEl.textContent = formatSize(file.size) + (isImg ? ' \u00B7 Auto WebP' : '');
+            if (viewBtn) viewBtn.setAttribute('hidden', '');
+            removeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            removeBtn.title = 'Clear selected file';
+            drop.setAttribute('hidden', '');
+            preview.removeAttribute('hidden');
+        }
+
+        input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (file) {
+                showSelectedFile(file);
+            } else {
+                showExisting();
+            }
+        });
+
+        removeBtn.addEventListener('click', function () {
+            if (input.files && input.files.length > 0) {
+                input.value = '';
+                showExisting();
+                return;
+            }
+            if (existingName && removeChk) {
+                removeChk.checked = !removeChk.checked;
+                if (removeChk.checked) {
+                    preview.classList.add('is-marked-remove');
+                    subEl.textContent = 'Will be removed on Update';
+                    removeBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+                    removeBtn.title = 'Undo remove';
+                } else {
+                    showExisting();
+                }
+            }
+        });
+
+        ['dragenter', 'dragover'].forEach(function (evName) {
+            drop.addEventListener(evName, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.add('is-dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (evName) {
+            drop.addEventListener(evName, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.remove('is-dragover');
+            });
+        });
+        drop.addEventListener('drop', function (e) {
+            var files = e.dataTransfer && e.dataTransfer.files;
+            if (!files || !files.length) return;
+            try {
+                var dt = new DataTransfer();
+                dt.items.add(files[0]);
+                input.files = dt.files;
+            } catch (err) {
+                // Fallback ignored on older browsers
+            }
+            showSelectedFile(files[0]);
+        });
+    }
 })();

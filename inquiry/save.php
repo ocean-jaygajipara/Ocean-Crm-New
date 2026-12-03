@@ -24,50 +24,35 @@ if ($id > 0) {
 }
 
 $userId = (int) ($_SESSION['user_id'] ?? 0);
+$existingRow = ($id > 0 && function_exists('getInquiryRow')) ? getInquiryRow($id) : null;
 
-$uploadDir = __DIR__ . '/../storage/attachments/inquiry/';
-if (!is_dir($uploadDir)) {
-    @mkdir($uploadDir, 0755, true);
+$attRes = inquiryPrepareAttachmentUpload($_POST, $_FILES['attachment'] ?? null, $existingRow);
+if (empty($attRes['ok'])) {
+    $_SESSION['inquiry_form_error'] = (string) ($attRes['error'] ?? 'Invalid attachment.');
+    $_SESSION['inquiry_form_flash'] = $_POST;
+    $back = $id > 0 ? app_url('inquiry/edit.php?id=' . $id) : app_url('inquiry/add.php');
+    header('Location: ' . $back);
+    exit;
 }
-
-if (!empty($_FILES['attachment']['name']) && $_FILES['attachment']['error'] === UPLOAD_ERR_OK) {
-    $ext = strtolower(pathinfo($_FILES['attachment']['name'], PATHINFO_EXTENSION));
-    $allowed = ['jpg','jpeg','png','gif','pdf','doc','docx','xls','xlsx','csv','txt','zip','rar'];
-    if (!in_array($ext, $allowed)) {
-        $_SESSION['inquiry_form_error'] = 'Invalid file type. Allowed: ' . implode(', ', $allowed);
-        $_SESSION['inquiry_form_flash'] = $_POST;
-        $back = $id > 0 ? app_url('inquiry/edit.php?id=' . $id) : app_url('inquiry/add.php');
-        header('Location: ' . $back);
-        exit;
-    }
-    $newName = 'INQ_' . date('YmdHis') . '_' . mt_rand(1000, 9999) . '.' . $ext;
-    if (move_uploaded_file($_FILES['attachment']['tmp_name'], $uploadDir . $newName)) {
-        if ($id > 0) {
-            $oldRow = function_exists('getInquiryRow') ? getInquiryRow($id) : null;
-            $oldFile = trim((string) ($oldRow['attachment'] ?? ''));
-            if ($oldFile !== '' && is_file($uploadDir . $oldFile)) {
-                @unlink($uploadDir . $oldFile);
-            }
-        }
-        $_POST['attachment'] = $newName;
-    }
-} elseif (!empty($_POST['remove_attachment']) && $id > 0) {
-    $oldRow = function_exists('getInquiryRow') ? getInquiryRow($id) : null;
-    $oldFile = trim((string) ($oldRow['attachment'] ?? ''));
-    if ($oldFile !== '' && is_file($uploadDir . $oldFile)) {
-        @unlink($uploadDir . $oldFile);
-    }
-    $_POST['attachment'] = '';
+if (!empty($attRes['has_change'])) {
+    $_POST['attachment'] = (string) ($attRes['value'] ?? '');
 } else {
     unset($_POST['attachment']);
 }
 
 $result = saveInquiry($_POST, $id, $userId);
 if (!empty($result['ok'])) {
+    if (!empty($attRes['old_file'])) {
+        inquiryDeleteAttachmentFile($attRes['old_file']);
+    }
     unset($_SESSION['inquiry_form_flash'], $_SESSION['inquiry_form_error']);
     $msg = $id > 0 ? 'updated' : 'added';
     header('Location: ' . app_url('inquiry/index.php?msg=' . $msg));
     exit;
+}
+
+if (!empty($attRes['new_file'])) {
+    inquiryDeleteAttachmentFile($attRes['new_file']);
 }
 
 $_SESSION['inquiry_form_error'] = (string) ($result['error'] ?? 'Save failed');

@@ -13653,3 +13653,183 @@ body.confirm-modal-open .select2-container--open {
     font-size: 12px;
     white-space: nowrap;
 }
+
+/* ===== Inquiry Attachment Upload Card ===== */
+.inq-upload-wrap {
+    position: relative;
+}
+.inq-upload-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.inq-upload-drop {
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    margin: 0 !important;
+    padding: 7px 10px;
+    background: #f8fafc;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    font-weight: 500 !important;
+}
+.inq-upload-drop:hover,
+.inq-upload-drop.is-dragover {
+    border-color: #e08a0a;
+    background: #fff9f0;
+    box-shadow: 0 0 0 3px rgba(224, 138, 10, 0.12);
+}
+.inq-upload-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: #fff3e0;
+    color: #e08a0a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+.inq-upload-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.25;
+}
+.inq-upload-text strong {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+}
+.inq-upload-text small {
+    font-size: 11px;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.inq-upload-browse {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #c77708;
+    background: #ffffff;
+    border: 1px solid #f5d099;
+    padding: 4px 10px;
+    border-radius: 7px;
+    flex-shrink: 0;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.inq-upload-drop:hover .inq-upload-browse {
+    background: #e08a0a;
+    border-color: #e08a0a;
+    color: #ffffff;
+}
+.inq-upload-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 10px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+}
+.inq-upload-preview.is-marked-remove {
+    background: #fef2f2;
+    border-color: #fca5a5;
+}
+.inq-upload-preview.is-marked-remove .inq-upload-name {
+    text-decoration: line-through;
+    color: #991b1b;
+}
+.inq-upload-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: #f1f5f9;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    font-size: 15px;
+}
+.inq-upload-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.inq-upload-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    line-height: 1.25;
+}
+.inq-upload-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.inq-upload-sub {
+    font-size: 11px;
+    color: #64748b;
+}
+.inq-upload-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.inq-upload-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+    margin: 0 !important;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+.inq-upload-btn.is-view:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #2563eb;
+}
+.inq-upload-btn.is-change:hover {
+    background: #fff9f0;
+    border-color: #f5d099;
+    color: #e08a0a;
+}
+.inq-upload-btn.is-remove:hover {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+.inq-upload-drop[hidden],
+.inq-upload-preview[hidden],
+.inq-upload-btn[hidden] {
+    display: none !important;
+}

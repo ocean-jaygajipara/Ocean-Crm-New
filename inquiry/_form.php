@@ -288,18 +288,66 @@ if (!isset($canEditCreatedBy)) {
                         <label for="attachment">Attachment</label>
                         <?php
                         $existingAttachment = trim((string) ($row['attachment'] ?? ''));
-                        if ($existingAttachment !== ''):
+                        $hasExistingAtt = $isEdit && $existingAttachment !== '';
+                        $existingAttUrl = $hasExistingAtt ? app_url('storage/attachments/inquiry/' . rawurlencode($existingAttachment)) : '';
+                        $existingExt = $hasExistingAtt ? strtolower(pathinfo($existingAttachment, PATHINFO_EXTENSION)) : '';
+                        $existingIsImg = $hasExistingAtt && in_array($existingExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
                         ?>
-                            <div class="inq-existing-attachment" style="margin-bottom:6px;">
-                                <a href="<?php echo app_url('storage/attachments/inquiry/' . rawurlencode($existingAttachment)); ?>" target="_blank" class="btn-sm btn-primary" style="display:inline-flex;align-items:center;gap:4px;">
-                                    <i class="fa-solid fa-paperclip"></i> <?php echo htmlspecialchars($existingAttachment); ?>
-                                </a>
-                                <label style="margin-left:8px;font-weight:normal;cursor:pointer;">
-                                    <input type="checkbox" name="remove_attachment" value="1"> Remove
-                                </label>
+                        <div class="inq-upload-wrap<?php echo $hasExistingAtt ? ' has-file' : ''; ?>"
+                             id="inqUploadWrap"
+                             data-existing-name="<?php echo htmlspecialchars($existingAttachment); ?>"
+                             data-existing-url="<?php echo htmlspecialchars($existingAttUrl); ?>"
+                             data-existing-img="<?php echo $existingIsImg ? '1' : '0'; ?>">
+                            <input type="file"
+                                   id="attachment"
+                                   name="attachment"
+                                   class="inq-upload-input"
+                                   accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar">
+                            <input type="checkbox" id="inqRemoveAttachment" name="remove_attachment" value="1" hidden>
+
+                            <label for="attachment" class="inq-upload-drop" id="inqUploadDrop" <?php echo $hasExistingAtt ? 'hidden' : ''; ?>>
+                                <span class="inq-upload-ico"><i class="fa-solid fa-cloud-arrow-up"></i></span>
+                                <span class="inq-upload-text">
+                                    <strong>Choose or drop file</strong>
+                                    <small>Images → WebP &middot; PDF, Doc, XLS, ZIP</small>
+                                </span>
+                                <span class="inq-upload-browse">Browse</span>
+                            </label>
+
+                            <div class="inq-upload-preview" id="inqUploadPreview" <?php echo $hasExistingAtt ? '' : 'hidden'; ?>>
+                                <div class="inq-upload-thumb" id="inqUploadThumb">
+                                    <?php if ($hasExistingAtt && $existingIsImg): ?>
+                                        <img src="<?php echo htmlspecialchars($existingAttUrl); ?>" alt="Attachment">
+                                    <?php else: ?>
+                                        <i class="fa-solid fa-paperclip"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="inq-upload-meta">
+                                    <span class="inq-upload-name" id="inqUploadName" title="<?php echo htmlspecialchars($existingAttachment); ?>">
+                                        <?php echo htmlspecialchars($existingAttachment); ?>
+                                    </span>
+                                    <span class="inq-upload-sub" id="inqUploadSub">
+                                        <?php echo $hasExistingAtt ? 'Saved attachment' : ''; ?>
+                                    </span>
+                                </div>
+                                <div class="inq-upload-btns">
+                                    <a href="<?php echo htmlspecialchars($existingAttUrl !== '' ? $existingAttUrl : '#'); ?>"
+                                       target="_blank"
+                                       class="inq-upload-btn is-view"
+                                       id="inqUploadViewBtn"
+                                       title="View file"
+                                       <?php echo $hasExistingAtt ? '' : 'hidden'; ?>>
+                                        <i class="fa-solid fa-eye"></i>
+                                    </a>
+                                    <label for="attachment" class="inq-upload-btn is-change" title="Replace file">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </label>
+                                    <button type="button" class="inq-upload-btn is-remove" id="inqUploadRemoveBtn" title="Remove file">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </div>
                             </div>
-                        <?php endif; ?>
-                        <input type="file" id="attachment" name="attachment" class="form-control">
+                        </div>
                     </div>
                 </div>
 

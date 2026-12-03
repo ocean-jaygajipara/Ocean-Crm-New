@@ -1,4 +1,4 @@
-﻿================================================================================
+================================================================================
   OCEAN CRM — API DOCUMENTATION
 ================================================================================
 
@@ -317,6 +317,7 @@ RESPONSE (proper format)
           "whatsapp": "9876543210",
           "address": "Ahmedabad",
           "requirement_details": "Need quotation",
+          "attachment_url": "http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp",
           "follow_up_date": "",
           "customer_id": 0,
           "status": "active",
@@ -399,6 +400,14 @@ REQUEST PARAMETERS
   area_id               integer   No
   address               string    No
   requirement_details   string    No
+  attachment            file|str  No         File upload via multipart/form-data (key: attachment),
+                                             or data-URI ("data:image/png;base64,...") in JSON.
+                                             Images (jpg/jpeg/png/gif/webp) auto-convert to .webp (max 1920px).
+                                             Allowed: jpg, jpeg, png, gif, webp, pdf, doc, docx, xls, xlsx, csv, txt, zip, rar
+  attachment_base64     string    No         Base64 file data (JSON upload alternative to multipart file)
+  attachment_name       string    No         Original filename (e.g. "quote.pdf") for raw attachment_base64
+  attachment_ext        string    No         File extension (e.g. "pdf") if attachment_name omitted
+  remove_attachment     bool|int  No         EDIT only: 1 / true to delete existing attachment
   inquiry_status_id     integer   No         Default master status if empty
   follow_up_status_id   integer   No
   inquiry_source_id     integer   No         Default master source if empty
@@ -481,6 +490,7 @@ RESPONSE PARAMETERS (Success — HTTP 200)
   data.area_id                   integer
   data.address                   string
   data.requirement_details       string
+  data.attachment_url            string    Full public URL (empty if none)
   data.inquiry_status_id         integer
   data.follow_up_status_id       integer
   data.inquiry_source_id         integer
@@ -510,6 +520,7 @@ RESPONSE PARAMETERS (Success — HTTP 200)
       "area_id": 0,
       "address": "Ahmedabad",
       "requirement_details": "Need quotation",
+      "attachment_url": "http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp",
       "inquiry_status_id": 1,
       "follow_up_status_id": 0,
       "inquiry_source_id": 1,

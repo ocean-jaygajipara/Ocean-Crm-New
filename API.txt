@@ -264,14 +264,16 @@ RESPONSE (proper format)
           "name": "New",
           "code": "NEW",
           "color": "#3B82F6",
-          "is_default": 1
+          "is_default": 1,
+          "count": 12
         },
         {
           "id": 2,
           "name": "In Progress",
           "code": "IP",
           "color": "#F59E0B",
-          "is_default": 0
+          "is_default": 0,
+          "count": 8
         }
       ],
       "follow_up_statuses": [
@@ -280,14 +282,16 @@ RESPONSE (proper format)
           "name": "Pending",
           "code": "PENDING",
           "color": "#EF4444",
-          "is_default": 1
+          "is_default": 1,
+          "count": 15
         },
         {
           "id": 2,
           "name": "Done",
           "code": "DONE",
           "color": "#22C55E",
-          "is_default": 0
+          "is_default": 0,
+          "count": 5
         }
       ],
       "source_of_inquiry": [
@@ -296,14 +300,16 @@ RESPONSE (proper format)
           "name": "Website",
           "code": "WEB",
           "color": "#6366F1",
-          "is_default": 1
+          "is_default": 1,
+          "count": 14
         },
         {
           "id": 2,
           "name": "Referral",
           "code": "REF",
           "color": "#14B8A6",
-          "is_default": 0
+          "is_default": 0,
+          "count": 6
         }
       ],
       "items": [

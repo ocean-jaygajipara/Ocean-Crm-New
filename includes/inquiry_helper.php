@@ -2320,29 +2320,38 @@ function inquiryApiList(array $input = [])
     }
     $whereSql = implode(' AND ', $listWhere);
 
-    // Inquiry status-wise counts
-    $statusCounts = [];
-    $countSql = 'SELECT i.inquiry_status_id, COUNT(*) AS cnt
-                 FROM inquiries i
-                 WHERE ' . $whereBaseSql . '
-                 GROUP BY i.inquiry_status_id';
-    if ($typesBase !== '') {
-        $cstmt = $conn->prepare($countSql);
-        $cstmt->bind_param($typesBase, ...$paramsBase);
-        $cstmt->execute();
-        $cres = $cstmt->get_result();
-        while ($crow = $cres->fetch_assoc()) {
-            $statusCounts[(int) ($crow['inquiry_status_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
-        }
-        $cstmt->close();
-    } else {
-        $cres = $conn->query($countSql);
-        if ($cres) {
-            while ($crow = $cres->fetch_assoc()) {
-                $statusCounts[(int) ($crow['inquiry_status_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+    // Status / follow-up status / source counts (grouped from base filters)
+    $fetchGroupedCounts = static function ($colExpr) use ($conn, $whereBaseSql, $typesBase, $paramsBase) {
+        $map = [];
+        $sql = 'SELECT ' . $colExpr . ' AS grp_id, COUNT(*) AS cnt
+                FROM inquiries i
+                WHERE ' . $whereBaseSql . '
+                GROUP BY ' . $colExpr;
+        if ($typesBase !== '') {
+            $cstmt = $conn->prepare($sql);
+            if ($cstmt) {
+                $cstmt->bind_param($typesBase, ...$paramsBase);
+                $cstmt->execute();
+                $cres = $cstmt->get_result();
+                while ($crow = $cres->fetch_assoc()) {
+                    $map[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+                }
+                $cstmt->close();
+            }
+        } else {
+            $cres = $conn->query($sql);
+            if ($cres) {
+                while ($crow = $cres->fetch_assoc()) {
+                    $map[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+                }
             }
         }
-    }
+        return $map;
+    };
+
+    $statusCounts   = $fetchGroupedCounts('i.inquiry_status_id');
+    $fuStatusCounts = $fetchGroupedCounts('i.follow_up_status_id');
+    $sourceCounts   = $fetchGroupedCounts('i.inquiry_source_id');
 
     $listSql = 'SELECT i.* FROM inquiries i WHERE ' . $whereSql
         . ' ORDER BY i.inquiry_date DESC, i.id DESC';
@@ -2459,13 +2468,15 @@ function inquiryApiList(array $input = [])
     $totalAllStatuses = 0;
     foreach ($inqStatusRows as $sr) {
         $sid = (int) ($sr['id'] ?? 0);
-        $totalAllStatuses += (int) ($statusCounts[$sid] ?? 0);
+        $cnt = (int) ($statusCounts[$sid] ?? 0);
+        $totalAllStatuses += $cnt;
         $inquiryStatuses[] = [
             'id'         => $sid,
             'name'       => (string) ($sr['name'] ?? ''),
             'code'       => (string) ($sr['code'] ?? ''),
             'color'      => (string) ($sr['color'] ?? ''),
             'is_default' => (int) ($sr['is_default'] ?? 0),
+            'count'      => $cnt,
         ];
     }
 
@@ -2479,6 +2490,7 @@ function inquiryApiList(array $input = [])
             'code'       => (string) ($fr['code'] ?? ''),
             'color'      => (string) ($fr['color'] ?? ''),
             'is_default' => (int) ($fr['is_default'] ?? 0),
+            'count'      => (int) ($fuStatusCounts[$fid] ?? 0),
         ];
     }
 
@@ -2492,6 +2504,7 @@ function inquiryApiList(array $input = [])
             'code'       => (string) ($sr['code'] ?? ''),
             'color'      => (string) ($sr['color'] ?? ''),
             'is_default' => (int) ($sr['is_default'] ?? 0),
+            'count'      => (int) ($sourceCounts[$srcId] ?? 0),
         ];
     }
 

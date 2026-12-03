@@ -735,14 +735,6 @@ function masterAjaxListJson(array $config)
         $productId = (int) ($_POST['product_id'] ?? 0);
         if ($productId > 0) {
             $where[] = 't.product_id = ' . (int) $productId;
-        }
-        if ($q !== '') {
-            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
-        }
-    } elseif ($key === 'product_variants') {
-        $productId = (int) ($_POST['product_id'] ?? 0);
-        if ($productId > 0) {
-            $where[] = 't.product_id = ' . (int) $productId;
         } elseif ($productCategoryId > 0) {
             $prodIds = getMasterIdsByParent('products', 'product_category_id', $productCategoryId);
             $where[] = masterInClause('t.product_id', $prodIds);

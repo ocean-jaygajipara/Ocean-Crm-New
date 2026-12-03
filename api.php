@@ -363,6 +363,74 @@ function apiAuthUser($required = true)
     return $row;
 }
 
+/**
+ * Resolve which app_role_permissions.role_id to use for permission checks.
+ * Admin account + Role: sales_person header → Sales role matrix (not full bypass).
+ */
+function apiResolveAppPermissionRoleId(array $authUser)
+{
+    $effectiveRole = (string) ($authUser['_effective_role'] ?? 'sales_person');
+    $userRoleId = (int) ($authUser['role_id'] ?? 0);
+
+    if ($effectiveRole === 'admin') {
+        return 0; // Admin matrix / full access
+    }
+
+    if ($userRoleId > 0) {
+        return $userRoleId;
+    }
+
+    // Admin token scoped as sales_person → use Sales Person role permissions
+    require_once __DIR__ . '/includes/app_permission_helper.php';
+    $conn = getDBConnection();
+    $res = $conn->query(
+        "SELECT id FROM roles WHERE status = 'active' AND (code = 'SALES' OR name = 'Sales Person') ORDER BY id ASC LIMIT 1"
+    );
+    $row = $res ? $res->fetch_assoc() : null;
+    return $row ? (int) $row['id'] : 1;
+}
+
+function apiHasAppPermission(array $authUser, string $module, string $action)
+{
+    $effectiveRole = (string) ($authUser['_effective_role'] ?? 'sales_person');
+    // True admin (no Role override) → allow all
+    if ($effectiveRole === 'admin' && (int) ($authUser['role_id'] ?? 0) <= 0) {
+        return true;
+    }
+
+    $targetRoleId = apiResolveAppPermissionRoleId($authUser);
+    if ($targetRoleId < 0) {
+        return false;
+    }
+    // role_id 0 only when effective admin — already returned true above
+    if ($targetRoleId === 0) {
+        return true;
+    }
+
+    require_once __DIR__ . '/includes/app_permission_helper.php';
+    $conn = getDBConnection();
+    if (!dbTableExists($conn, 'app_role_permissions')) {
+        return false;
+    }
+    $chk = $conn->query('SELECT COUNT(*) AS c FROM app_role_permissions WHERE role_id = ' . (int) $targetRoleId);
+    $cnt = $chk ? (int) ($chk->fetch_assoc()['c'] ?? 0) : 0;
+    if ($cnt === 0) {
+        return false;
+    }
+
+    $matrix = getAppRolePermissionMatrix($targetRoleId);
+    return isset($matrix[$module]) && !empty($matrix[$module][$action]);
+}
+
+function apiCheckAppPermission(array $authUser, string $module, string $action)
+{
+    if (!apiHasAppPermission($authUser, $module, $action)) {
+        $moduleLabel = str_replace('_', ' ', $module);
+        apiJson(false, 'You do not have ' . $action . ' permission for ' . $moduleLabel . '.', null, 403);
+    }
+    return true;
+}
+
 function apiLoadRoleMeta($roleId)
 {
     $roleId = (int) $roleId;
@@ -716,6 +784,19 @@ function apiHandleProductList($mode, array $input)
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
 
+    if ($mode === 'subcategory') {
+        apiCheckAppPermission($authUser, 'product_subcategory', 'view');
+    } elseif ($mode === 'product') {
+        if (
+            !apiHasAppPermission($authUser, 'product_category', 'view')
+            && !apiHasAppPermission($authUser, 'product_subcategory', 'view')
+        ) {
+            apiCheckAppPermission($authUser, 'product_category', 'view');
+        }
+    } else {
+        apiCheckAppPermission($authUser, 'product_category', 'view');
+    }
+
     require_once __DIR__ . '/includes/product_api_helper.php';
     if (function_exists('ensureMasterTables')) {
         require_once __DIR__ . '/includes/master_helper.php';
@@ -739,6 +820,7 @@ function apiHandleInquiryMasterList(array $routeCfg, array $input)
 {
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
+    apiCheckAppPermission($authUser, 'inquiry', 'view');
 
     require_once __DIR__ . '/includes/inquiry_helper.php';
     ensureInquiryTables();
@@ -756,6 +838,7 @@ function apiHandleInquiryList(array $input)
 {
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
+    apiCheckAppPermission($authUser, 'inquiry', 'view');
 
     require_once __DIR__ . '/includes/inquiry_helper.php';
     ensureInquiryTables();
@@ -792,8 +875,11 @@ function apiHandleInquiryAddEdit(array $input)
     $input = apiNormalizeInquiryInput($input);
 
     // ADD  : id null/empty/0  AND  (inquiry_no blank OR new number)
-    // EDIT : id + inquiry_no  BANNE ek sathe required, same row match
+    // EDIT : id + inquiry_no both required together, must match same row
     $rawId = array_key_exists('id', $input) ? $input['id'] : null;
+
+    $isEdit = ($rawId !== null && $rawId !== '' && $rawId !== false && (int) $rawId > 0);
+    apiCheckAppPermission($authUser, 'inquiry', $isEdit ? 'update' : 'add');
     if ($rawId === null || $rawId === '' || $rawId === false) {
         $id = 0;
     } else {
@@ -807,9 +893,9 @@ function apiHandleInquiryAddEdit(array $input)
     $hasId = $id > 0;
     $hasNo = $inquiryNoIn !== '';
 
-    // Edit mate banne ek sathe j — ek j hoy to error
+    // Edit requires both together — if only one is provided, return error
     if ($hasId xor $hasNo) {
-        apiJson(false, 'Edit mate id ane inquiry_no banne ek sathe moklva. Add mate banne khali / null rakho.', [
+        apiJson(false, 'For editing, both id and inquiry_no are required together. For adding, leave both empty or null.', [
             'id'         => $hasId ? $id : null,
             'inquiry_no' => $hasNo ? $inquiryNoIn : null,
             'hint'       => [
@@ -829,7 +915,7 @@ function apiHandleInquiryAddEdit(array $input)
         }
         $existingNo = trim((string) ($existing['inquiry_no'] ?? ''));
         if (strcasecmp($existingNo, $inquiryNoIn) !== 0) {
-            apiJson(false, 'id ane inquiry_no same inquiry na nathi (match nathi thatu).', [
+            apiJson(false, 'The provided id and inquiry_no do not match the same inquiry.', [
                 'id'                  => $id,
                 'inquiry_no'          => $inquiryNoIn,
                 'expected_inquiry_no' => $existingNo,
@@ -908,6 +994,67 @@ function apiHandleInquiryAddEdit(array $input)
     );
 }
 
+/** POST /api/inquiry/delete — Soft-delete an inquiry. */
+function apiHandleInquiryDelete(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    apiCheckAppPermission($authUser, 'inquiry', 'delete');
+
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
+
+    $id = (int) ($input['id'] ?? 0);
+    if ($id <= 0) {
+        apiJson(false, 'Inquiry id is required.', null, 422);
+    }
+
+    $existing = getInquiryRow($id);
+    if (!$existing || !dbIsStatusActive($existing['status'] ?? 0)) {
+        apiJson(false, 'Inquiry not found.', null, 404);
+    }
+
+    if (!softDeleteInquiry($id)) {
+        apiJson(false, 'Failed to delete inquiry.', null, 500);
+    }
+
+    apiJson(true, 'Inquiry deleted successfully.');
+}
+
+/** POST /api/inquiry/restore — Restore a soft-deleted inquiry. */
+function apiHandleInquiryRestore(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    $effectiveRole = (string) ($authUser['_effective_role'] ?? 'sales_person');
+    if ($effectiveRole !== 'admin') {
+        apiJson(false, 'Only admin can restore inquiries.', null, 403);
+    }
+
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
+
+    $id = (int) ($input['id'] ?? 0);
+    if ($id <= 0) {
+        apiJson(false, 'Inquiry id is required.', null, 422);
+    }
+
+    if (!restoreInquiry($id)) {
+        apiJson(false, 'Inquiry not found or already active.', null, 404);
+    }
+
+    apiJson(true, 'Inquiry restored successfully.');
+}
+
 /* ==========================================================================
  * 6. Central Router Dispatch
  * ========================================================================== */
@@ -981,6 +1128,16 @@ switch ($action) {
     case 'inquiry_add_edit':
     case 'inquiry/add_edit':
         apiHandleInquiryAddEdit($input);
+        break;
+
+    case 'inquiry_delete':
+    case 'inquiry/delete':
+        apiHandleInquiryDelete($input);
+        break;
+
+    case 'inquiry_restore':
+    case 'inquiry/restore':
+        apiHandleInquiryRestore($input);
         break;
 
     default:

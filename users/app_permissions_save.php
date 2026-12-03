@@ -16,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $roleId = (int) ($_POST['role_id'] ?? 0);
 $userId = (int) ($_POST['user_id'] ?? 0);
+$saveAction = strtolower(trim((string) ($_POST['save_action'] ?? 'save_back')));
+if (!in_array($saveAction, ['save', 'save_back'], true)) {
+    $saveAction = 'save_back';
+}
 $raw = $_POST['perms'] ?? [];
 if (!is_array($raw)) {
     $raw = [];
@@ -38,6 +42,12 @@ if (!$result['ok']) {
     header('Location: ' . app_url('users/app_permissions.php?' . $q . '&msg=error&err=' . rawurlencode($result['error'] ?? 'Save failed.')));
     exit;
 }
+
+if ($saveAction === 'save') {
+    header('Location: ' . app_url('users/app_permissions.php?' . $q . '&msg=saved'));
+    exit;
+}
+
 header('Location: ' . app_url('users/index.php?msg=app_perms'));
 exit;
 

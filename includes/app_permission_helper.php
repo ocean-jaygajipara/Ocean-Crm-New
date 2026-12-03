@@ -1,7 +1,7 @@
 <?php
 /**
  * Mobile App Role Permissions Helper
- * Modules: inquiry, follow_ups, customers, masters
+ * Modules: inquiry, follow_ups, customers, product_category, product_subcategory
  * Actions: add, view, update, delete, restore, personal_data, all_data
  */
 
@@ -26,10 +26,20 @@ function getAppPermissionModules()
             'label' => 'Customers',
             'icon'  => 'fa-users',
         ],
-        'masters' => [
-            'key'   => 'masters',
-            'label' => 'Products / Masters',
-            'icon'  => 'fa-database',
+        'product_category' => [
+            'key'   => 'product_category',
+            'label' => 'Product Category',
+            'icon'  => 'fa-layer-group',
+        ],
+        'product_subcategory' => [
+            'key'   => 'product_subcategory',
+            'label' => 'Product Sub Category',
+            'icon'  => 'fa-sitemap',
+        ],
+        'product' => [
+            'key'   => 'product',
+            'label' => 'Product',
+            'icon'  => 'fa-box',
         ],
     ];
 }
@@ -122,7 +132,11 @@ function ensureAppDefaultPermissions($conn = null)
                     'add' => 1, 'view' => 1, 'update' => 1, 'delete' => 0,
                     'restore' => 0, 'personal_data' => 1, 'all_data' => 0,
                 ],
-                'masters' => [
+                'product_category' => [
+                    'add' => 0, 'view' => 1, 'update' => 0, 'delete' => 0,
+                    'restore' => 0, 'personal_data' => 0, 'all_data' => 1,
+                ],
+                'product_subcategory' => [
                     'add' => 0, 'view' => 1, 'update' => 0, 'delete' => 0,
                     'restore' => 0, 'personal_data' => 0, 'all_data' => 1,
                 ],
@@ -166,9 +180,9 @@ function getAppRolePermissionMatrix($roleId)
     ensureAppPermissionTables();
 
     $matrix = [];
-    $empty = appDefaultFlags(false);
     foreach (getAppPermissionModules() as $key => $mod) {
-        $matrix[$key] = $empty;
+        // Fresh array per module (avoid shared-reference bugs)
+        $matrix[$key] = appDefaultFlags(false);
     }
 
     $conn = getDBConnection();
@@ -177,25 +191,46 @@ function getAppRolePermissionMatrix($roleId)
          FROM app_role_permissions
          WHERE role_id = ' . (int) $roleId
     );
-    $found = 0;
+    $legacyMasters = null;
     if ($res) {
-    while ($row = $res->fetch_assoc()) {
-        $found++;
-        $key = (string) ($row['module_key'] ?? '');
-        if (!isset($matrix[$key])) {
-            continue;
+        while ($row = $res->fetch_assoc()) {
+            $key = (string) ($row['module_key'] ?? '');
+            $flags = [
+                'add'           => !empty($row['can_add']) ? 1 : 0,
+                'view'          => !empty($row['can_view']) ? 1 : 0,
+                'update'        => !empty($row['can_update']) ? 1 : 0,
+                'delete'        => !empty($row['can_delete']) ? 1 : 0,
+                'restore'       => !empty($row['can_restore']) ? 1 : 0,
+                'personal_data' => !empty($row['can_personal_data']) ? 1 : 0,
+                'all_data'      => !empty($row['can_all_data']) ? 1 : 0,
+            ];
+            if ($key === 'masters') {
+                $legacyMasters = $flags;
+                continue;
+            }
+            if (!isset($matrix[$key])) {
+                continue;
+            }
+            $matrix[$key] = $flags;
         }
-        $matrix[$key] = [
-            'add'           => !empty($row['can_add']) ? 1 : 0,
-            'view'          => !empty($row['can_view']) ? 1 : 0,
-            'update'        => !empty($row['can_update']) ? 1 : 0,
-            'delete'        => !empty($row['can_delete']) ? 1 : 0,
-            'restore'       => !empty($row['can_restore']) ? 1 : 0,
-            'personal_data' => !empty($row['can_personal_data']) ? 1 : 0,
-            'all_data'      => !empty($row['can_all_data']) ? 1 : 0,
-        ];
     }
+
+    // Legacy `masters` → product_category + product_subcategory (until re-saved)
+    if ($legacyMasters !== null) {
+        foreach (['product_category', 'product_subcategory'] as $modKey) {
+            $hasAny = false;
+            foreach ($matrix[$modKey] as $v) {
+                if (!empty($v)) {
+                    $hasAny = true;
+                    break;
+                }
+            }
+            if (!$hasAny) {
+                $matrix[$modKey] = $legacyMasters;
+            }
+        }
     }
+
     return $matrix;
 }
 
@@ -296,6 +331,10 @@ function appApiPermissionsPayload(array $authUser, $requestedRoleId = null)
     $matrix = getAppRolePermissionMatrix($targetRoleId);
     $modulesOut = [];
     foreach ($matrix as $modKey => $flags) {
+        // Rights nathi (view off) → module API response ma j nathi — app show nahi kare
+        if (empty($flags['view'])) {
+            continue;
+        }
         $rowBool = [];
         foreach (array_keys(getAppPermissionActions()) as $actKey) {
             $rowBool[$actKey] = !empty($flags[$actKey]);

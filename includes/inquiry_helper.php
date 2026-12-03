@@ -2351,7 +2351,7 @@ function inquiryApiList(array $input = [])
         $params[] = $uid;
     }
 
-    // inquiry_status_id / follow_up_status_id / inquiry_source_id — base where ma nathi (count mate)
+    // inquiry_status_id / follow_up_status_id / inquiry_source_id — excluded from base where (used for counts)
     if ($assignTo > 0) {
         $where[] = 'i.assign_to = ?';
         $types .= 'i';
@@ -2401,7 +2401,7 @@ function inquiryApiList(array $input = [])
     if ($where === []) {
         $where[] = '1=1';
     }
-    // Base filters (without inquiry_status_id) — status-wise counts mate
+    // Base filters (without inquiry_status_id) — for status-wise counts
     $whereBaseSql = implode(' AND ', $where);
     $typesBase = $types;
     $paramsBase = $params;

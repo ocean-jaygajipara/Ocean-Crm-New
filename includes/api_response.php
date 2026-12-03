@@ -42,7 +42,9 @@ class ApiResponse
             $out[$k] = $v;
         }
 
-        $out['data'] = $ok ? $data : ($data === null ? null : $data);
+        if ($data !== null || $ok) {
+            $out['data'] = $data;
+        }
 
         return $out;
     }

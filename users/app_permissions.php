@@ -125,10 +125,11 @@ if (isset($_GET['msg'])) {
 
             <?php
             $modDescriptions = [
-                'inquiry'    => 'Add, view & manage leads/inquiries',
-                'follow_ups' => 'Schedule & update follow-up status',
-                'customers'  => 'Customer directory & contact info',
-                'masters'    => 'Products & inquiry dropdown masters',
+                'inquiry'             => 'Add, view & manage leads/inquiries',
+                'follow_ups'          => 'Schedule & update follow-up status',
+                'customers'           => 'Customer directory & contact info',
+                'product_category'    => 'Product category list for app',
+                'product_subcategory' => 'Product sub category list for app',
             ];
             $scopeActions = ['personal_data', 'all_data'];
             ?>
@@ -193,8 +194,11 @@ if (isset($_GET['msg'])) {
             </div>
 
             <div class="form-actions sticky-actions" style="margin-top:16px;">
-                <button type="submit" class="btn-primary">
-                    <i class="fa-solid fa-floppy-disk"></i> Save App Rights
+                <button type="submit" name="save_action" value="save" class="btn-primary">
+                    <i class="fa-solid fa-floppy-disk"></i> Save
+                </button>
+                <button type="submit" name="save_action" value="save_back" class="btn-primary">
+                    <i class="fa-solid fa-floppy-disk"></i> Save &amp; Back
                 </button>
                 <a href="<?php echo app_url('users/index.php'); ?>" class="btn-secondary">Cancel</a>
             </div>

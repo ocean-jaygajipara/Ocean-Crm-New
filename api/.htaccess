@@ -4,6 +4,8 @@
 #   /api/logout
 #   /api/inquiry/list
 #   /api/inquiry/add_edit
+#   /api/inquiry/delete
+#   /api/inquiry/restore
 #   /api/inquiry_status/list
 #   /api/follow_up_status/list
 #   /api/source_of_inquiry/list
@@ -34,6 +36,14 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^inquiry/add_edit/?$ inquiry/add_edit.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^inquiry/delete/?$ inquiry/delete.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^inquiry/restore/?$ inquiry/restore.php [L,QSA]
 
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

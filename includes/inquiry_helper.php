@@ -1708,6 +1708,7 @@ function inquiryAjaxListJson()
                         . ' data-phone="' . htmlspecialchars($phoneText) . '"'
                         . ' data-whatsapp="' . htmlspecialchars(trim((string) ($row['whatsapp'] ?? ''))) . '"'
                         . ' data-company="' . htmlspecialchars((string) ($row['company_name'] ?? '')) . '"'
+                        . ' data-follow-up-status-id="' . (int) ($row['follow_up_status_id'] ?? 0) . '"'
                         . ' role="menuitem">'
                         . '<i class="fa-solid fa-list"></i><span>Followup List</span></button></li>';
                 }

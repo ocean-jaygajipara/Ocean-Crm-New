@@ -132,12 +132,12 @@ if (isset($_GET['msg'])) {
                             <td class="actions-cell">
                                 <?php if (dbIsStatusActive($u['status'] ?? 0)): ?>
                                 <a href="<?php echo app_url('users/edit.php?id=' . (int) $u['id']); ?>"
-                                   class="btn-sm btn-secondary" title="Edit">
+                                   class="action-btn edit" title="Edit">
                                     <i class="fa-solid fa-pen"></i>
                                 </a>
                                 <?php if ((int) $u['id'] !== (int) ($_SESSION['user_id'] ?? 0)): ?>
                                 <a href="<?php echo app_url('users/delete.php?id=' . (int) $u['id']); ?>"
-                                   class="btn-sm btn-danger btn-delete"
+                                   class="action-btn delete btn-delete"
                                    data-name="<?php echo htmlspecialchars(trim((string) (($u['full_name'] ?? '') !== '' ? $u['full_name'] : ($u['username'] ?? 'user')))); ?>"
                                    title="Delete">
                                     <i class="fa-solid fa-trash"></i>
@@ -145,10 +145,10 @@ if (isset($_GET['msg'])) {
                                 <?php endif; ?>
                                 <?php else: ?>
                                 <a href="<?php echo app_url('users/restore.php?id=' . (int) $u['id']); ?>"
-                                   class="btn-sm btn-secondary btn-restore"
+                                   class="action-btn restore btn-restore"
                                    data-name="<?php echo htmlspecialchars(trim((string) (($u['full_name'] ?? '') !== '' ? $u['full_name'] : ($u['username'] ?? 'user')))); ?>"
                                    title="Restore">
-                                    <i class="fa-solid fa-rotate-left"></i> Restore
+                                    <i class="fa-solid fa-rotate-left"></i>
                                 </a>
                                 <?php endif; ?>
                             </td>

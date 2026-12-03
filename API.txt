@@ -70,14 +70,17 @@ COMMON RESPONSE MODEL
 --------------------------------------------------------------------------------
 REQUEST PARAMETERS
 --------------------------------------------------------------------------------
-  Name          Type     Required   Description
-  ------------  -------  ---------  ------------------------------------------
-  username      string   Yes        CRM username
-  password      string   Yes        Plain password (same as website login)
-  role          string   Yes        admin | sales_person
-                                    (alias: sales , salesperson → sales_person)
-  device_info   string   No         Device / app name
-  device        string   No         Alias of device_info
+  Name            Type     Required   Description
+  --------------  -------  ---------  ------------------------------------------
+  username        string   Yes        CRM username
+  password        string   Yes        Plain password (same as website login)
+  device_details  string   No         Device / app details
+  device_token    string   No         FCM / push device token
+  device_info     string   No         Legacy alias of device_details
+  device          string   No         Legacy alias of device_details
+
+  Note: role request ma nathi — server account thi auto map (admin | sales_person)
+        response data.role ma male.
 
   Example request:
   ----------------
@@ -87,8 +90,8 @@ REQUEST PARAMETERS
   {
     "username": "ADMIN",
     "password": "your_password",
-    "role": "admin",
-    "device_info": "android-app"
+    "device_details": "android-app",
+    "device_token": "fcm_or_device_push_token"
   }
 
 --------------------------------------------------------------------------------
@@ -136,9 +139,7 @@ ERROR RESPONSES
   ----  --------------------------------------------------------------------
   405   Method not allowed. Use POST.
   422   username and password are required.
-  422   Invalid role. Allowed: admin, sales_person.
   401   Invalid username or password.
-  403   Selected role does not match this account.
   500   Login OK but failed to create token.
 
   Example error:

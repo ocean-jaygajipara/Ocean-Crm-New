@@ -269,11 +269,33 @@ function softDeleteMasterRow($table, $id)
     $ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
-    return $ok && $affected > 0;
+    if (!$ok || $affected <= 0) {
+        return false;
+    }
+
+    // Cascade soft-delete: category → subcategory → product → variant
+    if ($table === 'master_product_categories') {
+        foreach (getMasterIdsByParent('product_subcategories', 'product_category_id', $id, true) as $cid) {
+            softDeleteMasterRow('product_subcategories', $cid);
+        }
+        foreach (getMasterIdsByParent('products', 'product_category_id', $id, true) as $pid) {
+            softDeleteMasterRow('products', $pid);
+        }
+    } elseif ($table === 'master_product_subcategories') {
+        foreach (getMasterIdsByParent('products', 'product_subcategory_id', $id, true) as $pid) {
+            softDeleteMasterRow('products', $pid);
+        }
+    } elseif ($table === 'master_products') {
+        foreach (getMasterIdsByParent('product_variants', 'product_id', $id, true) as $vid) {
+            softDeleteMasterRow('product_variants', $vid);
+        }
+    }
+
+    return true;
 }
 
 /**
- * Restore soft-deleted master row (status 0 → 1)
+ * Restore soft-deleted master row (inactive → active)
  */
 function restoreMasterRow($table, $id)
 {
@@ -291,7 +313,29 @@ function restoreMasterRow($table, $id)
     $ok = $stmt->execute();
     $affected = $stmt->affected_rows;
     $stmt->close();
-    return $ok && $affected > 0;
+    if (!$ok || $affected <= 0) {
+        return false;
+    }
+
+    // Cascade restore children under this parent
+    if ($table === 'master_product_categories') {
+        foreach (getMasterIdsByParent('product_subcategories', 'product_category_id', $id, false) as $cid) {
+            restoreMasterRow('product_subcategories', $cid);
+        }
+        foreach (getMasterIdsByParent('products', 'product_category_id', $id, false) as $pid) {
+            restoreMasterRow('products', $pid);
+        }
+    } elseif ($table === 'master_product_subcategories') {
+        foreach (getMasterIdsByParent('products', 'product_subcategory_id', $id, false) as $pid) {
+            restoreMasterRow('products', $pid);
+        }
+    } elseif ($table === 'master_products') {
+        foreach (getMasterIdsByParent('product_variants', 'product_id', $id, false) as $vid) {
+            restoreMasterRow('product_variants', $vid);
+        }
+    }
+
+    return true;
 }
 
 function collectMasterPostData(array $config, array $post)

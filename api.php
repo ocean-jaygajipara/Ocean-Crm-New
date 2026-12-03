@@ -148,7 +148,7 @@ function apiEnsureTokenTable($conn = null)
     syncDatabase($conn, false);
 }
 
-function apiCreateToken($userId, $apiRole, $deviceInfo = '')
+function apiCreateToken($userId, $apiRole, $deviceDetails = '', $deviceToken = '')
 {
     $conn = getDBConnection();
     apiEnsureTokenTable($conn);
@@ -156,9 +156,12 @@ function apiCreateToken($userId, $apiRole, $deviceInfo = '')
     $apiRole = apiNormalizeLoginRole($apiRole);
     $token = bin2hex(random_bytes(32));
     $expiresAt = date('Y-m-d H:i:s', time() + (60 * 60 * 24 * 30));
-    $deviceInfo = function_exists('mb_substr')
-        ? mb_substr(trim((string) $deviceInfo), 0, 255)
-        : substr(trim((string) $deviceInfo), 0, 255);
+    $deviceDetails = function_exists('mb_substr')
+        ? mb_substr(trim((string) $deviceDetails), 0, 255)
+        : substr(trim((string) $deviceDetails), 0, 255);
+    $deviceToken = function_exists('mb_substr')
+        ? mb_substr(trim((string) $deviceToken), 0, 512)
+        : substr(trim((string) $deviceToken), 0, 512);
 
     $del = $conn->prepare('DELETE FROM api_tokens WHERE user_id = ? AND api_role = ?');
     $del->bind_param('is', $userId, $apiRole);
@@ -166,10 +169,10 @@ function apiCreateToken($userId, $apiRole, $deviceInfo = '')
     $del->close();
 
     $stmt = $conn->prepare(
-        'INSERT INTO api_tokens (user_id, token, api_role, device_info, expires_at)
-         VALUES (?,?,?,?,?)'
+        'INSERT INTO api_tokens (user_id, token, api_role, device_details, device_token, expires_at)
+         VALUES (?,?,?,?,?,?)'
     );
-    $stmt->bind_param('issss', $userId, $token, $apiRole, $deviceInfo, $expiresAt);
+    $stmt->bind_param('isssss', $userId, $token, $apiRole, $deviceDetails, $deviceToken, $expiresAt);
     $ok = $stmt->execute();
     $err = $stmt->error;
     $stmt->close();
@@ -479,20 +482,16 @@ if ($action === 'login') {
 
     $username = apiNormalizeUsername(apiParam($input, 'username', ''));
     $password = (string) apiParam($input, 'password', '');
-    $role = apiNormalizeLoginRole(apiParam($input, 'role', ''));
-    $device = (string) apiParam($input, 'device_info', apiParam($input, 'device', ''));
+    $deviceDetails = (string) apiParam(
+        $input,
+        'device_details',
+        apiParam($input, 'device_info', apiParam($input, 'device', ''))
+    );
+    $deviceToken = (string) apiParam($input, 'device_token', '');
 
     if ($username === '' || $password === '') {
         apiJson(false, 'username and password are required.', [
-            'required' => ['username', 'password', 'role'],
-            'role'     => apiLoginRoleEnum(),
-        ], 422);
-    }
-
-    $allowed = apiLoginRoleEnum();
-    if ($role === '' || !in_array($role, $allowed, true)) {
-        apiJson(false, 'Invalid role. Allowed: admin, sales_person.', [
-            'role' => $allowed,
+            'required' => ['username', 'password'],
         ], 422);
     }
 
@@ -512,15 +511,9 @@ if ($action === 'login') {
     }
 
     list($roleName, $roleCode) = apiLoadRoleMeta((int) ($user['role_id'] ?? 0));
-    $mapped = apiMapUserToLoginRole($user, $roleName, $roleCode);
-    if ($mapped !== $role) {
-        apiJson(false, 'Selected role does not match this account.', [
-            'expected' => $mapped,
-            'got'      => $role,
-        ], 403);
-    }
+    $role = apiMapUserToLoginRole($user, $roleName, $roleCode);
 
-    $tok = apiCreateToken((int) $user['id'], $role, $device);
+    $tok = apiCreateToken((int) $user['id'], $role, $deviceDetails, $deviceToken);
     if (empty($tok['ok'])) {
         apiJson(false, 'Login OK but failed to create token.', [
             'error' => (string) ($tok['error'] ?? ''),

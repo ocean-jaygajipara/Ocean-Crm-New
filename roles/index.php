@@ -124,25 +124,25 @@ if (isset($_GET['msg'])) {
                             <td class="actions-cell">
                                 <?php if (dbIsStatusActive($r['status'] ?? 0)): ?>
                                 <a href="<?php echo app_url('roles/permissions.php?role_id=' . (int) $r['id']); ?>"
-                                   class="btn-sm btn-secondary" title="Set permissions">
-                                    <i class="fa-solid fa-key"></i> Permissions
+                                   class="action-btn key" title="Set permissions">
+                                    <i class="fa-solid fa-key"></i>
                                 </a>
                                 <a href="<?php echo app_url('roles/edit.php?id=' . (int) $r['id']); ?>"
-                                   class="btn-sm btn-secondary" title="Edit">
+                                   class="action-btn edit" title="Edit">
                                     <i class="fa-solid fa-pen"></i>
                                 </a>
                                 <a href="<?php echo app_url('roles/delete.php?id=' . (int) $r['id']); ?>"
-                                   class="btn-sm btn-danger btn-delete"
+                                   class="action-btn delete btn-delete"
                                    data-name="<?php echo htmlspecialchars((string) ($r['name'] ?? 'role')); ?>"
                                    title="Delete">
                                     <i class="fa-solid fa-trash"></i>
                                 </a>
                                 <?php else: ?>
                                 <a href="<?php echo app_url('roles/restore.php?id=' . (int) $r['id']); ?>"
-                                   class="btn-sm btn-secondary btn-restore"
+                                   class="action-btn restore btn-restore"
                                    data-name="<?php echo htmlspecialchars((string) ($r['name'] ?? 'role')); ?>"
                                    title="Restore">
-                                    <i class="fa-solid fa-rotate-left"></i> Restore
+                                    <i class="fa-solid fa-rotate-left"></i>
                                 </a>
                                 <?php endif; ?>
                             </td>

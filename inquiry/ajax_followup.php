@@ -87,8 +87,8 @@ if ($action === 'list') {
     if (empty($rows)) {
         $html = '<p class="crm-view-empty">No follow-ups yet.</p>';
     } else {
-        $html .= '<div class="table-wrap"><table class="data-table" style="width:100%">';
-        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date Details</th><th>Sales Person Name</th><th>Through - Description</th><th>Followup Status</th></tr></thead><tbody>';
+        $html .= '<div class="table-wrap fu-list-wrap"><table class="data-table fu-list-table">';
+        $html .= '<thead><tr><th>No.</th><th>Response</th><th>Date</th><th>Sales Person</th><th>Through</th><th>Status</th></tr></thead><tbody>';
         $sr = 0;
         foreach ($rows as $r) {
             $sr++;
@@ -120,30 +120,32 @@ if ($action === 'list') {
 
             $responseCell = '';
             if ($hasResponse) {
-                $responseCell = '<span class="badge badge-primary fu-response-badge">Response</span>'
-                    . '<div class="fu-response-text">' . htmlspecialchars($responseText) . '</div>';
+                $responseCell = '<div class="fu-response-text">' . htmlspecialchars($responseText) . '</div>';
                 if (!empty($r['response_at'])) {
                     $responseCell .= '<div class="fu-response-date">' . date('d-m-Y h:i A', strtotime($r['response_at'])) . '</div>';
                 }
+            } elseif ($canEdit) {
+                $responseCell = '<button type="button" class="btn-sm btn-primary js-fu-response" data-id="' . $fId . '" data-status-id="' . $stId . '" title="Add Response">'
+                    . '<i class="fa-solid fa-reply"></i> Response</button>';
+            } else {
+                $responseCell = '<span class="crm-cell-empty">—</span>';
             }
 
             $statusCell = '';
             if ($hasResponse) {
                 $statusCell = '<span class="badge badge-success"><i class="fa-solid fa-check"></i> Close</span>';
-            } elseif ($canEdit) {
-                $statusLabel = htmlspecialchars($stName ?: 'Pending');
-                $statusCell = '<button type="button" class="btn-sm btn-danger js-fu-close" data-id="' . $fId . '">' . $statusLabel . '</button>';
             } else {
-                $statusCell = htmlspecialchars($stName ?: '—');
+                $statusLabel = htmlspecialchars($stName ?: '—');
+                $statusCell = '<span class="badge badge-danger fu-status-badge">' . $statusLabel . '</span>';
             }
 
             $html .= '<tr>';
-            $html .= '<td class="text-center">' . $sr . '</td>';
-            $html .= '<td>' . ($responseCell ?: '<span class="crm-cell-empty">—</span>') . '</td>';
-            $html .= '<td>' . htmlspecialchars($dateDetails) . '</td>';
-            $html .= '<td>' . $byName . '</td>';
-            $html .= '<td>' . $throughDesc . '</td>';
-            $html .= '<td class="text-center">' . $statusCell . '</td>';
+            $html .= '<td class="text-center fu-col-no">' . $sr . '</td>';
+            $html .= '<td class="fu-col-response">' . $responseCell . '</td>';
+            $html .= '<td class="fu-col-date">' . htmlspecialchars($dateDetails) . '</td>';
+            $html .= '<td class="fu-col-person">' . $byName . '</td>';
+            $html .= '<td class="fu-col-through">' . $throughDesc . '</td>';
+            $html .= '<td class="text-center fu-col-status">' . $statusCell . '</td>';
             $html .= '</tr>';
         }
         $html .= '</tbody></table></div>';
@@ -162,20 +164,46 @@ if ($action === 'add_response') {
         jsonResponse(['ok' => false, 'error' => 'Response is required.'], 400);
     }
     $followUpAction = trim((string) ($_POST['follow_up_action'] ?? ''));
+    $fuStatusId = (int) ($_POST['follow_up_status_id'] ?? 0);
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
+    if ($followUpAction === 'Next Follow-up' && $fuStatusId <= 0) {
+        jsonResponse(['ok' => false, 'error' => 'Follow-Up Status is required for Next Follow-up.'], 400);
+    }
+
     $conn = getDBConnection();
-    $stmt = $conn->prepare(
-        'UPDATE inquiry_follow_ups SET response = ?, follow_up_action = ?, response_at = NOW(), response_by = ?, updated_by = ? WHERE id = ? AND inquiry_id = ?'
-    );
-    $stmt->bind_param('ssiiii', $response, $followUpAction, $userId, $userId, $fuId, $inquiryId);
+    if ($fuStatusId > 0) {
+        $stmt = $conn->prepare(
+            'UPDATE inquiry_follow_ups
+             SET response = ?, follow_up_action = ?, follow_up_status_id = ?, response_at = NOW(), response_by = ?, updated_by = ?
+             WHERE id = ? AND inquiry_id = ?'
+        );
+        $stmt->bind_param('ssiiiii', $response, $followUpAction, $fuStatusId, $userId, $userId, $fuId, $inquiryId);
+    } else {
+        $stmt = $conn->prepare(
+            'UPDATE inquiry_follow_ups
+             SET response = ?, follow_up_action = ?, response_at = NOW(), response_by = ?, updated_by = ?
+             WHERE id = ? AND inquiry_id = ?'
+        );
+        $stmt->bind_param('ssiiii', $response, $followUpAction, $userId, $userId, $fuId, $inquiryId);
+    }
     $ok = $stmt->execute();
     $stmt->close();
+
+    if ($ok && $fuStatusId > 0) {
+        $stInq = $conn->prepare(
+            'UPDATE inquiries SET follow_up_status_id = ?, updated_by = ? WHERE id = ?'
+        );
+        $stInq->bind_param('iii', $fuStatusId, $userId, $inquiryId);
+        $stInq->execute();
+        $stInq->close();
+    }
 
     jsonResponse([
         'ok' => (bool) $ok,
         'message' => 'Response saved.',
         'follow_up_action' => $followUpAction,
+        'follow_up_status_id' => $fuStatusId,
     ]);
 }
 
@@ -186,7 +214,23 @@ if ($action === 'delete') {
         jsonResponse(['ok' => false, 'error' => 'Invalid follow-up.'], 400);
     }
     $ok = deleteFollowUp($fuId, (int) ($_SESSION['user_id'] ?? 0));
-    jsonResponse(['ok' => (bool) $ok]);
+    jsonResponse([
+        'ok' => (bool) $ok,
+        'message' => $ok ? 'Follow-up deleted. You can restore it from Follow-Ups → Deleted.' : 'Delete failed.',
+    ], $ok ? 200 : 500);
+}
+
+if ($action === 'restore') {
+    requireAccess('inquiry', 'delete');
+    $fuId = (int) ($_POST['id'] ?? $_GET['id'] ?? 0);
+    if ($fuId <= 0) {
+        jsonResponse(['ok' => false, 'error' => 'Invalid follow-up.'], 400);
+    }
+    $ok = restoreFollowUp($fuId, (int) ($_SESSION['user_id'] ?? 0));
+    jsonResponse([
+        'ok' => (bool) $ok,
+        'message' => $ok ? 'Follow-up restored.' : 'Restore failed. Record may already be active.',
+    ], $ok ? 200 : 500);
 }
 
 jsonResponse(['ok' => false, 'error' => 'Invalid action.'], 400);

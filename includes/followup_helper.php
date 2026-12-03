@@ -141,13 +141,45 @@ function deleteFollowUp($id, $userId = 0)
     if ($id <= 0) {
         return false;
     }
+    if ($userId <= 0 && function_exists('auditUserId')) {
+        $userId = (int) auditUserId();
+    }
     $stmt = $conn->prepare(
-        "UPDATE inquiry_follow_ups SET status = 'inactive', updated_by = ? WHERE id = ?"
+        "UPDATE inquiry_follow_ups
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?, updated_by = ?
+         WHERE id = ? AND status = 'active'"
+    );
+    $stmt->bind_param('iii', $userId, $userId, $id);
+    $ok = $stmt->execute();
+    $n = $stmt->affected_rows;
+    $stmt->close();
+    return $ok && $n > 0;
+}
+
+/**
+ * Restore soft-deleted follow-up (admin / delete permission)
+ */
+function restoreFollowUp($id, $userId = 0)
+{
+    $conn = getDBConnection();
+    $id = (int) $id;
+    $userId = (int) $userId;
+    if ($id <= 0) {
+        return false;
+    }
+    if ($userId <= 0 && function_exists('auditUserId')) {
+        $userId = (int) auditUserId();
+    }
+    $stmt = $conn->prepare(
+        "UPDATE inquiry_follow_ups
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND status = 'inactive'"
     );
     $stmt->bind_param('ii', $userId, $id);
     $ok = $stmt->execute();
+    $n = $stmt->affected_rows;
     $stmt->close();
-    return (bool) $ok;
+    return $ok && $n > 0;
 }
 
 /**

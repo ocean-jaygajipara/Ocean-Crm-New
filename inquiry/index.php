@@ -384,7 +384,7 @@ $assignUsers = getInquiryUserOptions();
 <!-- Follow-Up List Modal -->
 <div class="confirm-modal is-brand" id="fuListModal" hidden aria-hidden="true" role="dialog" aria-labelledby="fuListTitle">
     <div class="confirm-modal-backdrop" data-close-fulist></div>
-    <div class="confirm-modal-box is-followup-modal" style="max-width:900px;">
+    <div class="confirm-modal-box is-followup-modal is-fu-list-modal">
         <div class="fu-modal-head">
             <div class="fu-modal-title-wrap">
                 <div class="fu-modal-icon"><i class="fa-solid fa-list"></i></div>
@@ -400,7 +400,7 @@ $assignUsers = getInquiryUserOptions();
             </div>
         </div>
         <div class="fu-modal-info" id="fuListInfo"></div>
-        <div id="fuListContent" style="padding:16px;max-height:400px;overflow-y:auto;">
+        <div id="fuListContent" class="fu-list-content">
             <p class="crm-view-empty">Loading...</p>
         </div>
     </div>
@@ -436,6 +436,15 @@ $assignUsers = getInquiryUserOptions();
                     <option value="">Follow-up Action</option>
                     <option value="Next Follow-up">Next Follow-up</option>
                     <option value="Close">Close</option>
+                </select>
+            </div>
+            <div class="form-group" id="fuRespStatusWrap" hidden>
+                <label for="fuRespStatus">Follow-Up Status <span class="req">*</span></label>
+                <select id="fuRespStatus" name="follow_up_status_id" class="form-control">
+                    <option value="0">Select Status</option>
+                    <?php foreach ($fuStatuses as $k => $v): ?>
+                        <option value="<?php echo (int) $k; ?>"><?php echo htmlspecialchars((string) $v); ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="confirm-modal-actions fu-modal-actions">

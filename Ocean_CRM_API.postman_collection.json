@@ -61,14 +61,14 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"role\": \"admin\",\n  \"device_info\": \"postman\"\n}"
+              "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"fcm_or_device_push_token\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/login",
               "host": ["{{base_url}}"],
               "path": ["api", "login"]
             },
-            "description": "POST {{base_url}}/api/login\n\nParams: username, password, role (admin|sales_person), device_info optional.\nToken saved to collection variable `token`."
+            "description": "POST {{base_url}}/api/login\n\nParams: username, password, device_details (optional), device_token (optional).\nRole auto from account → data.role.\nToken saved to collection variable `token`."
           },
           "response": [
             {
@@ -83,7 +83,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"role\": \"admin\"\n}"
+                  "raw": "{\n  \"username\": \"ADMIN\",\n  \"password\": \"your_password\",\n  \"device_details\": \"postman\",\n  \"device_token\": \"fcm_or_device_push_token\"\n}"
                 },
                 "url": {
                   "raw": "{{base_url}}/api/login",

@@ -375,7 +375,7 @@
             var go = function () { ajaxAction(href, 'Customer deleted.'); };
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Delete "' + name + '"? You will not be able to recover this data!',
+                    'Delete "' + name + '"? This will soft-delete it. You can restore later from Deleted.',
                     go,
                     { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );

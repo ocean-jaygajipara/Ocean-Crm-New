@@ -740,7 +740,7 @@
 
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Delete "' + delName + '"? You will not be able to recover this data!',
+                    'Delete "' + delName + '"? This will soft-delete it. You can restore later from Deleted.',
                     function () { ajaxInquiryAction(delHref, 'Inquiry deleted.'); },
                     { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );
@@ -922,7 +922,8 @@
 
             _fuCurrentInq = {
                 id: inqId, inqNo: inqNo, inqDate: inqDate,
-                customer: customer, phone: phone, whatsapp: whatsapp, company: company
+                customer: customer, phone: phone, whatsapp: whatsapp, company: company,
+                followUpStatusId: parseInt(fuStatusId, 10) || 0
             };
 
             var now = new Date();
@@ -978,7 +979,8 @@
                 customer: btn.getAttribute('data-customer') || '',
                 phone: btn.getAttribute('data-phone') || '',
                 whatsapp: btn.getAttribute('data-whatsapp') || '',
-                company: btn.getAttribute('data-company') || ''
+                company: btn.getAttribute('data-company') || '',
+                followUpStatusId: parseInt(btn.getAttribute('data-follow-up-status-id') || '0', 10) || 0
             };
             openFuListModal(_fuCurrentInq);
         });
@@ -1073,9 +1075,11 @@
         }
 
         function bindFuListActions() {
-            jQuery('#fuListContent').find('.js-fu-close').off('click').on('click', function () {
-                var fuId = jQuery(this).data('id');
-                openFuResponseModal(fuId);
+            jQuery('#fuListContent').find('.js-fu-response').off('click').on('click', function () {
+                var $btn = jQuery(this);
+                var fuId = $btn.data('id');
+                var statusId = parseInt($btn.attr('data-status-id') || '0', 10) || 0;
+                openFuResponseModal(fuId, statusId);
             });
         }
 
@@ -1088,7 +1092,7 @@
             if (_fuCurrentInq.id) reopenAddFollowup();
         });
 
-        function reopenAddFollowup() {
+        function reopenAddFollowup(followUpStatusId) {
             var fakeBtn = document.createElement('button');
             fakeBtn.setAttribute('data-id', _fuCurrentInq.id || '');
             fakeBtn.setAttribute('data-inq-no', _fuCurrentInq.inqNo || '');
@@ -1098,7 +1102,7 @@
             fakeBtn.setAttribute('data-whatsapp', _fuCurrentInq.whatsapp || '');
             fakeBtn.setAttribute('data-company', _fuCurrentInq.company || '');
             fakeBtn.setAttribute('data-inquiry-status-id', '0');
-            fakeBtn.setAttribute('data-follow-up-status-id', '0');
+            fakeBtn.setAttribute('data-follow-up-status-id', String(parseInt(followUpStatusId, 10) || 0));
             openFollowupModal(fakeBtn);
         }
 
@@ -1118,14 +1122,72 @@
             return html;
         }
 
-        function openFuResponseModal(fuId) {
+        function setFuRespStatusValue(statusId, keepClosed) {
+            var $status = jQuery('#fuRespStatus');
+            var id = parseInt(statusId, 10) || 0;
+            $status.val(id > 0 ? String(id) : '0');
+            if ($status.data('select2')) {
+                $status.trigger('change.select2');
+                if (keepClosed !== false) {
+                    try { $status.select2('close'); } catch (e) { /* ignore */ }
+                }
+            }
+        }
+
+        function toggleFuRespStatus() {
+            var isNext = jQuery('#fuRespAction').val() === 'Next Follow-up';
+            var $wrap = jQuery('#fuRespStatusWrap');
+            var $status = jQuery('#fuRespStatus');
+            if (isNext) {
+                $wrap.prop('hidden', false);
+                $status.prop('required', true);
+                var lastId = parseInt(_fuCurrentInq.lastFuStatusId || _fuCurrentInq.followUpStatusId || 0, 10) || 0;
+                var cur = parseInt($status.val(), 10) || 0;
+                if (lastId > 0 && cur <= 0) {
+                    setFuRespStatusValue(lastId, true);
+                }
+                // Action select close pachhi focus status par jai ne open thatu — bandh rakho
+                setTimeout(function () {
+                    try {
+                        if ($status.data('select2')) {
+                            $status.select2('close');
+                        }
+                    } catch (e) { /* ignore */ }
+                    var $s2 = $status.next('.select2-container').find('.select2-selection');
+                    if ($s2.length) {
+                        $s2.blur();
+                    }
+                    $status.blur();
+                    if (document.activeElement && document.activeElement.blur) {
+                        document.activeElement.blur();
+                    }
+                }, 0);
+            } else {
+                $wrap.prop('hidden', true);
+                $status.prop('required', false);
+                setFuRespStatusValue(0, true);
+            }
+        }
+
+        function openFuResponseModal(fuId, statusId) {
             if (!$fuRespModal.length) return;
             closeFuListModal();
+            var lastStatus = parseInt(statusId, 10) || 0;
+            if (lastStatus <= 0) {
+                lastStatus = parseInt(_fuCurrentInq.followUpStatusId || 0, 10) || 0;
+            }
+            _fuCurrentInq.lastFuStatusId = lastStatus;
             jQuery('#fuRespInfo').html(fuInfoHtml());
             jQuery('#fuRespInquiryId').val(_fuCurrentInq.id);
             jQuery('#fuRespFuId').val(fuId);
             jQuery('#fuRespText').val('');
-            jQuery('#fuRespAction').val('');
+            var $action = jQuery('#fuRespAction');
+            $action.val('');
+            if ($action.data('select2')) {
+                $action.trigger('change.select2');
+            }
+            setFuRespStatusValue(lastStatus, true);
+            toggleFuRespStatus();
             $fuRespModal.prop('hidden', false).attr('aria-hidden', 'false');
             document.body.classList.add('confirm-modal-open');
         }
@@ -1135,16 +1197,24 @@
             document.body.classList.remove('confirm-modal-open');
         }
 
+        jQuery('#fuRespAction').on('change', toggleFuRespStatus);
+
         $fuRespModal.on('click', '[data-close-furesp]', function () {
             closeFuResponseModal();
         });
 
         jQuery('#fuResponseForm').on('submit', function (e) {
             e.preventDefault();
+            var actionVal = jQuery('#fuRespAction').val();
+            if (actionVal === 'Next Follow-up' && parseInt(jQuery('#fuRespStatus').val(), 10) <= 0) {
+                toast('error', 'Please select Follow-Up Status.');
+                return;
+            }
             var $btn = jQuery('#fuRespSubmitBtn');
             $btn.prop('disabled', true);
             var fd = new FormData(this);
             fd.append('ajax', '1');
+            var nextStatusId = parseInt(jQuery('#fuRespStatus').val(), 10) || 0;
 
             fetch(window.INQUIRY_FOLLOWUP_URL, {
                 method: 'POST',
@@ -1164,9 +1234,8 @@
                     table.ajax.reload(null, false);
 
                     if (data.follow_up_action === 'Next Follow-up') {
-                        reopenAddFollowup();
+                        reopenAddFollowup(data.follow_up_status_id || nextStatusId);
                     } else {
-                        // Show list modal again
                         openFuListModal(_fuCurrentInq);
                     }
                 })

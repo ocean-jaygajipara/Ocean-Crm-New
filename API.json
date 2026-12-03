@@ -49,31 +49,36 @@
           "description": "Plain password (same as website login)"
         },
         {
-          "name": "role",
+          "name": "device_details",
           "type": "string",
-          "required": true,
-          "allowed": ["admin", "sales_person"],
-          "aliases": ["sales", "salesperson"],
-          "description": "Login role"
+          "required": false,
+          "description": "Device / app details"
+        },
+        {
+          "name": "device_token",
+          "type": "string",
+          "required": false,
+          "description": "FCM / push device token"
         },
         {
           "name": "device_info",
           "type": "string",
           "required": false,
-          "description": "Device / app name"
+          "description": "Legacy alias of device_details"
         },
         {
           "name": "device",
           "type": "string",
           "required": false,
-          "description": "Alias of device_info"
+          "description": "Legacy alias of device_details"
         }
       ],
+      "notes": "role is not sent in request; server maps admin|sales_person from account and returns it in data.role",
       "request_example": {
         "username": "ADMIN",
         "password": "your_password",
-        "role": "admin",
-        "device_info": "android-app"
+        "device_details": "android-app",
+        "device_token": "fcm_or_device_push_token"
       },
       "response_parameters": [
         {
@@ -127,9 +132,7 @@
       "errors": [
         { "http": 405, "message": "Method not allowed. Use POST." },
         { "http": 422, "message": "username and password are required." },
-        { "http": 422, "message": "Invalid role. Allowed: admin, sales_person." },
         { "http": 401, "message": "Invalid username or password." },
-        { "http": 403, "message": "Selected role does not match this account." },
         { "http": 500, "message": "Login OK but failed to create token." }
       ]
     },

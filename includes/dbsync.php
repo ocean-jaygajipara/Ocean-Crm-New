@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 20; // drop inquiry_follow_ups.company_name
+    return 21; // api_tokens: device_info→device_details + device_token
 }
 
 /**
@@ -811,7 +811,8 @@ function getDbSchemaSql()
                 user_id INT NOT NULL,
                 token VARCHAR(80) NOT NULL,
                 api_role VARCHAR(30) NOT NULL DEFAULT '',
-                device_info VARCHAR(255) DEFAULT NULL,
+                device_details VARCHAR(255) DEFAULT NULL,
+                device_token VARCHAR(512) DEFAULT NULL,
                 expires_at DATETIME DEFAULT NULL,
                 last_used_at DATETIME DEFAULT NULL,
                 created_by INT NOT NULL DEFAULT 0,
@@ -1332,6 +1333,24 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_by', 'INT NOT NULL DEFAULT 0 AFTER response_at', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+
+    // api_tokens: device_info → device_details + device_token (FCM / push)
+    if (dbTableExists($conn, 'api_tokens')) {
+        $tokCols = dbTableColumns($conn, 'api_tokens');
+        if (in_array('device_info', $tokCols, true) && !in_array('device_details', $tokCols, true)) {
+            $okRename = $conn->query(
+                'ALTER TABLE `api_tokens` CHANGE COLUMN `device_info` `device_details` VARCHAR(255) DEFAULT NULL'
+            );
+            $log[] = [
+                'type' => $okRename ? 'ok' : 'error',
+                'msg'  => $okRename
+                    ? 'api_tokens.device_info renamed to device_details'
+                    : ('api_tokens rename failed: ' . $conn->error),
+            ];
+        }
+        dbAddColumnIfMissing($conn, 'api_tokens', 'device_details', 'VARCHAR(255) DEFAULT NULL AFTER api_role', $log);
+        dbAddColumnIfMissing($conn, 'api_tokens', 'device_token', 'VARCHAR(512) DEFAULT NULL AFTER device_details', $log);
+    }
 
     // Ensure company_settings row
     $conn->query(

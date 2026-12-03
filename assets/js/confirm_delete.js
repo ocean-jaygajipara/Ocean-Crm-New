@@ -41,7 +41,7 @@
     var pendingHref = null;
     var pendingCb = null;
     var defaultTitle = 'Are you sure?';
-    var defaultMsg = 'You will not be able to recover this data!';
+    var defaultMsg = 'This will soft-delete the record. You can restore it later from Deleted.';
     var defaultCancelLabel = 'No, cancel please!';
     var defaultYesHtml = '<i class="fa-solid fa-trash-can"></i> Yes, delete it!';
 
@@ -123,7 +123,7 @@
         openModal({
             href: href,
             title: 'Are you sure?',
-            message: 'Delete "' + name + '"? You will not be able to recover this data!',
+            message: 'Delete "' + name + '"? This will soft-delete it. You can restore later from Deleted.',
             yesLabel: 'Yes, delete it!',
             cancelLabel: 'No, cancel please!'
         });

@@ -299,7 +299,7 @@
 
             if (window.ConfirmDelete && typeof ConfirmDelete.ask === 'function') {
                 ConfirmDelete.ask(
-                    'Delete "' + delName + '"? You will not be able to recover this data!',
+                    'Delete "' + delName + '"? This will soft-delete it. You can restore later from Deleted.',
                     function () { ajaxMasterAction(delHref, label + ' deleted.'); },
                     { title: 'Are you sure?', yesLabel: 'Yes, delete it!', cancelLabel: 'No, cancel please!' }
                 );

@@ -15,5 +15,5 @@ if (!$result['ok']) {
     header('Location: ' . app_url('roles/index.php?msg=error&err=' . rawurlencode($result['error'] ?? 'Restore failed.')));
     exit;
 }
-header('Location: ' . app_url('roles/index.php?msg=restored&record_status=deleted'));
+header('Location: ' . app_url('roles/index.php?msg=restored&record_status=active'));
 exit;

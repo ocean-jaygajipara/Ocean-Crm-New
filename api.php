@@ -17,7 +17,8 @@
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Api-Token, X-Requested-With');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Api-Token, Role, X-Role, X-User-Role, X-Requested-With');
+header('Access-Control-Expose-Headers: Role');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -201,6 +202,20 @@ function apiGetBearerToken()
     return is_string($t) ? trim($t) : '';
 }
 
+function apiGetRequestRole()
+{
+    $raw = '';
+    if (!empty($_SERVER['HTTP_ROLE'])) {
+        $raw = (string) $_SERVER['HTTP_ROLE'];
+    } elseif (!empty($_SERVER['HTTP_X_ROLE'])) {
+        $raw = (string) $_SERVER['HTTP_X_ROLE'];
+    } elseif (!empty($_SERVER['HTTP_X_USER_ROLE'])) {
+        $raw = (string) $_SERVER['HTTP_X_USER_ROLE'];
+    }
+    $raw = trim($raw);
+    return $raw !== '' ? apiNormalizeLoginRole($raw) : '';
+}
+
 function apiAuthUser($required = true)
 {
     $token = apiGetBearerToken();
@@ -236,6 +251,24 @@ function apiAuthUser($required = true)
             apiJson(false, 'Unauthorized. Token expired.', null, 401);
         }
         return null;
+    }
+
+    $accountIsAdmin = ((int) ($row['role_id'] ?? 0) <= 0 && (int) ($row['employee_id'] ?? 0) <= 0);
+    $accountRole = $accountIsAdmin ? 'admin' : 'sales_person';
+    $hdrRole = apiGetRequestRole();
+    if ($hdrRole !== '') {
+        if (!in_array($hdrRole, apiLoginRoleEnum(), true)) {
+            apiJson(false, 'Invalid role header. Allowed: admin, sales_person.', null, 422);
+        }
+        if ($hdrRole === 'admin' && !$accountIsAdmin) {
+            apiJson(false, 'Access denied. Cannot use admin role on a sales_person account.', null, 403);
+        }
+    }
+    $effectiveRole = ($hdrRole !== '' && $accountIsAdmin) ? $hdrRole : $accountRole;
+    $row['_account_is_admin'] = $accountIsAdmin;
+    $row['_effective_role'] = $effectiveRole;
+    if (!headers_sent()) {
+        header('Role: ' . $effectiveRole);
     }
 
     $tid = (int) $row['token_id'];
@@ -538,6 +571,9 @@ if ($action === 'login') {
         ], 500);
     }
 
+    if (!headers_sent()) {
+        header('Role: ' . $role);
+    }
     apiJson(
         true,
         'Login successful.',
@@ -602,6 +638,7 @@ if ($action === 'inquiry_list' || $action === 'inquiry/list') {
     require_once __DIR__ . '/includes/inquiry_helper.php';
     ensureInquiryTables();
 
+    $input['_api_role'] = (string) ($authUser['_effective_role'] ?? 'sales_person');
     $result = inquiryApiList($input);
     if (empty($result['ok'])) {
         apiJson(false, (string) ($result['error'] ?? 'List failed.'), null, (int) ($result['http'] ?? 403));
@@ -687,15 +724,19 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
         apiJson(false, 'Unauthorized. Invalid user on token.', null, 401);
     }
 
+    $isApiAdmin = (($authUser['_effective_role'] ?? '') === 'admin');
     if ($isEdit) {
         if (!canAccess('inquiry', 'edit')) {
             apiJson(false, 'Access denied. inquiry/edit permission required.', null, 403);
         }
-        if (!canAccessInquiryRecord($existing)) {
+        $canEditOwnOrAssigned = $isApiAdmin
+            || (int) ($existing['created_by'] ?? 0) === $userId
+            || (int) ($existing['assign_to'] ?? 0) === $userId;
+        if (!$canEditOwnOrAssigned) {
             apiJson(false, 'Access denied for this inquiry.', null, 403);
         }
         // Sales/app user cannot change created_by on update — only updated_by = login user
-        if (!isAdmin()) {
+        if (!$isApiAdmin) {
             unset($input['created_by']);
         }
     } else {

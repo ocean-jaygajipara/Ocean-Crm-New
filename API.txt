@@ -57,6 +57,7 @@ COMMON RESPONSE MODEL
   Auth (logout / protected APIs) — any ONE:
     Header : Authorization: Bearer <token>
     Header : X-Api-Token: <token>
+    Header : Role: admin | sales_person (optional; sales_person sees only own created/assigned data)
     Body / Query : token=<token>
 
 

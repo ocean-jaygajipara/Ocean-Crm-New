@@ -2247,11 +2247,16 @@ function inquiryApiList(array $input = [])
         $params[] = date('Y-m-d');
     }
 
-    if (!isAdmin()) {
+    $isApiAdmin = isset($input['_api_role'])
+        ? ($input['_api_role'] === 'admin')
+        : isAdmin();
+    if (!$isApiAdmin) {
         $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $where[] = 'i.created_by = ?';
-        $types .= 'i';
-        $params[] = $uid > 0 ? $uid : 0;
+        $uid = $uid > 0 ? $uid : 0;
+        $where[] = '(i.created_by = ? OR i.assign_to = ?)';
+        $types .= 'ii';
+        $params[] = $uid;
+        $params[] = $uid;
     }
 
     // inquiry_status_id / follow_up_status_id / inquiry_source_id — base where ma nathi (count mate)

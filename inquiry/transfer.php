@@ -44,11 +44,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         if ($result['ok']) {
             $n = (int) ($result['count'] ?? 0);
-            $batchId = trim((string) ($result['batch_id'] ?? ''));
             $message = $n > 0
                 ? $n . ' inquir' . ($n === 1 ? 'y' : 'ies') . ' transferred from '
                     . ($result['from_name'] ?? '') . ' to ' . ($result['to_name'] ?? '') . '.'
-                    . ($batchId !== '' ? ' Batch: ' . $batchId : '')
                 : 'No matching inquiries found to transfer.';
             $messageType = $n > 0 ? 'success' : 'error';
             $previewCount = 0;
@@ -106,13 +104,6 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 
     <div class="data-card data-card-pad" style="max-width:720px;">
-        <?php if ($message !== ''): ?>
-            <div class="alert <?php echo $messageType === 'success' ? 'alert-success' : 'alert-error'; ?>" style="margin-bottom:16px;">
-                <i class="fa-solid <?php echo $messageType === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>"></i>
-                <?php echo htmlspecialchars($message); ?>
-            </div>
-        <?php endif; ?>
-
         <form method="post" id="inquiryTransferForm" autocomplete="off">
             <div class="crm-row">
                 <div class="col-md-6">
@@ -231,6 +222,16 @@ require_once __DIR__ . '/../includes/header.php';
     });
 })();
 </script>
+<?php if ($message !== ''): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof toastr !== 'undefined') {
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
+        toastr[<?php echo json_encode($messageType === 'error' ? 'error' : 'success'); ?>](<?php echo json_encode($message); ?>);
+    }
+});
+</script>
+<?php endif; ?>
 <?php
 $extraJs = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',

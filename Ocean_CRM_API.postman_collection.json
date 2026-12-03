@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ocean-crm-api-001",
     "name": "Ocean CRM API",
-    "description": "Ocean CRM API — login, logout, inquiry list, inquiry add/edit.\n\nProper endpoints:\n- POST {{base_url}}/api/login\n- POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list\n- POST {{base_url}}/api/inquiry/add_edit\n\nSet collection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live: https://oceancrmnew-test.oceanhub.co.in\n\nDocs: API.txt",
+    "description": "Ocean CRM API — Complete Postman Collection\n\nEndpoints:\n- GET|POST {{base_url}}/api/app-configuration (Public)\n- POST {{base_url}}/api/login (Auto-saves {{token}})\n- POST {{base_url}}/api/logout\n- GET|POST {{base_url}}/api/inquiry/list (Pagination + Counts + Attachment URL)\n- POST {{base_url}}/api/inquiry/add_edit (JSON or Multipart Form-Data with Attachment → Auto WebP)\n- GET|POST {{base_url}}/api/product_category/list\n- GET|POST {{base_url}}/api/product_subcategory/list\n\nCollection variable `base_url`:\n- Local: http://localhost/Ocean%20Crm%20New\n- Live:  http://oceancrmnew-test.oceanhub.co.in",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -13,9 +13,73 @@
     {
       "key": "token",
       "value": ""
+    },
+    {
+      "key": "role",
+      "value": ""
     }
   ],
   "item": [
+    {
+      "name": "App Configuration",
+      "item": [
+        {
+          "name": "Get App Configuration",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app-configuration",
+              "host": ["{{base_url}}"],
+              "path": ["api", "app-configuration"],
+              "query": [
+                {
+                  "key": "app_version",
+                  "value": "1.0.0",
+                  "disabled": true,
+                  "description": "Optional installed app version to check min_version / latest_version"
+                }
+              ]
+            },
+            "description": "GET {{base_url}}/api/app-configuration\n\nPublic pre-login endpoint (no Bearer token required)."
+          },
+          "response": [
+            {
+              "name": "App configuration success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app-configuration",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app-configuration"]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"status\": true,\n  \"message\": \"App configuration retrieved successfully.\",\n  \"data\": {\n    \"current_version\": \"1.0.0\",\n    \"min_version\": \"1.0.0\",\n    \"latest_version\": null,\n    \"is_maintenance_mode\": false,\n    \"maintenance_title\": \"Under Maintenance\",\n    \"maintenance_message\": \"Our app is currently under maintenance. We will be back shortly.\",\n    \"is_update_required\": false,\n    \"force_update\": false,\n    \"app_update_url\": \"https://play.google.com/store/apps/details?id=com.ocgst.invoice\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "Auth",
       "item": [
@@ -31,6 +95,9 @@
                   "try { json = pm.response.json(); } catch (e) {}",
                   "if (json && json.token) {",
                   "  pm.collectionVariables.set('token', json.token);",
+                  "}",
+                  "if (json && json.data && json.data.role) {",
+                  "  pm.collectionVariables.set('role', json.data.role);",
                   "}",
                   "pm.test('Login status true', function () {",
                   "  pm.expect(json.status).to.eql(true);",
@@ -68,7 +135,7 @@
               "host": ["{{base_url}}"],
               "path": ["api", "login"]
             },
-            "description": "POST {{base_url}}/api/login\n\nParams: username, password, device_details (optional), device_token (optional).\nRole auto from account → data.role.\nToken saved to collection variable `token`."
+            "description": "POST {{base_url}}/api/login\n\nToken is automatically saved into collection variable `token`."
           },
           "response": [
             {
@@ -100,7 +167,7 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"status\": true,\n  \"message\": \"Login successful.\",\n  \"token\": \"....\",\n  \"data\": {\n    \"id\": 1,\n    \"username\": \"ADMIN\",\n    \"full_name\": \"Jay Ocean\",\n    \"role\": \"admin\",\n    \"department_id\": 0,\n    \"designation_id\": 0,\n    \"employee_id\": 0,\n    \"employee_code\": \"\",\n    \"status\": \"active\"\n  }\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"Login successful.\",\n  \"token\": \"a1b2c3d4e5f6...\",\n  \"data\": {\n    \"id\": 1,\n    \"username\": \"ADMIN\",\n    \"full_name\": \"Jay Ocean\",\n    \"role\": \"admin\",\n    \"department_id\": 0,\n    \"designation_id\": 0,\n    \"employee_id\": 0,\n    \"employee_code\": \"\",\n    \"status\": \"active\"\n  }\n}"
             }
           ]
         },
@@ -114,6 +181,10 @@
                 "value": "Bearer {{token}}"
               },
               {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
                 "key": "Accept",
                 "value": "application/json"
               }
@@ -123,7 +194,7 @@
               "host": ["{{base_url}}"],
               "path": ["api", "logout"]
             },
-            "description": "POST {{base_url}}/api/logout\n\nAuth: Bearer {{token}}\n\nSuccess:\n{\n  \"status\": true,\n  \"message\": \"Logout successful.\"\n}"
+            "description": "POST {{base_url}}/api/logout\n\nAuth: Bearer {{token}}"
           },
           "response": [
             {
@@ -161,7 +232,7 @@
       "name": "Inquiry",
       "item": [
         {
-          "name": "List Inquiries",
+          "name": "List Inquiries (Paginated)",
           "request": {
             "method": "GET",
             "header": [
@@ -170,31 +241,38 @@
                 "value": "Bearer {{token}}"
               },
               {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
                 "key": "Accept",
                 "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/inquiry/list?search=&inquiry_status_id=&assign_to=&status=active",
+              "raw": "{{base_url}}/api/inquiry/list?status=active&page=1&per_page=10",
               "host": ["{{base_url}}"],
               "path": ["api", "inquiry", "list"],
               "query": [
-                { "key": "search", "value": "" },
-                { "key": "inquiry_status_id", "value": "" },
-                { "key": "follow_up_status_id", "value": "" },
-                { "key": "inquiry_source_id", "value": "" },
-                { "key": "assign_to", "value": "" },
-                { "key": "created_by", "value": "" },
-                { "key": "country_id", "value": "" },
-                { "key": "state_id", "value": "" },
-                { "key": "city_id", "value": "" },
-                { "key": "date_from", "value": "" },
-                { "key": "date_to", "value": "" },
-                { "key": "filter", "value": "" },
-                { "key": "status", "value": "active" }
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "inquiry_status_id", "value": "", "disabled": true },
+                { "key": "follow_up_status_id", "value": "", "disabled": true },
+                { "key": "inquiry_source_id", "value": "", "disabled": true },
+                { "key": "assign_to", "value": "", "disabled": true },
+                { "key": "created_by", "value": "", "disabled": true },
+                { "key": "country_id", "value": "", "disabled": true },
+                { "key": "state_id", "value": "", "disabled": true },
+                { "key": "city_id", "value": "", "disabled": true },
+                { "key": "area_id", "value": "", "disabled": true },
+                { "key": "date_from", "value": "", "disabled": true },
+                { "key": "date_to", "value": "", "disabled": true },
+                { "key": "filter", "value": "", "disabled": true, "description": "today | due_follow_up" },
+                { "key": "status", "value": "active" },
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "10" }
               ]
             },
-            "description": "GET {{base_url}}/api/inquiry/list\n\nAuth: Bearer {{token}}\n\nFilters: search, inquiry_status_id, follow_up_status_id, inquiry_source_id, assign_to, created_by, country/state/city/area, date_from, date_to, filter=today|due_follow_up, status"
+            "description": "GET|POST {{base_url}}/api/inquiry/list\n\nAuth: Bearer {{token}}\nReturns status-wise `count`, `pagination`, and `items[]` with `attachment_url`."
           },
           "response": [
             {
@@ -208,12 +286,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/inquiry/list?search=&status=active",
+                  "raw": "{{base_url}}/api/inquiry/list?status=active&page=1&per_page=10",
                   "host": ["{{base_url}}"],
                   "path": ["api", "inquiry", "list"],
                   "query": [
-                    { "key": "search", "value": "" },
-                    { "key": "status", "value": "active" }
+                    { "key": "status", "value": "active" },
+                    { "key": "page", "value": "1" },
+                    { "key": "per_page", "value": "10" }
                   ]
                 }
               },
@@ -226,18 +305,22 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry list fetched successfully.\",\n  \"data\": {\n    \"total_count\": 0,\n    \"inquiry_statuses\": [],\n    \"items\": []\n  }\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry list fetched successfully.\",\n  \"data\": {\n    \"total_count\": 14,\n    \"pagination\": {\n      \"current_page\": 1,\n      \"per_page\": 10,\n      \"total_records\": 14,\n      \"total_pages\": 2,\n      \"has_next_page\": true,\n      \"has_prev_page\": false\n    },\n    \"inquiry_statuses\": [\n      {\n        \"id\": 1,\n        \"name\": \"New\",\n        \"code\": \"NEW\",\n        \"color\": \"#1d4ed8\",\n        \"is_default\": 1,\n        \"count\": 9\n      }\n    ],\n    \"follow_up_statuses\": [\n      {\n        \"id\": 1,\n        \"name\": \"Pending\",\n        \"code\": \"PENDING\",\n        \"color\": \"#c2410c\",\n        \"is_default\": 1,\n        \"count\": 1\n      }\n    ],\n    \"source_of_inquiry\": [\n      {\n        \"id\": 1,\n        \"name\": \"Website\",\n        \"code\": \"WEB\",\n        \"color\": \"#2563EB\",\n        \"is_default\": 1,\n        \"count\": 14\n      }\n    ],\n    \"items\": [\n      {\n        \"id\": 15,\n        \"inquiry_no\": \"INQ-2026-0015\",\n        \"inquiry_date\": \"2026-11-28\",\n        \"customer_name\": \"Dev Singh\",\n        \"company_name\": \"Singh Hardware\",\n        \"email\": \"dev.singh@example.com\",\n        \"phone\": \"9876500115\",\n        \"whatsapp\": \"9876500115\",\n        \"address\": \"Plot 214, Sample Road\",\n        \"requirement_details\": \"Want sample and delivery timeline.\",\n        \"attachment_url\": \"http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp\",\n        \"follow_up_date\": \"2026-12-02\",\n        \"customer_id\": 2,\n        \"status\": \"active\",\n        \"platform\": \"web\",\n        \"inquiry_status\": { \"id\": 1, \"name\": \"New\", \"code\": \"NEW\", \"color\": \"#1d4ed8\" },\n        \"follow_up_status\": { \"id\": 2, \"name\": \"Scheduled\", \"code\": \"SCHEDULED\", \"color\": \"#1d4ed8\" },\n        \"source_of_inquiry\": { \"id\": 1, \"name\": \"Website\", \"code\": \"WEB\", \"color\": \"#2563EB\" },\n        \"location\": { \"country_id\": 0, \"country_name\": \"\", \"state_id\": 0, \"state_name\": \"\", \"city_id\": 0, \"city_name\": \"\", \"area_id\": 0, \"area_name\": \"\" },\n        \"created_by\": { \"id\": 8, \"name\": \"RAJ\" },\n        \"assign_to\": { \"id\": 8, \"name\": \"RAJ\" }\n      }\n    ]\n  }\n}"
             }
           ]
         },
         {
-          "name": "Add / Edit Inquiry",
+          "name": "Add Inquiry (JSON)",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
               },
               {
                 "key": "Content-Type",
@@ -250,14 +333,14 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"customer_name\": \"Ravi Patel\",\n  \"company_name\": \"Patel Traders\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"email\": \"ravi@example.com\",\n  \"inquiry_date\": \"2026-04-02\",\n  \"inquiry_status_id\": 1,\n  \"inquiry_source_id\": 1,\n  \"assign_to\": 2,\n  \"address\": \"Ahmedabad\",\n  \"requirement_details\": \"Need quotation\",\n  \"products\": [\n    { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n  ]\n}"
+              "raw": "{\n  \"id\": null,\n  \"inquiry_no\": \"\",\n  \"customer_name\": \"Ravi Patel\",\n  \"company_name\": \"Patel Traders\",\n  \"phone\": \"9876543210\",\n  \"whatsapp\": \"9876543210\",\n  \"email\": \"ravi@example.com\",\n  \"inquiry_date\": \"2026-12-03\",\n  \"inquiry_status_id\": 1,\n  \"inquiry_source_id\": 1,\n  \"follow_up_status_id\": 1,\n  \"follow_up_date\": \"\",\n  \"assign_to\": 2,\n  \"platform\": \"android\",\n  \"address\": \"Ahmedabad\",\n  \"requirement_details\": \"Need quotation\",\n  \"products\": [\n    { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n  ]\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/inquiry/add_edit",
               "host": ["{{base_url}}"],
               "path": ["api", "inquiry", "add_edit"]
             },
-            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nAuth: Bearer {{token}}\n\nid omit/0 = Add, id>0 = Edit\nRequired: customer_name"
+            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nAuth: Bearer {{token}}\nADD: id=null/0 and inquiry_no=\"\".\nOptional JSON attachment: `attachment_base64` + `attachment_name` (or `data:...;base64,...` in `attachment`)."
           },
           "response": [
             {
@@ -293,31 +376,156 @@
                   "value": "application/json; charset=utf-8"
                 }
               ],
-              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry added.\",\n  \"data\": {\n    \"id\": 15,\n    \"inquiry_no\": \"INQ-00015\",\n    \"inquiry_date\": \"2026-04-02\",\n    \"customer_name\": \"Ravi Patel\",\n    \"company_name\": \"Patel Traders\",\n    \"email\": \"ravi@example.com\",\n    \"phone\": \"9876543210\",\n    \"whatsapp\": \"9876543210\",\n    \"country_id\": 0,\n    \"state_id\": 0,\n    \"city_id\": 0,\n    \"area_id\": 0,\n    \"address\": \"Ahmedabad\",\n    \"requirement_details\": \"Need quotation\",\n    \"attachment_url\": \"http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp\",\n    \"inquiry_status_id\": 1,\n    \"follow_up_status_id\": 0,\n    \"inquiry_source_id\": 1,\n    \"follow_up_date\": \"\",\n    \"created_by\": 1,\n    \"assign_to\": 2,\n    \"customer_id\": 0,\n    \"products\": [\n      { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n    ]\n  }\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"Inquiry added.\",\n  \"data\": {\n    \"id\": 15,\n    \"inquiry_no\": \"INQ-00015\",\n    \"inquiry_date\": \"2026-12-03\",\n    \"customer_name\": \"Ravi Patel\",\n    \"company_name\": \"Patel Traders\",\n    \"email\": \"ravi@example.com\",\n    \"phone\": \"9876543210\",\n    \"whatsapp\": \"9876543210\",\n    \"country_id\": 0,\n    \"state_id\": 0,\n    \"city_id\": 0,\n    \"area_id\": 0,\n    \"address\": \"Ahmedabad\",\n    \"requirement_details\": \"Need quotation\",\n    \"attachment_url\": \"http://localhost/Ocean%20Crm%20New/storage/attachments/inquiry/INQ_20261203101500_1234.webp\",\n    \"inquiry_status_id\": 1,\n    \"follow_up_status_id\": 1,\n    \"inquiry_source_id\": 1,\n    \"follow_up_date\": \"\",\n    \"created_by\": 1,\n    \"assign_to\": 2,\n    \"customer_id\": 0,\n    \"products\": [\n      { \"product_id\": 1, \"qty\": 2, \"requirements\": \"Blue colour\" }\n    ]\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Edit Inquiry (JSON)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 15,\n  \"inquiry_no\": \"INQ-2026-0015\",\n  \"customer_name\": \"Dev Singh Updated\",\n  \"phone\": \"9876500115\",\n  \"inquiry_status_id\": 3,\n  \"assign_to\": 8,\n  \"platform\": \"android\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit\n\nEDIT requires BOTH `id` and matching `inquiry_no`.\nPass `\"remove_attachment\": 1` to delete an existing attachment."
+          }
+        },
+        {
+          "name": "Add / Edit Inquiry (Multipart File Attachment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "id", "value": "", "type": "text", "description": "Blank/0 = Add, >0 with inquiry_no = Edit" },
+                { "key": "inquiry_no", "value": "", "type": "text" },
+                { "key": "customer_name", "value": "Ravi Patel", "type": "text" },
+                { "key": "company_name", "value": "Patel Traders", "type": "text" },
+                { "key": "phone", "value": "9876543210", "type": "text" },
+                { "key": "whatsapp", "value": "9876543210", "type": "text" },
+                { "key": "email", "value": "ravi@example.com", "type": "text" },
+                { "key": "inquiry_date", "value": "2026-12-03", "type": "text" },
+                { "key": "inquiry_status_id", "value": "1", "type": "text" },
+                { "key": "inquiry_source_id", "value": "1", "type": "text" },
+                { "key": "assign_to", "value": "2", "type": "text" },
+                { "key": "platform", "value": "android", "type": "text" },
+                { "key": "address", "value": "Ahmedabad", "type": "text" },
+                { "key": "requirement_details", "value": "Need quotation", "type": "text" },
+                { "key": "products", "value": "[{\"product_id\":1,\"qty\":2,\"requirements\":\"Blue colour\"}]", "type": "text" },
+                { "key": "attachment", "type": "file", "src": [] },
+                { "key": "remove_attachment", "value": "0", "type": "text", "disabled": true, "description": "Set 1 on Edit to remove saved attachment" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/inquiry/add_edit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "inquiry", "add_edit"]
+            },
+            "description": "POST {{base_url}}/api/inquiry/add_edit (multipart/form-data)\n\nUpload an image/PDF file under `attachment`. Allowed types come from Company Settings (images auto-convert to .webp)."
+          }
         }
       ]
     },
     {
-      "name": "App Configuration",
+      "name": "Products",
       "item": [
         {
-          "name": "Get App Configuration",
+          "name": "Product Category List",
           "request": {
             "method": "GET",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
               {
                 "key": "Accept",
                 "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/app-configuration",
+              "raw": "{{base_url}}/api/product_category/list?status=active",
               "host": ["{{base_url}}"],
-              "path": ["api", "app-configuration"]
+              "path": ["api", "product_category", "list"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
             },
-            "description": "GET {{base_url}}/api/app-configuration\n\nPublic endpoint (no token required)."
+            "description": "GET|POST {{base_url}}/api/product_category/list\n\nAuth: Bearer {{token}}"
+          }
+        },
+        {
+          "name": "Product Subcategory List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Role",
+                "value": "{{role}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/product_subcategory/list?product_category_id=&status=active",
+              "host": ["{{base_url}}"],
+              "path": ["api", "product_subcategory", "list"],
+              "query": [
+                { "key": "product_category_id", "value": "" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "status", "value": "active" }
+              ]
+            },
+            "description": "GET|POST {{base_url}}/api/product_subcategory/list\n\nAuth: Bearer {{token}}\nOptional filter: `product_category_id`."
           }
         }
       ]

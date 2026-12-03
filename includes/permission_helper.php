@@ -717,34 +717,101 @@ function getReportsToOptions($excludeUserId = 0)
 
 /* ── Staff users helpers ── */
 
-function fetchStaffUsers($recordStatus = 'active')
+function fetchStaffUsers($recordStatus = 'active', array $filters = [])
 {
     ensureRoleTables();
     $conn = getDBConnection();
     $recordStatus = strtolower(trim((string) $recordStatus));
-    if (!in_array($recordStatus, ['active', 'deleted', 'all'], true)) {
+    if (!in_array($recordStatus, ['active', 'inactive', 'not_deleted', 'deleted', 'all'], true)) {
         $recordStatus = 'active';
     }
-    $sql = "SELECT u.id, u.username, u.full_name, u.employee_code, u.department_id, u.role_id,
-                   u.reports_to, u.status, u.employee_id,
-                   r.name AS role_name, d.name AS department_name,
+
+    $where = ['(u.employee_id IS NULL OR u.employee_id = 0)'];
+    $types = '';
+    $params = [];
+
+    if ($recordStatus === 'active') {
+        $where[] = "u.status = 'active' AND u.deleted_at IS NULL";
+    } elseif ($recordStatus === 'inactive') {
+        $where[] = "u.status = 'inactive' AND u.deleted_at IS NULL";
+    } elseif ($recordStatus === 'not_deleted') {
+        $where[] = 'u.deleted_at IS NULL';
+    } elseif ($recordStatus === 'deleted') {
+        $where[] = 'u.deleted_at IS NOT NULL';
+    }
+
+    $deptId = (int) ($filters['department_id'] ?? 0);
+    if ($deptId > 0) {
+        $where[] = 'u.department_id = ?';
+        $types .= 'i';
+        $params[] = $deptId;
+    }
+
+    $desigId = (int) ($filters['designation_id'] ?? 0);
+    if ($desigId > 0) {
+        $where[] = 'u.designation_id = ?';
+        $types .= 'i';
+        $params[] = $desigId;
+    }
+
+    $roleFilter = trim((string) ($filters['role_id'] ?? ''));
+    if ($roleFilter === 'admin') {
+        $where[] = '(u.role_id IS NULL OR u.role_id = 0)';
+    } elseif ($roleFilter !== '' && ctype_digit($roleFilter) && (int) $roleFilter > 0) {
+        $where[] = 'u.role_id = ?';
+        $types .= 'i';
+        $params[] = (int) $roleFilter;
+    }
+
+    $reportsToFilter = trim((string) ($filters['reports_to'] ?? ''));
+    if ($reportsToFilter === 'none') {
+        $where[] = '(u.reports_to IS NULL OR u.reports_to = 0)';
+    } elseif ($reportsToFilter !== '' && ctype_digit($reportsToFilter) && (int) $reportsToFilter > 0) {
+        $where[] = 'u.reports_to = ?';
+        $types .= 'i';
+        $params[] = (int) $reportsToFilter;
+    }
+
+    $q = trim((string) ($filters['q'] ?? ''));
+    if ($q !== '') {
+        $where[] = '(u.full_name LIKE ? OR u.employee_code LIKE ? OR u.username LIKE ? OR r.name LIKE ? OR d.name LIKE ? OR ds.name LIKE ? OR m.full_name LIKE ?)';
+        $types .= 'sssssss';
+        $like = '%' . $q . '%';
+        array_push($params, $like, $like, $like, $like, $like, $like, $like);
+    }
+
+    $sql = "SELECT u.id, u.username, u.full_name, u.employee_code, u.department_id, u.designation_id, u.role_id,
+                   u.reports_to, u.status, u.deleted_at, u.employee_id,
+                   r.name AS role_name, d.name AS department_name, ds.name AS designation_name,
                    m.full_name AS reports_to_name, m.username AS reports_to_username
             FROM users u
             LEFT JOIN roles r ON r.id = u.role_id
             LEFT JOIN master_departments d ON d.id = u.department_id
+            LEFT JOIN master_designations ds ON ds.id = u.designation_id
             LEFT JOIN users m ON m.id = u.reports_to
-            WHERE (u.employee_id IS NULL OR u.employee_id = 0)";
-    if ($recordStatus === 'active') {
-        $sql .= " AND u.status = 'active'";
-    } elseif ($recordStatus === 'deleted') {
-        $sql .= " AND u.status = 'inactive'";
-    }
-    $sql .= ' ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.full_name ASC';
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY (u.role_id IS NULL OR u.role_id = 0) DESC, u.full_name ASC";
+
     $rows = [];
-    $res = $conn->query($sql);
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
-            $rows[] = $row;
+    if ($types !== '') {
+        $stmt = $conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res) {
+                while ($row = $res->fetch_assoc()) {
+                    $rows[] = $row;
+                }
+            }
+            $stmt->close();
+        }
+    } else {
+        $res = $conn->query($sql);
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $rows[] = $row;
+            }
         }
     }
     return $rows;
@@ -1051,7 +1118,7 @@ function deleteStaffUser($id)
         }
     }
 
-    if (!dbIsStatusActive($user['status'] ?? 1)) {
+    if (!empty($user['deleted_at'])) {
         return ['ok' => false, 'error' => 'User already deleted.'];
     }
 
@@ -1062,7 +1129,7 @@ function deleteStaffUser($id)
     $deletedBy = auditUserId();
     $stmt = $conn->prepare(
         "UPDATE users SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 'active' AND (employee_id IS NULL OR employee_id = 0)"
+         WHERE id = ? AND deleted_at IS NULL AND (employee_id IS NULL OR employee_id = 0)"
     );
     $stmt->bind_param('ii', $deletedBy, $id);
     $ok = $stmt->execute();
@@ -1072,6 +1139,62 @@ function deleteStaffUser($id)
         return ['ok' => false, 'error' => 'Could not delete user.'];
     }
     return ['ok' => true];
+}
+
+/**
+ * Toggle staff user Active / Inactive without soft-deleting (keeps Edit & Delete actions).
+ */
+function updateStaffUserStatus($id, $targetStatus)
+{
+    $id = (int) $id;
+    $targetStatus = strtolower(trim((string) $targetStatus));
+    if ($id <= 0 || !in_array($targetStatus, ['active', 'inactive'], true)) {
+        return ['ok' => false, 'error' => 'Invalid request parameters.'];
+    }
+    $user = getStaffUserById($id);
+    if (!$user) {
+        return ['ok' => false, 'error' => 'User not found.'];
+    }
+    if (!empty($user['deleted_at'])) {
+        return ['ok' => false, 'error' => 'Restore deleted user first.'];
+    }
+    if ($targetStatus === 'inactive') {
+        if (!empty($_SESSION['user_id']) && (int) $_SESSION['user_id'] === $id) {
+            return ['ok' => false, 'error' => 'You cannot deactivate your own account.'];
+        }
+        if ((int) ($user['role_id'] ?? 0) <= 0) {
+            $conn = getDBConnection();
+            $c = 0;
+            $res = $conn->query(
+                "SELECT COUNT(*) AS c FROM users
+                 WHERE status = 'active' AND deleted_at IS NULL AND (role_id IS NULL OR role_id = 0)
+                   AND (employee_id IS NULL OR employee_id = 0)"
+            );
+            if ($res) {
+                $c = (int) ($res->fetch_assoc()['c'] ?? 0);
+            }
+            if ($c <= 1) {
+                return ['ok' => false, 'error' => 'Cannot deactivate the last active Admin.'];
+            }
+        }
+    }
+
+    $conn = getDBConnection();
+    if (!function_exists('auditUserId')) {
+        require_once __DIR__ . '/dbsync.php';
+    }
+    $updatedBy = auditUserId();
+    $stmt = $conn->prepare(
+        "UPDATE users SET status = ?, deleted_at = NULL, deleted_by = 0, updated_by = ?
+         WHERE id = ? AND deleted_at IS NULL AND (employee_id IS NULL OR employee_id = 0)"
+    );
+    $stmt->bind_param('sii', $targetStatus, $updatedBy, $id);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if (!$ok) {
+        return ['ok' => false, 'error' => 'Could not update user status.'];
+    }
+    return ['ok' => true, 'status' => $targetStatus];
 }
 
 function restoreStaffUser($id)

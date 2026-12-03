@@ -6,6 +6,7 @@
 #   /api/inquiry/add_edit
 #   /api/product_category/list
 #   /api/product_subcategory/list
+#   /api/app-configuration
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
@@ -33,4 +34,8 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^product_subcategory/list/?$ product_subcategory/list.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^app[-_]configuration/?$ app-configuration.php [L,QSA]
 </IfModule>

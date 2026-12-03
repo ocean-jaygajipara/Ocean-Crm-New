@@ -383,6 +383,10 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
                     <i class="fa-solid fa-building"></i>
                     <span>Company Settings</span>
                 </a>
+                <a class="dash-shortcut" href="<?php echo app_url('app_configuration/index.php'); ?>">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                    <span>App Configuration</span>
+                </a>
                 <a class="dash-shortcut" href="<?php echo app_url('dbsync.php'); ?>">
                     <i class="fa-solid fa-database"></i>
                     <span>DB Sync</span>

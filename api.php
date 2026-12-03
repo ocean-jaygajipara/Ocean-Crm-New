@@ -9,6 +9,7 @@
  *   GET|POST /api/inquiry/list
  *   GET|POST /api/product_category/list
  *   GET|POST /api/product_subcategory/list
+ *   GET|POST /api/app-configuration
  *
  * Docs: API.txt
  */
@@ -477,9 +478,18 @@ if ($action === '' || $action === 'help' || $action === 'docs') {
             'inquiry_list'             => app_url('api/inquiry/list'),
             'product_category_list'    => app_url('api/product_category/list'),
             'product_subcategory_list' => app_url('api/product_subcategory/list'),
+            'app_configuration'        => app_url('api/app-configuration'),
         ],
         'docs' => 'API.txt',
     ]);
+}
+
+/* ---- APP CONFIGURATION (GET or POST, Public) ---- */
+if ($action === 'app_configuration' || $action === 'app-configuration') {
+    require_once __DIR__ . '/includes/app_config_helper.php';
+    $clientVersion = (string) apiParam($input, 'app_version', apiParam($input, 'version', ''));
+    $cfg = getAppConfiguration($clientVersion);
+    apiJson(true, 'App configuration retrieved successfully.', $cfg);
 }
 
 /* ---- LOGIN (POST) ---- */

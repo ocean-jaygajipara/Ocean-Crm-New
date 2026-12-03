@@ -298,6 +298,29 @@
           ]
         }
       ]
+    },
+    {
+      "name": "App Configuration",
+      "item": [
+        {
+          "name": "Get App Configuration",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app-configuration",
+              "host": ["{{base_url}}"],
+              "path": ["api", "app-configuration"]
+            },
+            "description": "GET {{base_url}}/api/app-configuration\n\nPublic endpoint (no token required)."
+          }
+        }
+      ]
     }
   ]
 }

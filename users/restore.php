@@ -15,5 +15,5 @@ if (!$result['ok']) {
     header('Location: ' . app_url('users/index.php?msg=error&err=' . rawurlencode($result['error'] ?? 'Restore failed.')));
     exit;
 }
-header('Location: ' . app_url('users/index.php?msg=restored&record_status=active'));
+header('Location: ' . app_url('users/index.php?msg=restored'));
 exit;

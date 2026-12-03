@@ -139,8 +139,12 @@
         { className: 'crm-col-status', targets: statusCols },
         { className: 'crm-col-user', targets: [colOffset + 8, colOffset + 9] },
         { className: 'crm-col-action text-center', targets: actionCol },
-        { width: '42px', targets: srCol },
-        { width: '78px', targets: actionCol }
+        { width: '38px', targets: srCol },
+        { width: '96px', targets: dateCol },
+        { width: '88px', targets: colOffset + 5 },
+        { width: '132px', targets: colOffset + 6 },
+        { width: '108px', targets: colOffset + 7 },
+        { width: '62px', targets: actionCol }
     ];
     if (canTransfer) {
         columnDefs.push(

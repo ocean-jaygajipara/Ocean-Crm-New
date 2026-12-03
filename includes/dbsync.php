@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 22; // company_settings: inquiry_attachment_types
+    return 23; // app_configurations table
 }
 
 /**
@@ -854,6 +854,27 @@ function getDbSchemaSql()
                 INDEX idx_inq_assign_hist_created (created_at),
                 INDEX idx_inq_assign_hist_by (transferred_by)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'app_configurations' =>
+            "CREATE TABLE IF NOT EXISTS app_configurations (
+                id INT PRIMARY KEY DEFAULT 1,
+                current_version VARCHAR(30) NOT NULL DEFAULT '1.0.0',
+                min_version VARCHAR(30) NOT NULL DEFAULT '1.0.0',
+                latest_version VARCHAR(30) DEFAULT NULL,
+                is_maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
+                maintenance_title VARCHAR(150) NOT NULL DEFAULT 'Under Maintenance',
+                maintenance_message TEXT DEFAULT NULL,
+                is_update_required TINYINT(1) NOT NULL DEFAULT 0,
+                force_update TINYINT(1) NOT NULL DEFAULT 0,
+                app_update_url VARCHAR(255) NOT NULL DEFAULT 'https://play.google.com/store/apps/details?id=com.ocgst.invoice',
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
 
@@ -1005,6 +1026,7 @@ function dbIsSchemaCurrent(mysqli $conn)
         || !dbTableExists($conn, 'master_follow_up_through')
         || !dbTableExists($conn, 'inquiry_follow_ups')
         || !dbTableExists($conn, 'company_settings')
+        || !dbTableExists($conn, 'app_configurations')
     ) {
         return false;
     }
@@ -1357,6 +1379,15 @@ function syncDatabase($conn = null, $withSeed = true)
         dbAddColumnIfMissing($conn, 'api_tokens', 'device_details', 'VARCHAR(255) DEFAULT NULL AFTER api_role', $log);
         dbAddColumnIfMissing($conn, 'api_tokens', 'device_token', 'VARCHAR(512) DEFAULT NULL AFTER device_details', $log);
     }
+
+    // Ensure app_configurations default row
+    $conn->query(
+        "INSERT INTO app_configurations
+         (id, current_version, min_version, latest_version, is_maintenance_mode, maintenance_title, maintenance_message, is_update_required, force_update, app_update_url)
+         VALUES (1, '1.0.0', '1.0.0', NULL, 0, 'Under Maintenance', 'Our app is currently under maintenance. We will be back shortly.', 0, 0, 'https://play.google.com/store/apps/details?id=com.ocgst.invoice')
+         ON DUPLICATE KEY UPDATE id = id"
+    );
+    $log[] = ['type' => 'ok', 'msg' => 'app_configurations default row ensured'];
 
     // Ensure company_settings row
     $conn->query(

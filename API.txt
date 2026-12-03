@@ -15,6 +15,7 @@ ENDPOINTS
   4) POST      {BASE}/api/inquiry/add_edit
   5) GET|POST  {BASE}/api/product_category/list
   6) GET|POST  {BASE}/api/product_subcategory/list
+  7) GET|POST  {BASE}/api/app-configuration
 
   (.php path pan chale)
 
@@ -623,6 +624,35 @@ ERROR RESPONSES
         "updated_at": "2025-06-19 01:46:34"
       }
     ]
+  }
+
+
+================================================================================
+7) APP CONFIGURATION
+================================================================================
+
+  Method   : GET or POST
+  Endpoint : {BASE}/api/app-configuration
+  Auth     : No (public pre-login check)
+
+  Query / Body (optional):
+    app_version   string   No   Installed mobile app version (e.g. "1.0.0")
+
+  Success response:
+  {
+    "status": true,
+    "message": "App configuration retrieved successfully.",
+    "data": {
+      "current_version": "1.0.0",
+      "min_version": "1.0.0",
+      "latest_version": null,
+      "is_maintenance_mode": false,
+      "maintenance_title": "Under Maintenance",
+      "maintenance_message": "Our app is currently under maintenance. We will be back shortly.",
+      "is_update_required": false,
+      "force_update": false,
+      "app_update_url": "https://play.google.com/store/apps/details?id=com.ocgst.invoice"
+    }
   }
 
 

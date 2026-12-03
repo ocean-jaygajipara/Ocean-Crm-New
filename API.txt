@@ -402,8 +402,8 @@ REQUEST PARAMETERS
   requirement_details   string    No
   attachment            file|str  No         File upload via multipart/form-data (key: attachment),
                                              or data-URI ("data:image/png;base64,...") in JSON.
-                                             Images (jpg/jpeg/png/gif/webp) auto-convert to .webp (max 1920px).
-                                             Allowed: jpg, jpeg, png, gif, webp, pdf, doc, docx, xls, xlsx, csv, txt, zip, rar
+                                             Images (jpg/jpeg/png/webp/gif) auto-convert to .webp (max 1920px).
+                                             Allowed types come from Company Settings (default: jpg, jpeg, png, webp, pdf)
   attachment_base64     string    No         Base64 file data (JSON upload alternative to multipart file)
   attachment_name       string    No         Original filename (e.g. "quote.pdf") for raw attachment_base64
   attachment_ext        string    No         File extension (e.g. "pdf") if attachment_name omitted

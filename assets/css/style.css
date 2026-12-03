@@ -13833,3 +13833,44 @@ body.confirm-modal-open .select2-container--open {
 .inq-upload-btn[hidden] {
     display: none !important;
 }
+
+/* Company Settings multi-select chips */
+.crm-multi-select-wrap .select2-container .select2-selection--multiple {
+    min-height: 44px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    padding: 5px 10px !important;
+}
+.crm-multi-select-wrap .select2-container--default.select2-container--focus .select2-selection--multiple,
+.crm-multi-select-wrap .select2-container--default.select2-container--open .select2-selection--multiple {
+    border-color: #e08a0a !important;
+    box-shadow: 0 0 0 3px rgba(224, 138, 10, 0.14);
+}
+.crm-multi-select-wrap .select2-container--default .select2-selection--multiple .select2-selection__rendered {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.crm-multi-select-wrap .select2-container--default .select2-selection--multiple .select2-selection__choice {
+    margin: 0 !important;
+    padding: 3px 9px !important;
+    background: #fff9f0 !important;
+    border: 1px solid rgba(224, 138, 10, 0.45) !important;
+    border-radius: 999px !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #9a5804;
+}
+.crm-multi-select-wrap .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
+    color: #b91c1c !important;
+    margin-right: 6px !important;
+    font-weight: 700 !important;
+    border: 0 !important;
+}
+.crm-multi-select-wrap .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:hover {
+    color: #991b1b !important;
+    background: transparent !important;
+}

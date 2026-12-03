@@ -38,9 +38,10 @@ function getCompanySettings()
         'employee_code_mode'   => 'auto',
         'customer_code_prefix' => 'CUST',
         'customer_code_mode'   => 'auto',
-        'phone_max_length'   => 15,
-        'header_details'     => '',
-        'footer_details'     => '',
+        'phone_max_length'         => 15,
+        'inquiry_attachment_types' => 'jpg,jpeg,png,webp,pdf',
+        'header_details'           => '',
+        'footer_details'           => '',
     ];
 
     $conn = @getDBConnection();
@@ -54,7 +55,7 @@ function getCompanySettings()
         "SELECT company_name, company_logo, login_logo, dashboard_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
-                phone_max_length, header_details, footer_details
+                phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
 
@@ -99,6 +100,7 @@ function getCompanySettings()
             $phoneMax = 40;
         }
         $settings['phone_max_length'] = $phoneMax;
+        $settings['inquiry_attachment_types'] = implode(',', normalizeInquiryAttachmentTypes($row['inquiry_attachment_types'] ?? ''));
         $settings['header_details'] = trim((string) ($row['header_details'] ?? ''));
         $settings['footer_details'] = trim((string) ($row['footer_details'] ?? ''));
     }
@@ -281,6 +283,64 @@ function isValidInquiryPhoneChars($phone)
         return true;
     }
     return (bool) preg_match('/^[0-9+\-\(\)\.\/ ]+$/', $phone);
+}
+
+/**
+ * Available extension options for Inquiry attachment multi-select setting.
+ */
+function getInquiryAttachmentCatalog()
+{
+    return [
+        'jpg'  => 'JPG',
+        'jpeg' => 'JPEG',
+        'png'  => 'PNG',
+        'webp' => 'WEBP',
+        'gif'  => 'GIF',
+        'pdf'  => 'PDF',
+        'doc'  => 'DOC',
+        'docx' => 'DOCX',
+        'xls'  => 'XLS',
+        'xlsx' => 'XLSX',
+        'csv'  => 'CSV',
+        'txt'  => 'TXT',
+        'zip'  => 'ZIP',
+        'rar'  => 'RAR',
+    ];
+}
+
+/**
+ * Normalize selected attachment extensions from CSV string or array.
+ */
+function normalizeInquiryAttachmentTypes($raw)
+{
+    $catalog = array_keys(getInquiryAttachmentCatalog());
+    if (is_string($raw)) {
+        $items = explode(',', $raw);
+    } elseif (is_array($raw)) {
+        $items = $raw;
+    } else {
+        $items = [];
+    }
+    $clean = [];
+    foreach ($items as $item) {
+        $ext = strtolower(trim((string) $item));
+        if ($ext !== '' && in_array($ext, $catalog, true) && !in_array($ext, $clean, true)) {
+            $clean[] = $ext;
+        }
+    }
+    if ($clean === []) {
+        return ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    }
+    return $clean;
+}
+
+/**
+ * Configured allowed extensions for Inquiry attachments (from Company Settings).
+ */
+function getInquiryAttachmentExtensions()
+{
+    $settings = getCompanySettings();
+    return normalizeInquiryAttachmentTypes($settings['inquiry_attachment_types'] ?? 'jpg,jpeg,png,webp,pdf');
 }
 
 /**

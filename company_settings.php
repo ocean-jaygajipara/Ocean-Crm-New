@@ -29,9 +29,10 @@ $current = [
     'employee_code_mode'   => 'auto',
     'customer_code_prefix' => 'CUST',
     'customer_code_mode'   => 'auto',
-    'phone_max_length'     => 15,
-    'header_details'       => '',
-    'footer_details'       => '',
+    'phone_max_length'         => 15,
+    'inquiry_attachment_types' => ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+    'header_details'           => '',
+    'footer_details'           => '',
 ];
 
 $applyCompanyRow = static function (array &$current, array $row) {
@@ -62,6 +63,7 @@ $applyCompanyRow = static function (array &$current, array $row) {
         $phoneMax = 40;
     }
     $current['phone_max_length'] = $phoneMax;
+    $current['inquiry_attachment_types'] = normalizeInquiryAttachmentTypes($row['inquiry_attachment_types'] ?? '');
     $current['header_details'] = (string) ($row['header_details'] ?? '');
     $current['footer_details'] = (string) ($row['footer_details'] ?? '');
 };
@@ -70,7 +72,7 @@ $res = $conn->query(
     "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
             customer_code_prefix, customer_code_mode,
-            phone_max_length, header_details, footer_details
+            phone_max_length, inquiry_attachment_types, header_details, footer_details
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
 if ($res && $row = $res->fetch_assoc()) {
@@ -185,6 +187,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($phoneMaxLength > 40) {
         $phoneMaxLength = 40;
     }
+    $inquiryAttachmentTypesArr = normalizeInquiryAttachmentTypes($_POST['inquiry_attachment_types'] ?? []);
+    $inquiryAttachmentTypesCsv = implode(',', $inquiryAttachmentTypesArr);
     $headerDetails = trim($_POST['header_details'] ?? '');
     $footerDetails = trim($_POST['footer_details'] ?? '');
     $removeLogin = isset($_POST['remove_login_logo']);
@@ -201,6 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $current['customer_code_prefix'] = $customerCodePrefix;
         $current['customer_code_mode'] = $customerCodeMode;
         $current['phone_max_length'] = $phoneMaxLength;
+        $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
         $current['header_details'] = $headerDetails;
         $current['footer_details'] = $footerDetails;
     } else {
@@ -269,13 +274,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      customer_code_prefix = ?,
                      customer_code_mode = ?,
                      phone_max_length = ?,
+                     inquiry_attachment_types = ?,
                      header_details = ?,
                      footer_details = ?
                  WHERE id = 1"
             );
             $legacy = $dashLogo;
             $stmt->bind_param(
-                'sssssssssssiss',
+                'sssssssssssisss',
                 $companyName,
                 $loginLogo,
                 $dashLogo,
@@ -288,6 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $customerCodePrefix,
                 $customerCodeMode,
                 $phoneMaxLength,
+                $inquiryAttachmentTypesCsv,
                 $headerDetails,
                 $footerDetails
             );
@@ -309,6 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['customer_code_prefix'] = $customerCodePrefix;
             $current['customer_code_mode'] = $customerCodeMode;
             $current['phone_max_length'] = $phoneMaxLength;
+            $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
         }
@@ -322,7 +330,7 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
         "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
-                phone_max_length, header_details, footer_details
+                phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
     if ($res && $row = $res->fetch_assoc()) {
@@ -478,6 +486,89 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                     </div>
                 </div>
 
+                <?php
+                $attachmentCatalog = getInquiryAttachmentCatalog();
+                $selectedAttTypes = normalizeInquiryAttachmentTypes($current['inquiry_attachment_types'] ?? []);
+                ?>
+                <div class="crm-row" style="margin-bottom:12px;">
+                    <div class="col-md-12">
+                        <div class="form-group crm-multi-select-wrap">
+                            <label for="inquiry_attachment_types">Inquiry Attachment Allowed Types</label>
+                            <select id="inquiry_attachment_types"
+                                    name="inquiry_attachment_types[]"
+                                    class="form-control js-select2"
+                                    multiple="multiple">
+                                <?php foreach ($attachmentCatalog as $extKey => $extLabel): ?>
+                                    <option value="<?php echo htmlspecialchars($extKey); ?>"
+                                        <?php echo in_array($extKey, $selectedAttTypes, true) ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($extLabel . ' (.' . $extKey . ')'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <small class="form-help">
+                                Select allowed file types for Inquiry Add/Edit (Web &amp; API). Selected image types convert to WebP automatically.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+<?php
+$renderLogoUploader = static function ($fieldId, $removeName, $labelText, $hasCustomFile, $previewId, $miniPreviewId, $removeLabel) {
+?>
+    <div class="form-group" style="margin-bottom:0;">
+        <label for="<?php echo htmlspecialchars($fieldId); ?>"><?php echo htmlspecialchars($labelText); ?></label>
+        <div class="inq-upload-wrap js-cs-upload"
+             data-input-id="<?php echo htmlspecialchars($fieldId); ?>"
+             data-mini-preview="<?php echo htmlspecialchars($miniPreviewId); ?>"
+             data-quick-preview="<?php echo htmlspecialchars($previewId); ?>">
+            <input type="file"
+                   id="<?php echo htmlspecialchars($fieldId); ?>"
+                   name="<?php echo htmlspecialchars($fieldId); ?>"
+                   class="inq-upload-input"
+                   accept=".jpg,.jpeg,.png,.gif,.webp,.svg,image/*">
+
+            <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-drop js-cs-drop">
+                <span class="inq-upload-ico"><i class="fa-solid fa-cloud-arrow-up"></i></span>
+                <span class="inq-upload-text">
+                    <strong>Choose or drop image</strong>
+                    <small>JPG, PNG, GIF, WEBP, SVG &middot; Max 2 MB</small>
+                </span>
+                <span class="inq-upload-browse">Browse</span>
+            </label>
+
+            <div class="inq-upload-preview js-cs-preview" hidden>
+                <div class="inq-upload-thumb js-cs-thumb">
+                    <i class="fa-solid fa-image"></i>
+                </div>
+                <div class="inq-upload-meta">
+                    <span class="inq-upload-name js-cs-name"></span>
+                    <span class="inq-upload-sub js-cs-sub"></span>
+                </div>
+                <div class="inq-upload-btns">
+                    <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-btn is-change" title="Change image">
+                        <i class="fa-solid fa-pen"></i>
+                    </label>
+                    <button type="button" class="inq-upload-btn is-remove js-cs-clear" title="Clear selection">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <?php if ($hasCustomFile): ?>
+        <div class="checkbox-group" style="margin-top:8px;">
+            <label style="font-size:12.5px;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+                <input type="checkbox" name="<?php echo htmlspecialchars($removeName); ?>" value="1" class="js-cs-remove-chk">
+                <?php echo htmlspecialchars($removeLabel); ?>
+            </label>
+        </div>
+        <?php endif; ?>
+    </div>
+<?php
+};
+$hasCustomLogin = isCustomLogo($current['login_logo'] ?? '');
+$hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
+?>
                 <div class="logo-split-grid">
                     <!-- LOGIN LOGO -->
                     <div class="logo-split-box">
@@ -489,23 +580,11 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </div>
                         </div>
 
-                        <div class="logo-mini-preview">
-                            <img src="<?php echo htmlspecialchars($previewLogin); ?>?v=<?php echo time(); ?>" alt="Login Logo">
+                        <div class="logo-mini-preview" id="csMiniLogin">
+                            <img src="<?php echo htmlspecialchars($previewLogin); ?>?v=<?php echo time(); ?>" alt="Login Logo" data-orig-src="<?php echo htmlspecialchars($previewLogin); ?>?v=<?php echo time(); ?>">
                         </div>
 
-                        <div class="form-group">
-                            <label for="login_logo">Upload Login Logo</label>
-                            <input type="file" id="login_logo" name="login_logo" class="form-control"
-                                   accept=".jpg,.jpeg,.png,.gif,.webp,.svg,image/*">
-                            <small class="form-help">JPG, PNG, GIF, WEBP, SVG — Max 2 MB</small>
-                        </div>
-
-                        <div class="form-group checkbox-group">
-                            <label>
-                                <input type="checkbox" name="remove_login_logo" value="1">
-                                Remove login logo (use default)
-                            </label>
-                        </div>
+                        <?php $renderLogoUploader('login_logo', 'remove_login_logo', 'Upload Login Logo', $hasCustomLogin, 'csQuickLogin', 'csMiniLogin', 'Remove login logo (use default)'); ?>
                     </div>
 
                     <!-- DASHBOARD LOGO -->
@@ -518,23 +597,11 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             </div>
                         </div>
 
-                        <div class="logo-mini-preview">
-                            <img src="<?php echo htmlspecialchars($previewDash); ?>?v=<?php echo time(); ?>" alt="Dashboard Logo">
+                        <div class="logo-mini-preview" id="csMiniDash">
+                            <img src="<?php echo htmlspecialchars($previewDash); ?>?v=<?php echo time(); ?>" alt="Dashboard Logo" data-orig-src="<?php echo htmlspecialchars($previewDash); ?>?v=<?php echo time(); ?>">
                         </div>
 
-                        <div class="form-group">
-                            <label for="dashboard_logo">Upload Dashboard Logo</label>
-                            <input type="file" id="dashboard_logo" name="dashboard_logo" class="form-control"
-                                   accept=".jpg,.jpeg,.png,.gif,.webp,.svg,image/*">
-                            <small class="form-help">JPG, PNG, GIF, WEBP, SVG — Max 2 MB</small>
-                        </div>
-
-                        <div class="form-group checkbox-group">
-                            <label>
-                                <input type="checkbox" name="remove_dashboard_logo" value="1">
-                                Remove dashboard logo (use default)
-                            </label>
-                        </div>
+                        <?php $renderLogoUploader('dashboard_logo', 'remove_dashboard_logo', 'Upload Dashboard Logo', $hasCustomDash, 'csQuickDash', 'csMiniDash', 'Remove dashboard logo (use default)'); ?>
                     </div>
                 </div>
 
@@ -548,29 +615,15 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                         </div>
                     </div>
 
-                    <div class="logo-mini-preview logo-mini-preview--letterhead">
+                    <div class="logo-mini-preview logo-mini-preview--letterhead" id="csMiniLetterhead">
                         <?php if ($hasLetterhead): ?>
-                            <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>" alt="Letterhead">
+                            <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>" alt="Letterhead" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
                         <?php else: ?>
-                            <div class="doc-preview-text muted" style="padding:18px;text-align:center;">No letterhead uploaded</div>
+                            <div class="doc-preview-text muted js-cs-empty-lh" style="padding:18px;text-align:center;">No letterhead uploaded</div>
                         <?php endif; ?>
                     </div>
 
-                    <div class="form-group">
-                        <label for="letterhead">Upload Letterhead</label>
-                        <input type="file" id="letterhead" name="letterhead" class="form-control"
-                               accept=".jpg,.jpeg,.png,.gif,.webp,.svg,image/*">
-                        <small class="form-help">JPG, PNG, GIF, WEBP, SVG — Max 2 MB</small>
-                    </div>
-
-                    <?php if ($hasLetterhead): ?>
-                    <div class="form-group checkbox-group">
-                        <label>
-                            <input type="checkbox" name="remove_letterhead" value="1">
-                            Remove letterhead
-                        </label>
-                    </div>
-                    <?php endif; ?>
+                    <?php $renderLogoUploader('letterhead', 'remove_letterhead', 'Upload Letterhead', $hasLetterhead, 'csQuickLetterhead', 'csMiniLetterhead', 'Remove letterhead'); ?>
                 </div>
 
                 <div class="doc-brand-block">
@@ -612,27 +665,27 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
             <div class="dual-preview">
                 <div>
                     <p class="preview-label">Login Logo</p>
-                    <div class="logo-preview-box">
+                    <div class="logo-preview-box" id="csQuickLogin">
                         <img src="<?php echo htmlspecialchars($previewLogin); ?>?v=<?php echo time(); ?>"
-                             alt="Login Logo" class="logo-preview-img">
+                             alt="Login Logo" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLogin); ?>?v=<?php echo time(); ?>">
                     </div>
                 </div>
                 <div>
                     <p class="preview-label">Dashboard Logo</p>
-                    <div class="logo-preview-box">
+                    <div class="logo-preview-box" id="csQuickDash">
                         <img src="<?php echo htmlspecialchars($previewDash); ?>?v=<?php echo time(); ?>"
-                             alt="Dashboard Logo" class="logo-preview-img">
+                             alt="Dashboard Logo" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewDash); ?>?v=<?php echo time(); ?>">
                     </div>
                 </div>
             </div>
 
             <p class="preview-label" style="margin-top:14px;">Letterhead</p>
-            <div class="logo-preview-box logo-preview-box--letterhead">
+            <div class="logo-preview-box logo-preview-box--letterhead" id="csQuickLetterhead">
                 <?php if ($hasLetterhead): ?>
                     <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>"
-                         alt="Letterhead" class="logo-preview-img">
+                         alt="Letterhead" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
                 <?php else: ?>
-                    <div class="doc-preview-text muted" style="padding:20px;text-align:center;">Not uploaded</div>
+                    <div class="doc-preview-text muted js-cs-empty-lh" style="padding:20px;text-align:center;">Not uploaded</div>
                 <?php endif; ?>
             </div>
 
@@ -662,5 +715,156 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
         </div>
     </div>
 </main>
+
+<script>
+(function () {
+    var allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+    var maxBytes = 2 * 1024 * 1024;
+
+    function fmtSize(bytes) {
+        if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(2) + ' MB';
+    }
+
+    document.querySelectorAll('.js-cs-upload').forEach(function (wrap) {
+        var input = document.getElementById(wrap.getAttribute('data-input-id') || '');
+        var drop = wrap.querySelector('.js-cs-drop');
+        var preview = wrap.querySelector('.js-cs-preview');
+        var thumb = wrap.querySelector('.js-cs-thumb');
+        var nameEl = wrap.querySelector('.js-cs-name');
+        var subEl = wrap.querySelector('.js-cs-sub');
+        var clearBtn = wrap.querySelector('.js-cs-clear');
+        var miniBox = document.getElementById(wrap.getAttribute('data-mini-preview') || '');
+        var quickBox = document.getElementById(wrap.getAttribute('data-quick-preview') || '');
+        var removeChk = wrap.parentElement ? wrap.parentElement.querySelector('.js-cs-remove-chk') : null;
+        if (!input || !drop || !preview || !thumb || !nameEl || !subEl || !clearBtn) return;
+
+        var objUrl = '';
+
+        function updateBoxImg(box, url, isQuick) {
+            if (!box) return;
+            var emptyEl = box.querySelector('.js-cs-empty-lh');
+            var img = box.querySelector('img');
+            if (url) {
+                if (emptyEl) emptyEl.style.display = 'none';
+                if (!img) {
+                    img = document.createElement('img');
+                    if (isQuick) img.className = 'logo-preview-img';
+                    box.appendChild(img);
+                }
+                img.src = url;
+                img.style.display = '';
+            } else {
+                if (img) {
+                    var orig = img.getAttribute('data-orig-src');
+                    if (orig) {
+                        img.src = orig;
+                        img.style.display = '';
+                        if (emptyEl) emptyEl.style.display = 'none';
+                    } else {
+                        img.remove();
+                        if (emptyEl) emptyEl.style.display = '';
+                    }
+                } else if (emptyEl) {
+                    emptyEl.style.display = '';
+                }
+            }
+        }
+
+        function resetView() {
+            if (objUrl && window.URL && window.URL.revokeObjectURL) {
+                window.URL.revokeObjectURL(objUrl);
+                objUrl = '';
+            }
+            preview.setAttribute('hidden', '');
+            drop.removeAttribute('hidden');
+            updateBoxImg(miniBox, '', false);
+            updateBoxImg(quickBox, '', true);
+        }
+
+        function showFile(file) {
+            if (!file) {
+                resetView();
+                return;
+            }
+            var ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (allowed.indexOf(ext) === -1) {
+                input.value = '';
+                if (window.toastr) toastr.error('Only JPG, PNG, GIF, WEBP, SVG files allowed.');
+                else alert('Only JPG, PNG, GIF, WEBP, SVG files allowed.');
+                resetView();
+                return;
+            }
+            if (file.size > maxBytes) {
+                input.value = '';
+                if (window.toastr) toastr.error('File size must be under 2 MB.');
+                else alert('File size must be under 2 MB.');
+                resetView();
+                return;
+            }
+            if (removeChk) removeChk.checked = false;
+            if (objUrl && window.URL && window.URL.revokeObjectURL) {
+                window.URL.revokeObjectURL(objUrl);
+            }
+            objUrl = (window.URL && window.URL.createObjectURL) ? window.URL.createObjectURL(file) : '';
+            thumb.innerHTML = '';
+            if (objUrl) {
+                var img = document.createElement('img');
+                img.src = objUrl;
+                img.alt = file.name;
+                thumb.appendChild(img);
+            } else {
+                thumb.innerHTML = '<i class="fa-solid fa-image"></i>';
+            }
+            nameEl.textContent = file.name;
+            nameEl.title = file.name;
+            subEl.textContent = fmtSize(file.size);
+            drop.setAttribute('hidden', '');
+            preview.removeAttribute('hidden');
+            if (objUrl) {
+                updateBoxImg(miniBox, objUrl, false);
+                updateBoxImg(quickBox, objUrl, true);
+            }
+        }
+
+        input.addEventListener('change', function () {
+            var f = input.files && input.files[0];
+            if (f) showFile(f);
+            else resetView();
+        });
+
+        clearBtn.addEventListener('click', function () {
+            input.value = '';
+            resetView();
+        });
+
+        ['dragenter', 'dragover'].forEach(function (ev) {
+            drop.addEventListener(ev, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.add('is-dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (ev) {
+            drop.addEventListener(ev, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.remove('is-dragover');
+            });
+        });
+        drop.addEventListener('drop', function (e) {
+            var files = e.dataTransfer && e.dataTransfer.files;
+            if (!files || !files.length) return;
+            try {
+                var dt = new DataTransfer();
+                dt.items.add(files[0]);
+                input.files = dt.files;
+            } catch (err) {}
+            showFile(files[0]);
+        });
+    });
+})();
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

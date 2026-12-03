@@ -287,6 +287,10 @@ if (!isset($canEditCreatedBy)) {
                     <div class="form-group">
                         <label for="attachment">Attachment</label>
                         <?php
+                        $allowedAttachmentExts = function_exists('inquiryAttachmentAllowedExtensions')
+                            ? inquiryAttachmentAllowedExtensions()
+                            : ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+                        $acceptAttr = '.' . implode(',.', $allowedAttachmentExts);
                         $existingAttachment = trim((string) ($row['attachment'] ?? ''));
                         $hasExistingAtt = $isEdit && $existingAttachment !== '';
                         $existingAttUrl = $hasExistingAtt ? app_url('storage/attachments/inquiry/' . rawurlencode($existingAttachment)) : '';
@@ -302,14 +306,13 @@ if (!isset($canEditCreatedBy)) {
                                    id="attachment"
                                    name="attachment"
                                    class="inq-upload-input"
-                                   accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar">
+                                   accept="<?php echo htmlspecialchars($acceptAttr); ?>">
                             <input type="checkbox" id="inqRemoveAttachment" name="remove_attachment" value="1" hidden>
 
                             <label for="attachment" class="inq-upload-drop" id="inqUploadDrop" <?php echo $hasExistingAtt ? 'hidden' : ''; ?>>
                                 <span class="inq-upload-ico"><i class="fa-solid fa-cloud-arrow-up"></i></span>
                                 <span class="inq-upload-text">
                                     <strong>Choose or drop file</strong>
-                                    <small>Images → WebP &middot; PDF, Doc, XLS, ZIP</small>
                                 </span>
                                 <span class="inq-upload-browse">Browse</span>
                             </label>
@@ -454,4 +457,5 @@ window.INQUIRY_FORM_SELECTED = {
     area_id: <?php echo (int) ($row['area_id'] ?? 0); ?>
 };
 window.INQUIRY_PRODUCTS = <?php echo json_encode(array_values($inquiryProducts)); ?>;
+window.INQUIRY_ALLOWED_ATTACHMENT_EXTS = <?php echo json_encode(array_values($allowedAttachmentExts ?? ['jpg', 'jpeg', 'png', 'webp', 'pdf'])); ?>;
 </script>

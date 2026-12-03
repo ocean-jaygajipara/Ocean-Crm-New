@@ -188,7 +188,9 @@
             return;
         }
 
-        var allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'rar'];
+        var allowed = (Array.isArray(window.INQUIRY_ALLOWED_ATTACHMENT_EXTS) && window.INQUIRY_ALLOWED_ATTACHMENT_EXTS.length)
+            ? window.INQUIRY_ALLOWED_ATTACHMENT_EXTS
+            : ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
         var imgExts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
         var existingName = wrap.getAttribute('data-existing-name') || '';
         var existingUrl = wrap.getAttribute('data-existing-url') || '';
@@ -292,7 +294,7 @@
 
             nameEl.textContent = file.name;
             nameEl.title = file.name;
-            subEl.textContent = formatSize(file.size) + (isImg ? ' \u00B7 Auto WebP' : '');
+            subEl.textContent = formatSize(file.size);
             if (viewBtn) viewBtn.setAttribute('hidden', '');
             removeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
             removeBtn.title = 'Clear selected file';

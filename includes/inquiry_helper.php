@@ -35,11 +35,14 @@ function ensureInquiryTables($conn = null)
 }
 
 /**
- * Allowed inquiry attachment extensions (lowercase).
+ * Allowed inquiry attachment extensions (lowercase, configured in Company Settings).
  */
 function inquiryAttachmentAllowedExtensions()
 {
-    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip', 'rar'];
+    if (!function_exists('getInquiryAttachmentExtensions')) {
+        require_once __DIR__ . '/settings.php';
+    }
+    return getInquiryAttachmentExtensions();
 }
 
 /**

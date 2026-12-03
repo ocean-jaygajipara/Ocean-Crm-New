@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 21; // api_tokens: device_info→device_details + device_token
+    return 22; // company_settings: inquiry_attachment_types
 }
 
 /**
@@ -279,6 +279,7 @@ function getDbSchemaSql()
                 customer_code_prefix VARCHAR(40) NOT NULL DEFAULT 'CUST',
                 customer_code_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
                 phone_max_length INT NOT NULL DEFAULT 15,
+                inquiry_attachment_types VARCHAR(255) NOT NULL DEFAULT 'jpg,jpeg,png,webp,pdf',
                 header_details TEXT DEFAULT NULL,
                 footer_details TEXT DEFAULT NULL,
                 email VARCHAR(150) DEFAULT NULL,
@@ -1011,6 +1012,10 @@ function dbIsSchemaCurrent(mysqli $conn)
     if (!in_array('attachment', $inqCols, true)) {
         return false;
     }
+    $coCols = dbTableColumns($conn, 'company_settings');
+    if (!in_array('inquiry_attachment_types', $coCols, true)) {
+        return false;
+    }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
     return in_array('follow_up_reason_id', $fuCols, true)
         && in_array('follow_up_through', $fuCols, true)
@@ -1136,8 +1141,9 @@ function syncDatabase($conn = null, $withSeed = true)
         'employee_code_mode'   => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'customer_code_prefix' => "VARCHAR(40) NOT NULL DEFAULT 'CUST'",
         'customer_code_mode'   => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
-        'phone_max_length'   => 'INT NOT NULL DEFAULT 15',
-        'header_details'     => 'TEXT DEFAULT NULL',
+        'phone_max_length'         => 'INT NOT NULL DEFAULT 15',
+        'inquiry_attachment_types' => "VARCHAR(255) NOT NULL DEFAULT 'jpg,jpeg,png,webp,pdf'",
+        'header_details'           => 'TEXT DEFAULT NULL',
         'footer_details'     => 'TEXT DEFAULT NULL',
         'email'           => 'VARCHAR(150) DEFAULT NULL',
         'phone'           => 'VARCHAR(30) DEFAULT NULL',

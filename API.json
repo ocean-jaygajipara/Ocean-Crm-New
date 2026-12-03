@@ -290,7 +290,7 @@
         { "name": "area_id", "type": "integer", "required": false },
         { "name": "address", "type": "string", "required": false },
         { "name": "requirement_details", "type": "string", "required": false },
-        { "name": "attachment", "type": "file|string", "required": false, "description": "Multipart file upload (key: attachment) or data-URI base64 string. Images auto-convert to .webp (max 1920px). Allowed: jpg, jpeg, png, gif, webp, pdf, doc, docx, xls, xlsx, csv, txt, zip, rar" },
+        { "name": "attachment", "type": "file|string", "required": false, "description": "Multipart file upload (key: attachment) or data-URI base64 string. Images auto-convert to .webp (max 1920px). Allowed types come from Company Settings (default: jpg, jpeg, png, webp, pdf)" },
         { "name": "attachment_base64", "type": "string", "required": false, "description": "Base64 file data (JSON alternative to multipart upload)" },
         { "name": "attachment_name", "type": "string", "required": false, "description": "Original filename (e.g. quote.pdf) when using raw attachment_base64" },
         { "name": "attachment_ext", "type": "string", "required": false, "description": "Extension (e.g. pdf) when using raw attachment_base64" },

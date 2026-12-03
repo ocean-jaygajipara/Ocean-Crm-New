@@ -52,9 +52,10 @@ if (isset($_GET['msg'])) {
     $map = [
         'added'    => 'Staff user created.',
         'updated'  => 'Staff user updated.',
-        'deleted'  => 'Staff user soft-deleted.',
-        'restored' => 'Staff user restored.',
-        'error'    => (string) ($_GET['err'] ?? 'Something went wrong.'),
+        'deleted'   => 'Staff user soft-deleted.',
+        'restored'  => 'Staff user restored.',
+        'app_perms' => 'App rights / permissions saved.',
+        'error'     => (string) ($_GET['err'] ?? 'Something went wrong.'),
     ];
     $toast = $map[$_GET['msg']] ?? '';
     if ($_GET['msg'] === 'error') {
@@ -314,6 +315,10 @@ if (isset($_GET['msg'])) {
                             </td>
                             <td class="actions-cell js-user-actions">
                                 <?php if (!$uIsDeleted): ?>
+                                <a href="<?php echo app_url('users/app_permissions.php?role_id=' . ($uRoleId > 0 ? $uRoleId : 0) . '&user_id=' . (int) $u['id']); ?>"
+                                   class="action-btn key" title="App Rights / Permission">
+                                    <i class="fa-solid fa-key"></i>
+                                </a>
                                 <a href="<?php echo app_url('users/edit.php?id=' . (int) $u['id']); ?>"
                                    class="action-btn edit" title="Edit">
                                     <i class="fa-solid fa-pen"></i>
@@ -357,7 +362,7 @@ window.USER_RESTORE_URL_BASE = <?php echo json_encode(app_url('users/restore.php
 <?php if ($toast !== ''): ?>
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof toastr !== 'undefined') {
-        toastr.options = { closeButton: true, progressBar: true, timeOut: 3500 };
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
         toastr.<?php echo $toastType === 'error' ? 'error' : 'success'; ?>('<?php echo addslashes($toast); ?>');
     }
 });

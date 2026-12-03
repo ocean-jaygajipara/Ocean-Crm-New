@@ -132,7 +132,17 @@
         { orderable: false, searchable: false, targets: [srCol].concat(statusCols).concat([actionCol]) },
         { className: 'crm-col-sr text-center', targets: srCol },
         { className: 'crm-col-inqno', targets: colOffset + 1 },
-        { className: 'crm-col-date', targets: dateCol },
+        {
+            className: 'crm-col-date',
+            targets: dateCol,
+            render: function (data, type) {
+                if (type === 'sort' || type === 'type') {
+                    var m = String(data || '').match(/data-sort="([^"]*)"/);
+                    return m ? m[1] : '';
+                }
+                return data;
+            }
+        },
         { className: 'crm-col-customer-company', targets: colOffset + 3 },
         { className: 'crm-col-phone-loc', targets: colOffset + 4 },
         { className: 'crm-col-source', targets: colOffset + 5 },
@@ -203,7 +213,7 @@
         scrollX: false,
         pageLength: 10,
         lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-        order: [[dateCol, 'desc']],
+        order: [],
         deferRender: true,
         ajax: {
             url: window.INQUIRY_AJAX_URL,

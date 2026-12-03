@@ -45,28 +45,17 @@ function createNotification(array $data)
     $refId = (int) ($data['ref_id'] ?? 0);
     $createdBy = (int) ($data['created_by'] ?? 0);
 
-    $stmt = $conn->prepare(
-        'INSERT INTO notifications
+    $typeEsc = $conn->real_escape_string($type);
+    $titleEsc = $conn->real_escape_string($title);
+    $messageEsc = $conn->real_escape_string($message);
+    $linkEsc = $conn->real_escape_string($link);
+    $refTypeEsc = $conn->real_escape_string($refType);
+    $ok = $conn->query(
+        "INSERT INTO notifications
          (user_id, type, title, message, link, ref_type, ref_id, is_read, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+         VALUES (" . (int) $userId . ", '{$typeEsc}', '{$titleEsc}', '{$messageEsc}', '{$linkEsc}', '{$refTypeEsc}', " . (int) $refId . ', 0, ' . (int) $createdBy . ')'
     );
-    if (!$stmt) {
-        return 0;
-    }
-    $stmt->bind_param(
-        'isssssii',
-        $userId,
-        $type,
-        $title,
-        $message,
-        $link,
-        $refType,
-        $refId,
-        $createdBy
-    );
-    $ok = $stmt->execute();
-    $id = (int) $stmt->insert_id;
-    $stmt->close();
+    $id = (int) $conn->insert_id;
     return $ok ? $id : 0;
 }
 
@@ -114,13 +103,10 @@ function getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId = 0, $conn
     $ids = getAdminUserIds($conn);
 
     if ($createdByUserId > 0) {
-        $st = $conn->prepare(
-            "SELECT reports_to FROM users WHERE id = ? AND status = 'active' LIMIT 1"
+        $st = $conn->query(
+            "SELECT reports_to FROM users WHERE id = " . (int) $createdByUserId . " AND status = 'active' LIMIT 1"
         );
-        $st->bind_param('i', $createdByUserId);
-        $st->execute();
-        $row = $st->get_result()->fetch_assoc();
-        $st->close();
+        $row = ($st && ($srow = $st->fetch_assoc())) ? $srow : null;
         $managerId = (int) ($row['reports_to'] ?? 0);
         if ($managerId > 0) {
             $ids[] = $managerId;
@@ -167,11 +153,8 @@ function notifyNewInquiryCreated($inquiryId, $inquiryNo, $customerName, $created
 
     $creatorName = '';
     if ($createdByUserId > 0) {
-        $st = $conn->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
-        $st->bind_param('i', $createdByUserId);
-        $st->execute();
-        $urow = $st->get_result()->fetch_assoc();
-        $st->close();
+        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $createdByUserId . ' LIMIT 1');
+        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
         if ($urow) {
             $creatorName = trim((string) ($urow['full_name'] ?? ''));
             if ($creatorName === '') {
@@ -237,22 +220,18 @@ function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToU
     $conn = getDBConnection();
 
     // Only notify active users
-    $st = $conn->prepare("SELECT id FROM users WHERE id = ? AND status = 'active' LIMIT 1");
-    $st->bind_param('i', $assignToUserId);
-    $st->execute();
-    $exists = (bool) $st->get_result()->fetch_assoc();
-    $st->close();
+    $st = $conn->query(
+        "SELECT id FROM users WHERE id = " . (int) $assignToUserId . " AND status = 'active' LIMIT 1"
+    );
+    $exists = (bool) ($st && $st->fetch_assoc());
     if (!$exists) {
         return 0;
     }
 
     $actorName = '';
     if ($assignedByUserId > 0) {
-        $st = $conn->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
-        $st->bind_param('i', $assignedByUserId);
-        $st->execute();
-        $urow = $st->get_result()->fetch_assoc();
-        $st->close();
+        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $assignedByUserId . ' LIMIT 1');
+        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
         if ($urow) {
             $actorName = trim((string) ($urow['full_name'] ?? ''));
             if ($actorName === '') {
@@ -315,11 +294,8 @@ function notifyInquiryBulkAssigned($toUserId, $fromUserId, $count, $batchId = ''
     $actorName = '';
     if ($assignedByUserId > 0) {
         $conn = getDBConnection();
-        $st = $conn->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
-        $st->bind_param('i', $assignedByUserId);
-        $st->execute();
-        $urow = $st->get_result()->fetch_assoc();
-        $st->close();
+        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $assignedByUserId . ' LIMIT 1');
+        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
         if ($urow) {
             $actorName = trim((string) ($urow['full_name'] ?? ''));
             if ($actorName === '') {
@@ -369,24 +345,19 @@ function fetchUserNotifications($userId = null, $limit = 20)
     }
 
     $conn = getDBConnection();
-    $cntStmt = $conn->prepare(
-        'SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND is_read = 0'
+    $cntRes = $conn->query(
+        'SELECT COUNT(*) AS c FROM notifications WHERE user_id = ' . (int) $userId . ' AND is_read = 0'
     );
-    $cntStmt->bind_param('i', $userId);
-    $cntStmt->execute();
-    $out['unread'] = (int) ($cntStmt->get_result()->fetch_assoc()['c'] ?? 0);
-    $cntStmt->close();
+    $out['unread'] = ($cntRes && ($cntRow = $cntRes->fetch_assoc())) ? (int) ($cntRow['c'] ?? 0) : 0;
 
-    $stmt = $conn->prepare(
+    $res = $conn->query(
         'SELECT id, type, title, message, link, ref_type, ref_id, is_read, created_at
          FROM notifications
-         WHERE user_id = ?
+         WHERE user_id = ' . (int) $userId . '
          ORDER BY created_at DESC, id DESC
-         LIMIT ' . $limit
+         LIMIT ' . (int) $limit
     );
-    $stmt->bind_param('i', $userId);
-    $stmt->execute();
-    $res = $stmt->get_result();
+    if ($res) {
     while ($row = $res->fetch_assoc()) {
         $out['items'][] = [
             'id'         => (int) $row['id'],
@@ -401,7 +372,7 @@ function fetchUserNotifications($userId = null, $limit = 20)
             'time_ago'   => notificationTimeAgo((string) ($row['created_at'] ?? '')),
         ];
     }
-    $stmt->close();
+    }
     return $out;
 }
 
@@ -439,12 +410,9 @@ function markNotificationRead($notificationId, $userId = null)
         return false;
     }
     $conn = getDBConnection();
-    $stmt = $conn->prepare(
-        'UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?'
+    $ok = $conn->query(
+        'UPDATE notifications SET is_read = 1 WHERE id = ' . (int) $notificationId . ' AND user_id = ' . (int) $userId
     );
-    $stmt->bind_param('ii', $notificationId, $userId);
-    $ok = $stmt->execute();
-    $stmt->close();
     return (bool) $ok;
 }
 
@@ -456,12 +424,9 @@ function markAllNotificationsRead($userId = null)
         return false;
     }
     $conn = getDBConnection();
-    $stmt = $conn->prepare(
-        'UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0'
+    $ok = $conn->query(
+        'UPDATE notifications SET is_read = 1 WHERE user_id = ' . (int) $userId . ' AND is_read = 0'
     );
-    $stmt->bind_param('i', $userId);
-    $ok = $stmt->execute();
-    $stmt->close();
     return (bool) $ok;
 }
 
@@ -486,11 +451,8 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
 
     $actorName = '';
     if ($actorUserId > 0) {
-        $st = $conn->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
-        $st->bind_param('i', $actorUserId);
-        $st->execute();
-        $urow = $st->get_result()->fetch_assoc();
-        $st->close();
+        $st = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $actorUserId . ' LIMIT 1');
+        $urow = ($st && ($u = $st->fetch_assoc())) ? $u : null;
         if ($urow) {
             $actorName = trim((string) ($urow['full_name'] ?? ''));
             if ($actorName === '') {
@@ -514,16 +476,14 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
     }
 
     // Filter to active users only
-    $ph = implode(',', array_fill(0, count($candidates), '?'));
-    $stUsers = $conn->prepare("SELECT id FROM users WHERE id IN ({$ph}) AND status = 'active'");
-    $stUsers->bind_param(str_repeat('i', count($candidates)), ...$candidates);
-    $stUsers->execute();
-    $resUsers = $stUsers->get_result();
+    $idList = implode(',', array_map('intval', $candidates));
+    $resUsers = $conn->query("SELECT id FROM users WHERE id IN ({$idList}) AND status = 'active'");
     $recipients = [];
-    while ($r = $resUsers->fetch_assoc()) {
-        $recipients[] = (int) $r['id'];
+    if ($resUsers) {
+        while ($r = $resUsers->fetch_assoc()) {
+            $recipients[] = (int) $r['id'];
+        }
     }
-    $stUsers->close();
 
     $inquiryNo = trim((string) ($inquiryRow['inquiry_no'] ?? ''));
     $custName = trim((string) ($inquiryRow['customer_name'] ?? ''));

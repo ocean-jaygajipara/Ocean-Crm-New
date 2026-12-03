@@ -172,31 +172,30 @@ if ($action === 'add_response') {
     }
 
     $conn = getDBConnection();
+    $escResponse = $conn->real_escape_string($response);
+    $escAction = $conn->real_escape_string($followUpAction);
     if ($fuStatusId > 0) {
-        $stmt = $conn->prepare(
+        $ok = $conn->query(
             'UPDATE inquiry_follow_ups
-             SET response = ?, follow_up_action = ?, follow_up_status_id = ?, response_at = NOW(), response_by = ?, updated_by = ?
-             WHERE id = ? AND inquiry_id = ?'
+             SET response = \'' . $escResponse . '\', follow_up_action = \'' . $escAction . '\',
+                 follow_up_status_id = ' . (int) $fuStatusId . ', response_at = NOW(), response_by = ' . (int) $userId
+            . ', updated_by = ' . (int) $userId . '
+             WHERE id = ' . (int) $fuId . ' AND inquiry_id = ' . (int) $inquiryId
         );
-        $stmt->bind_param('ssiiiii', $response, $followUpAction, $fuStatusId, $userId, $userId, $fuId, $inquiryId);
     } else {
-        $stmt = $conn->prepare(
+        $ok = $conn->query(
             'UPDATE inquiry_follow_ups
-             SET response = ?, follow_up_action = ?, response_at = NOW(), response_by = ?, updated_by = ?
-             WHERE id = ? AND inquiry_id = ?'
+             SET response = \'' . $escResponse . '\', follow_up_action = \'' . $escAction . '\',
+                 response_at = NOW(), response_by = ' . (int) $userId . ', updated_by = ' . (int) $userId . '
+             WHERE id = ' . (int) $fuId . ' AND inquiry_id = ' . (int) $inquiryId
         );
-        $stmt->bind_param('ssiiii', $response, $followUpAction, $userId, $userId, $fuId, $inquiryId);
     }
-    $ok = $stmt->execute();
-    $stmt->close();
 
     if ($ok && $fuStatusId > 0) {
-        $stInq = $conn->prepare(
-            'UPDATE inquiries SET follow_up_status_id = ?, updated_by = ? WHERE id = ?'
+        $conn->query(
+            'UPDATE inquiries SET follow_up_status_id = ' . (int) $fuStatusId
+            . ', updated_by = ' . (int) $userId . ' WHERE id = ' . (int) $inquiryId
         );
-        $stInq->bind_param('iii', $fuStatusId, $userId, $inquiryId);
-        $stInq->execute();
-        $stInq->close();
     }
 
     jsonResponse([

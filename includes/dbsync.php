@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 23; // app_configurations table
+    return 25; // role_permissions personal_data + all_data columns
 }
 
 /**
@@ -358,6 +358,8 @@ function getDbSchemaSql()
                 can_add TINYINT(1) NOT NULL DEFAULT 0,
                 can_edit TINYINT(1) NOT NULL DEFAULT 0,
                 can_delete TINYINT(1) NOT NULL DEFAULT 0,
+                can_personal_data TINYINT(1) NOT NULL DEFAULT 1,
+                can_all_data TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -368,6 +370,29 @@ function getDbSchemaSql()
                 INDEX idx_rp_role (role_id),
                 INDEX idx_rp_module (module_key),
                 INDEX idx_rp_dept (department_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'app_role_permissions' =>
+            "CREATE TABLE IF NOT EXISTS app_role_permissions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                role_id INT NOT NULL DEFAULT 0 COMMENT '0 = Admin, >0 = roles.id',
+                module_key VARCHAR(50) NOT NULL,
+                can_add TINYINT(1) NOT NULL DEFAULT 0,
+                can_view TINYINT(1) NOT NULL DEFAULT 0,
+                can_update TINYINT(1) NOT NULL DEFAULT 0,
+                can_delete TINYINT(1) NOT NULL DEFAULT 0,
+                can_restore TINYINT(1) NOT NULL DEFAULT 0,
+                can_personal_data TINYINT(1) NOT NULL DEFAULT 0,
+                can_all_data TINYINT(1) NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_app_role_mod (role_id, module_key),
+                INDEX idx_arp_role (role_id),
+                INDEX idx_arp_module (module_key)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_countries' =>
@@ -1361,6 +1386,10 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_by', 'INT NOT NULL DEFAULT 0 AFTER response_at', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
+
+    // role_permissions: personal_data + all_data scope columns
+    dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_delete', $log);
+    dbAddColumnIfMissing($conn, 'role_permissions', 'can_all_data', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_personal_data', $log);
 
     // api_tokens: device_info → device_details + device_token (FCM / push)
     if (dbTableExists($conn, 'api_tokens')) {

@@ -41,11 +41,11 @@ function generateCustomerCode($conn = null)
     $year = date('Y');
     $prefix = $code . '-' . $year . '-';
     $like = $prefix . '%';
-    $stmt = $conn->prepare('SELECT customer_code FROM customers WHERE customer_code LIKE ? ORDER BY id DESC LIMIT 1');
-    $stmt->bind_param('s', $like);
-    $stmt->execute();
-    $last = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $likeEsc = $conn->real_escape_string($like);
+    $res = $conn->query(
+        "SELECT customer_code FROM customers WHERE customer_code LIKE '{$likeEsc}' ORDER BY id DESC LIMIT 1"
+    );
+    $last = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     $next = 1;
     if ($last && preg_match('/(\d+)$/', (string) ($last['customer_code'] ?? ''), $m)) {
         $next = ((int) $m[1]) + 1;
@@ -68,20 +68,15 @@ function findCustomerByCode($code, $excludeId = 0)
         return null;
     }
     $excludeId = (int) $excludeId;
+    $codeEsc = $conn->real_escape_string($code);
     if ($excludeId > 0) {
-        $stmt = $conn->prepare(
-            'SELECT id, customer_code, customer_name FROM customers WHERE customer_code = ? AND id <> ? LIMIT 1'
-        );
-        $stmt->bind_param('si', $code, $excludeId);
+        $sql = "SELECT id, customer_code, customer_name FROM customers WHERE customer_code = '{$codeEsc}' AND id <> "
+            . (int) $excludeId . ' LIMIT 1';
     } else {
-        $stmt = $conn->prepare(
-            'SELECT id, customer_code, customer_name FROM customers WHERE customer_code = ? LIMIT 1'
-        );
-        $stmt->bind_param('s', $code);
+        $sql = "SELECT id, customer_code, customer_name FROM customers WHERE customer_code = '{$codeEsc}' LIMIT 1";
     }
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $res = $conn->query($sql);
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
     return $row ?: null;
 }
 
@@ -93,12 +88,8 @@ function getCustomerRow($id)
     if ($id <= 0) {
         return null;
     }
-    $stmt = $conn->prepare('SELECT * FROM customers WHERE id = ? LIMIT 1');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row;
+    $res = $conn->query('SELECT * FROM customers WHERE id = ' . (int) $id . ' LIMIT 1');
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
 }
 
 function softDeleteCustomer($id)
@@ -107,15 +98,12 @@ function softDeleteCustomer($id)
     ensureCustomerTables($conn);
     $id = (int) $id;
     $deletedBy = auditUserId();
-    $stmt = $conn->prepare(
+    $ok = $conn->query(
         "UPDATE customers
-         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 'active'"
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy . "
+         WHERE id = " . (int) $id . " AND status = 'active'"
     );
-    $stmt->bind_param('ii', $deletedBy, $id);
-    $ok = $stmt->execute();
-    $n = $stmt->affected_rows;
-    $stmt->close();
+    $n = (int) $conn->affected_rows;
     return $ok && $n > 0;
 }
 
@@ -125,15 +113,12 @@ function restoreCustomer($id)
     ensureCustomerTables($conn);
     $id = (int) $id;
     $updatedBy = auditUserId();
-    $stmt = $conn->prepare(
+    $ok = $conn->query(
         "UPDATE customers
-         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 'inactive'"
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = " . (int) $updatedBy . "
+         WHERE id = " . (int) $id . " AND status = 'inactive'"
     );
-    $stmt->bind_param('ii', $updatedBy, $id);
-    $ok = $stmt->execute();
-    $n = $stmt->affected_rows;
-    $stmt->close();
+    $n = (int) $conn->affected_rows;
     return $ok && $n > 0;
 }
 
@@ -210,34 +195,27 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             $customerCode = $customerCodeManual;
         }
         $updatedBy = $userId > 0 ? $userId : auditUserId();
-        $stmt = $conn->prepare(
-            'UPDATE customers SET customer_code=?, customer_type_id=?, customer_name=?, company_name=?, contact_person=?,
-             email=?, phone=?, whatsapp=?, country_id=?, state_id=?, city_id=?, area_id=?,
-             address=?, remarks=?, updated_by=?
-             WHERE id=? AND status=\'active\''
-        );
-        $stmt->bind_param(
-            'sissssssiiiissii',
-            $customerCode,
-            $customerTypeId,
-            $customerName,
-            $companyName,
-            $contactPerson,
-            $email,
-            $phone,
-            $whatsapp,
-            $countryId,
-            $stateId,
-            $cityId,
-            $areaId,
-            $address,
-            $remarks,
-            $updatedBy,
-            $id
-        );
-        $ok = $stmt->execute();
-        $err = $stmt->error;
-        $stmt->close();
+        $sq = static function ($s) use ($conn) {
+            return "'" . $conn->real_escape_string((string) $s) . "'";
+        };
+        $sql = 'UPDATE customers SET customer_code=' . $sq($customerCode)
+            . ', customer_type_id=' . (int) $customerTypeId
+            . ', customer_name=' . $sq($customerName)
+            . ', company_name=' . $sq($companyName)
+            . ', contact_person=' . $sq($contactPerson)
+            . ', email=' . $sq($email)
+            . ', phone=' . $sq($phone)
+            . ', whatsapp=' . $sq($whatsapp)
+            . ', country_id=' . (int) $countryId
+            . ', state_id=' . (int) $stateId
+            . ', city_id=' . (int) $cityId
+            . ', area_id=' . (int) $areaId
+            . ', address=' . $sq($address)
+            . ', remarks=' . $sq($remarks)
+            . ', updated_by=' . (int) $updatedBy
+            . ' WHERE id=' . (int) $id . " AND status='active'";
+        $ok = $conn->query($sql);
+        $err = $conn->error;
         return ['ok' => $ok, 'error' => $err, 'id' => $id, 'customer_code' => $customerCode];
     }
 
@@ -253,37 +231,34 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         $customerCode = $customerCodeManual;
     }
     $createdBy = $userId > 0 ? $userId : auditUserId();
-    $stmt = $conn->prepare(
-        'INSERT INTO customers
+    $sq = static function ($s) use ($conn) {
+        return "'" . $conn->real_escape_string((string) $s) . "'";
+    };
+    $sql = 'INSERT INTO customers
          (customer_code, customer_type_id, customer_name, company_name, contact_person,
           email, phone, whatsapp, country_id, state_id, city_id, area_id, address, remarks,
           inquiry_id, created_by, updated_by, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\')'
-    );
-    $stmt->bind_param(
-        'sissssssiiiissiii',
-        $customerCode,
-        $customerTypeId,
-        $customerName,
-        $companyName,
-        $contactPerson,
-        $email,
-        $phone,
-        $whatsapp,
-        $countryId,
-        $stateId,
-        $cityId,
-        $areaId,
-        $address,
-        $remarks,
-        $inquiryId,
-        $createdBy,
-        $createdBy
-    );
-    $ok = $stmt->execute();
-    $err = $stmt->error;
+         VALUES ('
+        . $sq($customerCode) . ','
+        . (int) $customerTypeId . ','
+        . $sq($customerName) . ','
+        . $sq($companyName) . ','
+        . $sq($contactPerson) . ','
+        . $sq($email) . ','
+        . $sq($phone) . ','
+        . $sq($whatsapp) . ','
+        . (int) $countryId . ','
+        . (int) $stateId . ','
+        . (int) $cityId . ','
+        . (int) $areaId . ','
+        . $sq($address) . ','
+        . $sq($remarks) . ','
+        . (int) $inquiryId . ','
+        . (int) $createdBy . ','
+        . (int) $createdBy . ", 'active')";
+    $ok = $conn->query($sql);
+    $err = $conn->error;
     $newId = (int) $conn->insert_id;
-    $stmt->close();
     return ['ok' => $ok, 'error' => $err, 'id' => $newId, 'customer_code' => $customerCode];
 }
 
@@ -345,11 +320,10 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
         }
     }
 
-    $chk = $conn->prepare("SELECT id, customer_code FROM customers WHERE inquiry_id = ? AND status = 'active' LIMIT 1");
-    $chk->bind_param('i', $inquiryId);
-    $chk->execute();
-    $exist = $chk->get_result()->fetch_assoc();
-    $chk->close();
+    $chkRes = $conn->query(
+        "SELECT id, customer_code FROM customers WHERE inquiry_id = " . (int) $inquiryId . " AND status = 'active' LIMIT 1"
+    );
+    $exist = ($chkRes && ($er = $chkRes->fetch_assoc())) ? $er : null;
     if ($exist) {
         $cid = (int) $exist['id'];
         $conn->query('UPDATE inquiries SET customer_id = ' . $cid . ' WHERE id = ' . $inquiryId);
@@ -443,14 +417,16 @@ function convertInquiryToCustomer($inquiryId, $userId = 0, $customerTypeId = 0)
 
     $convertedStatusId = getConvertedInquiryStatusId();
     if ($convertedStatusId > 0) {
-        $upd = $conn->prepare('UPDATE inquiries SET customer_id = ?, inquiry_status_id = ? WHERE id = ?');
-        $upd->bind_param('iii', $customerId, $convertedStatusId, $inquiryId);
+        $conn->query(
+            'UPDATE inquiries SET customer_id = ' . (int) $customerId
+            . ', inquiry_status_id = ' . (int) $convertedStatusId
+            . ' WHERE id = ' . (int) $inquiryId
+        );
     } else {
-        $upd = $conn->prepare('UPDATE inquiries SET customer_id = ? WHERE id = ?');
-        $upd->bind_param('ii', $customerId, $inquiryId);
+        $conn->query(
+            'UPDATE inquiries SET customer_id = ' . (int) $customerId . ' WHERE id = ' . (int) $inquiryId
+        );
     }
-    $upd->execute();
-    $upd->close();
 
     return [
         'ok' => true,
@@ -471,6 +447,12 @@ function canAccessCustomerRecord(array $row)
     }
     if (isAdmin()) {
         return true;
+    }
+    if (function_exists('canAccess') && canAccess('customers', 'all_data')) {
+        return true;
+    }
+    if (function_exists('canAccess') && !canAccess('customers', 'personal_data')) {
+        return false;
     }
     $uid = (int) ($_SESSION['user_id'] ?? 0);
     if ($uid <= 0) {
@@ -505,8 +487,6 @@ function customerAjaxListJson()
     }
 
     $where = [];
-    $types = '';
-    $params = [];
 
     if ($recordStatus === 'active') {
         $where[] = "c.status = 'active'";
@@ -514,57 +494,45 @@ function customerAjaxListJson()
         $where[] = "c.status = 'inactive'";
     }
 
-    // Sales / role users: only own created customers
+    // Sales / role users: scope by role's All Data vs Personal Data right
     if (!function_exists('isAdmin')) {
         require_once __DIR__ . '/auth.php';
     }
     if (!isAdmin()) {
-        $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $where[] = 'c.created_by = ?';
-        $types .= 'i';
-        $params[] = $uid > 0 ? $uid : 0;
+        $hasAllData = function_exists('canAccess') && canAccess('customers', 'all_data');
+        if (!$hasAllData) {
+            $hasPersonalData = function_exists('canAccess') && canAccess('customers', 'personal_data');
+            if ($hasPersonalData) {
+                $uid = (int) ($_SESSION['user_id'] ?? 0);
+                $where[] = 'c.created_by = ' . ($uid > 0 ? $uid : 0);
+            } else {
+                $where[] = '1=0';
+            }
+        }
     }
 
     if ($customerTypeId > 0) {
-        $where[] = 'c.customer_type_id = ?';
-        $types .= 'i';
-        $params[] = $customerTypeId;
+        $where[] = 'c.customer_type_id = ' . (int) $customerTypeId;
     }
     if ($countryId > 0) {
-        $where[] = 'c.country_id = ?';
-        $types .= 'i';
-        $params[] = $countryId;
+        $where[] = 'c.country_id = ' . (int) $countryId;
     }
     if ($stateId > 0) {
-        $where[] = 'c.state_id = ?';
-        $types .= 'i';
-        $params[] = $stateId;
+        $where[] = 'c.state_id = ' . (int) $stateId;
     }
     if ($cityId > 0) {
-        $where[] = 'c.city_id = ?';
-        $types .= 'i';
-        $params[] = $cityId;
+        $where[] = 'c.city_id = ' . (int) $cityId;
     }
     if ($q !== '') {
-        $where[] = '(c.customer_code LIKE ? OR c.customer_name LIKE ? OR c.company_name LIKE ? OR c.contact_person LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.email LIKE ? OR c.address LIKE ?)';
-        $types .= 'ssssssss';
-        $like = '%' . $q . '%';
-        array_push($params, $like, $like, $like, $like, $like, $like, $like, $like);
+        $likeEsc = $conn->real_escape_string('%' . $q . '%');
+        $where[] = "(c.customer_code LIKE '{$likeEsc}' OR c.customer_name LIKE '{$likeEsc}' OR c.company_name LIKE '{$likeEsc}' OR c.contact_person LIKE '{$likeEsc}' OR c.phone LIKE '{$likeEsc}' OR c.whatsapp LIKE '{$likeEsc}' OR c.email LIKE '{$likeEsc}' OR c.address LIKE '{$likeEsc}')";
     }
     if ($where === []) {
         $where[] = '1=1';
     }
 
     $sql = 'SELECT c.* FROM customers c WHERE ' . implode(' AND ', $where) . ' ORDER BY c.id DESC';
-    $stmt = null;
-    if ($types !== '') {
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $res = $stmt->get_result();
-    } else {
-        $res = $conn->query($sql);
-    }
+    $res = $conn->query($sql);
 
     if (!function_exists('getMasterSelectOptions')) {
         require_once __DIR__ . '/master_helper.php';
@@ -632,9 +600,5 @@ function customerAjaxListJson()
             ];
         }
     }
-    if ($stmt) {
-        $stmt->close();
-    }
-
     return ['data' => $data];
 }

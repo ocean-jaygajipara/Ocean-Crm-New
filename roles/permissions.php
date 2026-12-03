@@ -29,7 +29,10 @@ $useSidebar = true;
 $sidebarMode = 'workspace';
 $sidebarActive = 'roles';
 $extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
-$extraJs = ['assets/js/role_permissions.js'];
+$extraJs = [
+    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'assets/js/role_permissions.js',
+];
 
 require_once __DIR__ . '/../includes/header.php';
 
@@ -63,7 +66,7 @@ if (isset($_GET['msg'])) {
                 </div>
                 <div>
                     <h1>Set Permissions</h1>
-                    <p>Choose role, then tick View / Add / Edit / Delete per module</p>
+                    <p>Choose role, then tick View / Add / Edit / Delete / Personal Data / All Data per module</p>
                 </div>
             </div>
         </div>
@@ -86,7 +89,7 @@ if (isset($_GET['msg'])) {
     </div>
 
     <?php if ($roleId > 0 && $role): ?>
-    <div class="form-page-card" style="margin-top:14px;">
+    <div class="form-page-card perm-matrix-card" style="margin-top:14px;">
         <form method="POST" action="<?php echo app_url('roles/permissions_save.php'); ?>" id="permMatrixForm">
             <input type="hidden" name="role_id" value="<?php echo $roleId; ?>">
             <input type="hidden" name="department_id" value="<?php echo $departmentId; ?>">
@@ -101,32 +104,51 @@ if (isset($_GET['msg'])) {
                 </div>
             </div>
 
-            <div class="table-wrap">
-                <table class="data-table" id="permMatrixTable">
+            <?php
+            $webModDescriptions = [
+                'inquiry'   => 'View, create, update & transfer inquiries',
+                'customers' => 'Customer directory & contact details',
+                'masters'   => 'Manage departments, products & statuses',
+                'users'     => 'Staff login accounts & user profiles',
+                'roles'     => 'Roles & access matrix configuration',
+            ];
+            $scopeActions = ['personal_data', 'all_data'];
+            ?>
+            <div class="table-wrap perm-matrix-wrap">
+                <table class="data-table perm-matrix-table" id="permMatrixTable">
                     <thead>
                         <tr>
-                            <th style="min-width:180px;">Module</th>
+                            <th style="min-width:210px;">Module</th>
                             <?php foreach ($actions as $actKey => $actLabel): ?>
-                                <th class="text-center" style="width:90px;">
-                                    <label style="cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;gap:4px;">
+                                <?php $isScope = in_array($actKey, $scopeActions, true); ?>
+                                <th class="text-center<?php echo $isScope ? ' perm-col-scope' : ''; ?>" style="width:110px;">
+                                    <label class="perm-col-toggle">
                                         <input type="checkbox" class="perm-col-all" data-action="<?php echo htmlspecialchars($actKey); ?>" title="Toggle column">
                                         <span><?php echo htmlspecialchars($actLabel); ?></span>
                                     </label>
                                 </th>
                             <?php endforeach; ?>
-                            <th class="text-center" style="width:70px;">All</th>
+                            <th class="text-center perm-col-all-hdr" style="width:76px;">All</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($modules as $modKey => $mod): ?>
-                            <?php $flags = $matrix[$modKey] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0]; ?>
+                            <?php $flags = $matrix[$modKey] ?? ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0]; ?>
                             <tr data-module="<?php echo htmlspecialchars($modKey); ?>">
                                 <td>
-                                    <i class="fa-solid <?php echo htmlspecialchars($mod['icon']); ?>" style="margin-right:6px;opacity:.75;"></i>
-                                    <?php echo htmlspecialchars($mod['label']); ?>
+                                    <div class="perm-mod-cell">
+                                        <span class="perm-mod-icon">
+                                            <i class="fa-solid <?php echo htmlspecialchars($mod['icon']); ?>"></i>
+                                        </span>
+                                        <div class="perm-mod-info">
+                                            <strong><?php echo htmlspecialchars($mod['label']); ?></strong>
+                                            <small><?php echo htmlspecialchars($webModDescriptions[$modKey] ?? ''); ?></small>
+                                        </div>
+                                    </div>
                                 </td>
                                 <?php foreach ($actions as $actKey => $actLabel): ?>
-                                    <td class="text-center">
+                                    <?php $isScope = in_array($actKey, $scopeActions, true); ?>
+                                    <td class="text-center<?php echo $isScope ? ' perm-cell-scope' : ''; ?>">
                                         <input type="checkbox"
                                                class="perm-check"
                                                name="perms[<?php echo htmlspecialchars($modKey); ?>][<?php echo htmlspecialchars($actKey); ?>]"
@@ -135,13 +157,19 @@ if (isset($_GET['msg'])) {
                                                <?php echo !empty($flags[$actKey]) ? 'checked' : ''; ?>>
                                     </td>
                                 <?php endforeach; ?>
-                                <td class="text-center">
+                                <td class="text-center perm-cell-all">
                                     <input type="checkbox" class="perm-row-all" title="Toggle row">
                                 </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+            </div>
+
+            <div class="perm-matrix-legend">
+                <span><span class="perm-legend-dot" style="background:#f59e0b;"></span>Module Rights (View / Add / Edit / Delete)</span>
+                <span><span class="perm-legend-dot" style="background:#2563eb;"></span>Data Scope (Personal Data / All Data)</span>
+                <span><span class="perm-legend-dot" style="background:#0f766e;"></span>Row All</span>
             </div>
 
             <div class="form-actions sticky-actions" style="margin-top:16px;">
@@ -163,7 +191,7 @@ if (isset($_GET['msg'])) {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     if (typeof toastr !== 'undefined') {
-        toastr.options = { closeButton: true, progressBar: true, timeOut: 3500 };
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
         toastr.<?php echo $toastType === 'error' ? 'error' : 'success'; ?>('<?php echo addslashes($toast); ?>');
     }
 });

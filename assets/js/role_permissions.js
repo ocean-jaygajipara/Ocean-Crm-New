@@ -17,7 +17,7 @@
     }
 
     function syncAllHeaders() {
-        ['view', 'add', 'edit', 'delete'].forEach(syncColAll);
+        ['view', 'add', 'edit', 'delete', 'personal_data', 'all_data'].forEach(syncColAll);
         $('#permMatrixTable tbody tr').each(function () {
             syncRowAll($(this));
         });
@@ -31,21 +31,7 @@
         syncAllHeaders();
 
         $('#permMatrixTable').on('change', '.perm-check', function () {
-            var $row = $(this).closest('tr');
-            var action = $(this).data('action');
-            // Add/Edit/Delete imply View
-            if (action !== 'view' && this.checked) {
-                $row.find('.perm-check[data-action="view"]').prop('checked', true);
-            }
-            // Unchecking View clears others
-            if (action === 'view' && !this.checked) {
-                $row.find('.perm-check').prop('checked', false);
-            }
-            syncRowAll($row);
-            syncColAll(action);
-            if (action !== 'view') {
-                syncColAll('view');
-            }
+            syncAllHeaders();
         });
 
         $('#permMatrixTable').on('change', '.perm-row-all', function () {
@@ -57,15 +43,7 @@
         $('#permMatrixTable').on('change', '.perm-col-all', function () {
             var action = $(this).data('action');
             var on = this.checked;
-            $('#permMatrixTable .perm-check[data-action="' + action + '"]').each(function () {
-                $(this).prop('checked', on);
-                if (on && action !== 'view') {
-                    $(this).closest('tr').find('.perm-check[data-action="view"]').prop('checked', true);
-                }
-                if (!on && action === 'view') {
-                    $(this).closest('tr').find('.perm-check').prop('checked', false);
-                }
-            });
+            $('#permMatrixTable .perm-check[data-action="' + action + '"]').prop('checked', on);
             syncAllHeaders();
         });
 

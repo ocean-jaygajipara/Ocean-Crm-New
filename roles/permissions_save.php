@@ -25,10 +25,12 @@ $perms = [];
 foreach (getPermissionModules() as $key => $mod) {
     $row = is_array($raw[$key] ?? null) ? $raw[$key] : [];
     $perms[$key] = [
-        'view'   => !empty($row['view']) ? 1 : 0,
-        'add'    => !empty($row['add']) ? 1 : 0,
-        'edit'   => !empty($row['edit']) ? 1 : 0,
-        'delete' => !empty($row['delete']) ? 1 : 0,
+        'view'          => !empty($row['view']) ? 1 : 0,
+        'add'           => !empty($row['add']) ? 1 : 0,
+        'edit'          => !empty($row['edit']) ? 1 : 0,
+        'delete'        => !empty($row['delete']) ? 1 : 0,
+        'personal_data' => !empty($row['personal_data']) ? 1 : 0,
+        'all_data'      => !empty($row['all_data']) ? 1 : 0,
     ];
 }
 
@@ -38,5 +40,5 @@ if (!$result['ok']) {
     header('Location: ' . app_url('roles/permissions.php?' . $q . '&msg=error&err=' . rawurlencode($result['error'] ?? 'Save failed.')));
     exit;
 }
-header('Location: ' . app_url('roles/permissions.php?' . $q . '&msg=perms'));
+header('Location: ' . app_url('roles/index.php?msg=perms'));
 exit;

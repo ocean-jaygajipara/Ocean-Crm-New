@@ -33,7 +33,6 @@ class ApiResponse
         $out = [
             'status'  => $ok,
             'message' => (string) $message,
-            'data'    => $ok ? $data : ($data === null ? null : $data),
         ];
 
         foreach ($extra as $k => $v) {
@@ -42,6 +41,8 @@ class ApiResponse
             }
             $out[$k] = $v;
         }
+
+        $out['data'] = $ok ? $data : ($data === null ? null : $data);
 
         return $out;
     }

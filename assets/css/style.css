@@ -14072,3 +14072,285 @@ body.confirm-modal-open .select2-container--open {
     font-size: 12.5px;
     color: #475569;
 }
+
+/* -------------------- Permission Matrix (App & Web Rights) -------------------- */
+
+.perm-matrix-card {
+    border: 1px solid #e6ebf2;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+}
+
+.perm-matrix-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f8fafc 0%, #fffaf0 100%);
+    border: 1px solid #e8edf3;
+}
+
+.perm-role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.perm-role-badge-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
+}
+
+.perm-role-meta strong {
+    display: block;
+    font-size: 15px;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.perm-role-meta span {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.perm-matrix-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.perm-matrix-wrap {
+    border: 1px solid #e5eaf1;
+    border-radius: 12px;
+    overflow-x: auto;
+    background: #ffffff;
+}
+
+.perm-matrix-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.perm-matrix-table thead th {
+    background: linear-gradient(180deg, #fff8eb 0%, #fef3dc 100%);
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 14px 10px;
+    border-bottom: 2px solid #f1dec0;
+    vertical-align: middle;
+}
+
+.perm-matrix-table thead th.perm-col-scope {
+    background: linear-gradient(180deg, #eff6ff 0%, #e0ecff 100%);
+    border-bottom-color: #bfdbfe;
+    border-left: 1px solid #dbeafe;
+}
+
+.perm-matrix-table thead th.perm-col-all-hdr {
+    background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
+    border-bottom-color: #cbd5e1;
+    border-left: 1px solid #e2e8f0;
+}
+
+.perm-col-toggle {
+    cursor: pointer;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    user-select: none;
+    margin: 0;
+}
+
+.perm-col-toggle span {
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.perm-matrix-table tbody tr {
+    transition: background-color 0.16s ease;
+}
+
+.perm-matrix-table tbody tr:hover td {
+    background-color: #fffbf4;
+}
+
+.perm-matrix-table tbody td {
+    padding: 15px 10px;
+    border-bottom: 1px solid #eef2f6;
+    vertical-align: middle;
+    background: #ffffff;
+}
+
+.perm-matrix-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.perm-matrix-table tbody td.perm-cell-scope {
+    border-left: 1px solid #eef2f6;
+    background: #fafcff;
+}
+
+.perm-matrix-table tbody tr:hover td.perm-cell-scope {
+    background: #f3f8ff;
+}
+
+.perm-matrix-table tbody td.perm-cell-all {
+    border-left: 1px solid #eef2f6;
+    background: #f8fafc;
+}
+
+.perm-mod-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.perm-mod-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #fff4e0;
+    color: #c77708;
+    border: 1px solid rgba(224, 138, 10, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.perm-mod-info strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.perm-mod-info small {
+    display: block;
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 1px;
+}
+
+/* Large custom accessible checkbox (22x22) */
+.perm-matrix-table input[type="checkbox"].perm-check,
+.perm-matrix-table input[type="checkbox"].perm-col-all,
+.perm-matrix-table input[type="checkbox"].perm-row-all {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    margin: 0;
+    border-radius: 6px;
+    border: 2px solid #cbd5e1;
+    background: #ffffff;
+    cursor: pointer;
+    position: relative;
+    display: inline-grid;
+    place-content: center;
+    vertical-align: middle;
+    transition: all 0.16s ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-col-all,
+.perm-matrix-table input[type="checkbox"].perm-row-all {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    border-color: #94a3b8;
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check:hover,
+.perm-matrix-table input[type="checkbox"].perm-col-all:hover,
+.perm-matrix-table input[type="checkbox"].perm-row-all:hover {
+    border-color: #e08a0a;
+    box-shadow: 0 0 0 4px rgba(224, 138, 10, 0.14);
+    transform: translateY(-1px);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check::before,
+.perm-matrix-table input[type="checkbox"].perm-col-all::before,
+.perm-matrix-table input[type="checkbox"].perm-row-all::before {
+    content: "";
+    width: 6px;
+    height: 11px;
+    border: solid #ffffff;
+    border-width: 0 2.4px 2.4px 0;
+    transform: rotate(45deg) scale(0);
+    transition: transform 0.14s ease;
+    margin-top: -2px;
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check:checked,
+.perm-matrix-table input[type="checkbox"].perm-col-all:checked,
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked {
+    border-color: #d97706;
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    box-shadow: 0 3px 8px rgba(217, 119, 6, 0.28);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check:checked::before,
+.perm-matrix-table input[type="checkbox"].perm-col-all:checked::before,
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked::before {
+    transform: rotate(45deg) scale(1);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check[data-action="personal_data"]:hover,
+.perm-matrix-table input[type="checkbox"].perm-check[data-action="all_data"]:hover,
+.perm-matrix-table th.perm-col-scope input[type="checkbox"].perm-col-all:hover {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-check[data-action="personal_data"]:checked,
+.perm-matrix-table input[type="checkbox"].perm-check[data-action="all_data"]:checked,
+.perm-matrix-table th.perm-col-scope input[type="checkbox"].perm-col-all:checked {
+    border-color: #1d4ed8;
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28);
+}
+
+.perm-matrix-table input[type="checkbox"].perm-row-all:checked {
+    border-color: #0f766e;
+    background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+    box-shadow: 0 3px 8px rgba(15, 118, 110, 0.25);
+}
+
+.perm-matrix-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 12px;
+}
+
+.perm-legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    margin-right: 5px;
+    vertical-align: middle;
+}

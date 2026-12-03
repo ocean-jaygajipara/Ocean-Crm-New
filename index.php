@@ -38,25 +38,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         ensureRoleTables();
         $conn = getDBConnection();
-        $stmt = $conn->prepare(
+        $usernameEsc = $conn->real_escape_string($usernameKey);
+        $result = $conn->query(
             "SELECT id, username, password, full_name, department_id, role_id, employee_id, status
-             FROM users WHERE username = ? AND status = 'active' LIMIT 1"
+             FROM users WHERE username = '{$usernameEsc}' AND status = 'active' LIMIT 1"
         );
-        $stmt->bind_param('s', $usernameKey);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $user = $result->fetch_assoc();
-        $stmt->close();
+        $user = ($result && ($urow = $result->fetch_assoc())) ? $urow : null;
 
         $roleName = '';
         $roleCode = '';
         if ($user && !empty($user['role_id'])) {
-            $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
             $rid = (int) $user['role_id'];
-            $rs->bind_param('i', $rid);
-            $rs->execute();
-            $rr = $rs->get_result()->fetch_assoc();
-            $rs->close();
+            $rs = $conn->query(
+                'SELECT name, code FROM roles WHERE id = ' . $rid . " AND status = 'active' LIMIT 1"
+            );
+            $rr = ($rs && ($rrow = $rs->fetch_assoc())) ? $rrow : null;
             $roleName = (string) ($rr['name'] ?? '');
             $roleCode = strtoupper(trim((string) ($rr['code'] ?? '')));
         }

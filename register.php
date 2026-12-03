@@ -74,11 +74,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn = getDBConnection();
             ensureCompanySettingsSchema($conn);
 
-            $check = $conn->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
-            $check->bind_param('s', $usernameKey);
-            $check->execute();
-            $exists = $check->get_result()->fetch_assoc();
-            $check->close();
+            $usernameEsc = $conn->real_escape_string($usernameKey);
+            $checkRes = $conn->query("SELECT id FROM users WHERE username = '{$usernameEsc}' LIMIT 1");
+            $exists = ($checkRes && ($crow = $checkRes->fetch_assoc())) ? $crow : null;
 
             if ($exists) {
                 $error = 'This admin username is already taken. Please choose another.';
@@ -100,58 +98,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $conn->begin_transaction();
                 try {
-                    $upd = $conn->prepare(
+                    $esc = static function ($v) use ($conn) {
+                        return $conn->real_escape_string((string) $v);
+                    };
+                    $okUpd = $conn->query(
                         "UPDATE company_settings
-                         SET company_name = ?,
-                             email = ?,
-                             phone = ?,
-                             address = ?,
-                             city = ?,
-                             state = ?,
-                             pincode = ?,
-                             gstin = ?,
-                             website = ?,
-                             header_details = ?,
-                             footer_details = ?,
-                             company_logo = COALESCE(NULLIF(company_logo, ''), ?),
-                             login_logo = COALESCE(NULLIF(login_logo, ''), ?),
-                             dashboard_logo = COALESCE(NULLIF(dashboard_logo, ''), ?)
+                         SET company_name = '" . $esc($form['company_name']) . "',
+                             email = '" . $esc($form['email']) . "',
+                             phone = '" . $esc($form['phone']) . "',
+                             address = '" . $esc($form['address']) . "',
+                             city = '" . $esc($form['city']) . "',
+                             state = '" . $esc($form['state']) . "',
+                             pincode = '" . $esc($form['pincode']) . "',
+                             gstin = '" . $esc($form['gstin']) . "',
+                             website = '" . $esc($form['website']) . "',
+                             header_details = '" . $esc($headerDetails) . "',
+                             footer_details = '" . $esc($footerDetails) . "',
+                             company_logo = COALESCE(NULLIF(company_logo, ''), '" . $esc($defaultLogo) . "'),
+                             login_logo = COALESCE(NULLIF(login_logo, ''), '" . $esc($defaultLogo) . "'),
+                             dashboard_logo = COALESCE(NULLIF(dashboard_logo, ''), '" . $esc($defaultLogo) . "')
                          WHERE id = 1"
                     );
-                    $upd->bind_param(
-                        'ssssssssssssss',
-                        $form['company_name'],
-                        $form['email'],
-                        $form['phone'],
-                        $form['address'],
-                        $form['city'],
-                        $form['state'],
-                        $form['pincode'],
-                        $form['gstin'],
-                        $form['website'],
-                        $headerDetails,
-                        $footerDetails,
-                        $defaultLogo,
-                        $defaultLogo,
-                        $defaultLogo
-                    );
-                    if (!$upd->execute()) {
+                    if (!$okUpd) {
                         throw new RuntimeException('Could not save company details.');
                     }
-                    $upd->close();
 
                     if (!function_exists('dbStatusActive')) {
                         require_once __DIR__ . '/includes/dbsync.php';
                     }
                     $status = dbStatusActive();
-                    $ins = $conn->prepare(
-                        'INSERT INTO users (username, password, full_name, status) VALUES (?, ?, ?, ?)'
+                    $okIns = $conn->query(
+                        "INSERT INTO users (username, password, full_name, status) VALUES ('"
+                        . $esc($usernameKey) . "', '"
+                        . $esc($password) . "', '"
+                        . $esc($form['admin_name']) . "', '"
+                        . $esc($status) . "')"
                     );
-                    $ins->bind_param('ssss', $usernameKey, $password, $form['admin_name'], $status);
-                    if (!$ins->execute()) {
+                    if (!$okIns) {
                         throw new RuntimeException('Could not create admin account.');
                     }
-                    $ins->close();
 
                     $conn->commit();
                     $success = 'Company registered successfully. Admin account created. Please Sign In with Admin Login.';

@@ -48,8 +48,7 @@ if (!$canDelete && $recordStatus !== 'active') {
 $today = date('Y-m-d');
 
 $where = ["i.status = 'active'"];
-$params = [];
-$types = '';
+$todayEsc = $conn->real_escape_string($today);
 
 if ($recordStatus === 'active') {
     $where[] = "f.status = 'active'";
@@ -60,31 +59,20 @@ if ($recordStatus === 'active') {
 
 if ($recordStatus !== 'deleted') {
     if ($filterStatus === 'upcoming') {
-        $where[] = 'f.follow_up_date >= ?';
-        $types .= 's';
-        $params[] = $today;
+        $where[] = "f.follow_up_date >= '" . $todayEsc . "'";
     } elseif ($filterStatus === 'overdue') {
-        $where[] = 'f.follow_up_date < ?';
-        $types .= 's';
-        $params[] = $today;
+        $where[] = "f.follow_up_date < '" . $todayEsc . "'";
     } elseif ($filterStatus === 'today') {
-        $where[] = 'f.follow_up_date = ?';
-        $types .= 's';
-        $params[] = $today;
+        $where[] = "f.follow_up_date = '" . $todayEsc . "'";
     }
 }
 
 if ($filterFuStatusId > 0) {
-    $where[] = 'f.follow_up_status_id = ?';
-    $types .= 'i';
-    $params[] = $filterFuStatusId;
+    $where[] = 'f.follow_up_status_id = ' . (int) $filterFuStatusId;
 }
 
 if (!$isAdm) {
-    $where[] = '(i.assign_to = ? OR i.created_by = ?)';
-    $types .= 'ii';
-    $params[] = $userId;
-    $params[] = $userId;
+    $where[] = '(i.assign_to = ' . (int) $userId . ' OR i.created_by = ' . (int) $userId . ')';
 }
 
 $sql = "SELECT f.*, i.inquiry_no, i.customer_name, i.company_name AS inq_company_name,
@@ -102,13 +90,8 @@ $sql = "SELECT f.*, i.inquiry_no, i.customer_name, i.company_name AS inq_company
         ORDER BY f.follow_up_date ASC, f.follow_up_time ASC, f.id DESC
         LIMIT 500";
 
-$stmt = $conn->prepare($sql);
-if (!empty($types)) {
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt->close();
+$res = $conn->query($sql);
+$rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
 
 $msg = trim((string) ($_GET['msg'] ?? ''));
 $toastMsg = '';

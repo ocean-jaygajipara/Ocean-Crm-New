@@ -38,10 +38,12 @@ function getPermissionModules()
 function getPermissionActions()
 {
     return [
-        'view'   => 'View',
-        'add'    => 'Add',
-        'edit'   => 'Edit',
-        'delete' => 'Delete',
+        'view'          => 'View',
+        'add'           => 'Add',
+        'edit'          => 'Edit',
+        'delete'        => 'Delete',
+        'personal_data' => 'Personal Data',
+        'all_data'      => 'All Data',
     ];
 }
 
@@ -53,5 +55,5 @@ function isValidPermissionModule($module)
 
 function isValidPermissionAction($action)
 {
-    return in_array($action, ['view', 'add', 'edit', 'delete'], true);
+    return in_array($action, ['view', 'add', 'edit', 'delete', 'personal_data', 'all_data'], true);
 }

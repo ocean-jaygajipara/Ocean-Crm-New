@@ -240,15 +240,13 @@ function generateStaffEmployeeCode($conn = null)
     }
     $prefix = getEmployeeCodePrefix();
     $like = $prefix . '%';
-    $stmt = $conn->prepare(
-        'SELECT employee_code FROM users
-         WHERE employee_code IS NOT NULL AND employee_code LIKE ?
-         ORDER BY id DESC LIMIT 1'
+    $likeEsc = $conn->real_escape_string($like);
+    $res = $conn->query(
+        "SELECT employee_code FROM users
+         WHERE employee_code IS NOT NULL AND employee_code LIKE '{$likeEsc}'
+         ORDER BY id DESC LIMIT 1"
     );
-    $stmt->bind_param('s', $like);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $row = ($res && ($r = $res->fetch_assoc())) ? $r : null;
 
     $next = 1;
     if ($row && preg_match('/(\d+)$/', (string) $row['employee_code'], $m)) {

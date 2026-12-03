@@ -24,11 +24,10 @@ if ($id <= 0) {
 }
 
 $conn = getDBConnection();
-$stmt = $conn->prepare('SELECT id, inquiry_id, status FROM inquiry_follow_ups WHERE id = ? LIMIT 1');
-$stmt->bind_param('i', $id);
-$stmt->execute();
-$fu = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+$res = $conn->query(
+    'SELECT id, inquiry_id, status FROM inquiry_follow_ups WHERE id = ' . (int) $id . ' LIMIT 1'
+);
+$fu = $res ? $res->fetch_assoc() : null;
 
 $ok = false;
 if ($fu) {

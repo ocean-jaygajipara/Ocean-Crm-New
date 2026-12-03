@@ -78,13 +78,10 @@ function syncSessionAccessFromDb()
         require_once __DIR__ . '/../config/config.php';
     }
     $conn = getDBConnection();
-    $stmt = $conn->prepare(
-        "SELECT id, role_id, employee_id, department_id FROM users WHERE id = ? AND status = 'active' LIMIT 1"
+    $res = $conn->query(
+        'SELECT id, role_id, employee_id, department_id FROM users WHERE id = ' . (int) $uid . " AND status = 'active' LIMIT 1"
     );
-    $stmt->bind_param('i', $uid);
-    $stmt->execute();
-    $user = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $user = ($res && ($row = $res->fetch_assoc())) ? $row : null;
     if (!$user) {
         return;
     }
@@ -99,11 +96,10 @@ function syncSessionAccessFromDb()
     $roleName = '';
     $roleCode = '';
     if ($roleId > 0) {
-        $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
-        $rs->bind_param('i', $roleId);
-        $rs->execute();
-        $rr = $rs->get_result()->fetch_assoc();
-        $rs->close();
+        $rs = $conn->query(
+            'SELECT name, code FROM roles WHERE id = ' . (int) $roleId . " AND status = 'active' LIMIT 1"
+        );
+        $rr = ($rs && ($rrow = $rs->fetch_assoc())) ? $rrow : null;
         $roleName = (string) ($rr['name'] ?? '');
         $roleCode = strtoupper(trim((string) ($rr['code'] ?? '')));
     } elseif ($_SESSION['role'] === 'admin') {

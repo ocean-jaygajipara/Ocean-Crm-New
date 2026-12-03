@@ -6,6 +6,49 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/dbsync.php';
 require_once __DIR__ . '/date_helper.php';
 
+/**
+ * SQL literal for mysqli_query-style queries (NULL or quoted string).
+ */
+function inquirySqlQuote(mysqli $conn, $value)
+{
+    if ($value === null) {
+        return 'NULL';
+    }
+    return "'" . $conn->real_escape_string((string) $value) . "'";
+}
+
+/**
+ * Replace ? placeholders using a type string (i, d, s) for interpolation.
+ */
+function inquirySqlInterpolate(mysqli $conn, string $sql, string $types, array $params): string
+{
+    if ($types === '' || $params === []) {
+        return $sql;
+    }
+    $offset = 0;
+    $len = strlen($types);
+    foreach ($params as $i => $param) {
+        if ($i >= $len) {
+            break;
+        }
+        $pos = strpos($sql, '?', $offset);
+        if ($pos === false) {
+            break;
+        }
+        $t = $types[$i];
+        if ($t === 'i') {
+            $rep = (string) (int) $param;
+        } elseif ($t === 'd') {
+            $rep = (string) (float) $param;
+        } else {
+            $rep = inquirySqlQuote($conn, $param);
+        }
+        $sql = substr_replace($sql, $rep, $pos, 1);
+        $offset = $pos + strlen($rep);
+    }
+    return $sql;
+}
+
 function ensureInquiryTables($conn = null)
 {
     static $ready = false;
@@ -318,6 +361,29 @@ function inquiryPrepareAttachmentUpload(array $input, $fileInfo = null, ?array $
         return $baseResult;
     }
 
+    $storeBinaryAttachment = static function ($binaryData, $ext) use ($uploadDir, $oldFile, $baseResult) {
+        $tmpFile = $uploadDir . '.tmp_' . uniqid('', true) . '.' . $ext;
+        if (@file_put_contents($tmpFile, $binaryData) === false) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Failed to save uploaded attachment.';
+            return $baseResult;
+        }
+        $stored = inquiryStoreAttachmentSource($tmpFile, $ext, $uploadDir, false);
+        if (is_file($tmpFile)) {
+            @unlink($tmpFile);
+        }
+        if (empty($stored['ok'])) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = (string) ($stored['error'] ?? 'Failed to save uploaded attachment.');
+            return $baseResult;
+        }
+        $baseResult['has_change'] = true;
+        $baseResult['value'] = $stored['filename'];
+        $baseResult['new_file'] = $stored['filename'];
+        $baseResult['old_file'] = $oldFile;
+        return $baseResult;
+    };
+
     // 3. Base64 / data-URI upload via JSON API (attachment_base64 or data:... in attachment)
     $b64Raw = trim((string) ($input['attachment_base64'] ?? ''));
     if ($b64Raw === '' && isset($input['attachment']) && is_string($input['attachment']) && stripos(trim($input['attachment']), 'data:') === 0) {
@@ -350,27 +416,111 @@ function inquiryPrepareAttachmentUpload(array $input, $fileInfo = null, ?array $
             $baseResult['error'] = 'Invalid base64 attachment data.';
             return $baseResult;
         }
-        $tmpFile = $uploadDir . '.tmp_' . uniqid('', true) . '.' . $ext;
-        if (@file_put_contents($tmpFile, $binary) === false) {
+        return $storeBinaryAttachment($binary, $ext);
+    }
+
+    // 4. URL upload via raw JSON body (attachment_url or http(s):// in attachment)
+    $urlRaw = trim((string) ($input['attachment_url'] ?? ''));
+    if ($urlRaw === '' && isset($input['attachment']) && is_string($input['attachment'])) {
+        $candUrl = trim($input['attachment']);
+        if (preg_match('/^https?:\/\//i', $candUrl)) {
+            $urlRaw = $candUrl;
+        }
+    }
+    if ($urlRaw !== '') {
+        if (!filter_var($urlRaw, FILTER_VALIDATE_URL) || !preg_match('/^https?:\/\//i', $urlRaw)) {
             $baseResult['ok'] = false;
-            $baseResult['error'] = 'Failed to save uploaded attachment.';
+            $baseResult['error'] = 'Invalid attachment_url. Must be a valid http/https URL.';
             return $baseResult;
         }
-        unset($binary);
-        $stored = inquiryStoreAttachmentSource($tmpFile, $ext, $uploadDir, false);
-        if (is_file($tmpFile)) {
-            @unlink($tmpFile);
-        }
-        if (empty($stored['ok'])) {
-            $baseResult['ok'] = false;
-            $baseResult['error'] = (string) ($stored['error'] ?? 'Failed to save uploaded attachment.');
+        if ($oldFile !== '' && strcasecmp($urlRaw, inquiryAttachmentUrl($oldFile)) === 0) {
             return $baseResult;
         }
-        $baseResult['has_change'] = true;
-        $baseResult['value'] = $stored['filename'];
-        $baseResult['new_file'] = $stored['filename'];
-        $baseResult['old_file'] = $oldFile;
-        return $baseResult;
+
+        $parsedUrl = parse_url($urlRaw);
+        $urlPath = rawurldecode((string) ($parsedUrl['path'] ?? ''));
+        $ext = strtolower(trim((string) ($input['attachment_ext'] ?? '')));
+        if ($ext === '' && !empty($input['attachment_name'])) {
+            $ext = strtolower(pathinfo((string) $input['attachment_name'], PATHINFO_EXTENSION));
+        }
+        if ($ext === '' && $urlPath !== '') {
+            $ext = strtolower(pathinfo($urlPath, PATHINFO_EXTENSION));
+        }
+
+        $binary = false;
+        $contentType = '';
+
+        // Local workspace fast-path (avoids loopback HTTP delay for same-app URLs)
+        $urlHost = strtolower((string) ($parsedUrl['host'] ?? ''));
+        $curHost = strtolower(preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost')));
+        if ($urlPath !== '' && ($urlHost === $curHost || $urlHost === 'localhost' || $urlHost === '127.0.0.1')) {
+            $basePrefix = defined('APP_BASE_PATH') ? trim((string) APP_BASE_PATH, '/') : '';
+            $relPath = ltrim($urlPath, '/');
+            if ($basePrefix !== '' && stripos($relPath, $basePrefix . '/') === 0) {
+                $relPath = substr($relPath, strlen($basePrefix) + 1);
+            }
+            $rootReal = realpath(__DIR__ . '/..');
+            $candFile = ($rootReal && $relPath !== '')
+                ? realpath($rootReal . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relPath))
+                : false;
+            if ($candFile && $rootReal && strpos($candFile, $rootReal . DIRECTORY_SEPARATOR) === 0 && is_file($candFile) && is_readable($candFile)) {
+                $binary = @file_get_contents($candFile);
+            }
+        }
+
+        if ($binary === false) {
+            if (function_exists('curl_init')) {
+                $ch = curl_init($urlRaw);
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_FOLLOWLOCATION => true,
+                    CURLOPT_MAXREDIRS      => 3,
+                    CURLOPT_TIMEOUT        => 12,
+                    CURLOPT_CONNECTTIMEOUT => 5,
+                    CURLOPT_USERAGENT      => 'OceanCRM/1.0',
+                ]);
+                $respBody = curl_exec($ch);
+                $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $ct = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+                curl_close($ch);
+                if (is_string($respBody) && $respBody !== '' && $httpCode >= 200 && $httpCode < 400) {
+                    $binary = $respBody;
+                    $contentType = trim(explode(';', $ct)[0]);
+                }
+            } else {
+                $ctx = stream_context_create(['http' => ['timeout' => 12, 'follow_location' => 1]]);
+                $respBody = @file_get_contents($urlRaw, false, $ctx);
+                if (is_string($respBody) && $respBody !== '') {
+                    $binary = $respBody;
+                }
+            }
+        }
+
+        if (!is_string($binary) || $binary === '') {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Unable to fetch attachment from attachment_url.';
+            return $baseResult;
+        }
+        if ($ext === '' && $contentType !== '') {
+            $ext = inquiryAttachmentExtFromMime($contentType);
+        }
+        if ($ext === '' && function_exists('finfo_open')) {
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $detectedMime = (string) @finfo_buffer($finfo, $binary);
+                @finfo_close($finfo);
+                if ($detectedMime !== '') {
+                    $ext = inquiryAttachmentExtFromMime($detectedMime);
+                }
+            }
+        }
+        if ($ext === '' || !in_array($ext, $allowed, true)) {
+            $baseResult['ok'] = false;
+            $baseResult['error'] = 'Invalid file type. Allowed: ' . implode(', ', $allowed);
+            return $baseResult;
+        }
+
+        return $storeBinaryAttachment($binary, $ext);
     }
 
     return $baseResult;
@@ -589,12 +739,11 @@ function generateInquiryNo($conn = null)
     $year = date('Y');
     $prefix = $code . '-' . $year . '-';
 
-    $stmt = $conn->prepare("SELECT inquiry_no FROM inquiries WHERE inquiry_no LIKE ? ORDER BY id DESC LIMIT 1");
     $like = $prefix . '%';
-    $stmt->bind_param('s', $like);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $res = $conn->query(
+        "SELECT inquiry_no FROM inquiries WHERE inquiry_no LIKE '" . $conn->real_escape_string($like) . "' ORDER BY id DESC LIMIT 1"
+    );
+    $row = $res ? $res->fetch_assoc() : null;
 
     $next = 1;
     if ($row && preg_match('/(\d+)$/', (string) $row['inquiry_no'], $m)) {
@@ -608,12 +757,8 @@ function getInquiryRow($id)
     $conn = getDBConnection();
     ensureInquiryTables($conn);
     $id = (int) $id;
-    $stmt = $conn->prepare('SELECT * FROM inquiries WHERE id = ? LIMIT 1');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row;
+    $res = $conn->query('SELECT * FROM inquiries WHERE id = ' . (int) $id . ' LIMIT 1');
+    return $res ? $res->fetch_assoc() : null;
 }
 
 /**
@@ -645,20 +790,18 @@ function findInquiryByNo($inquiryNo, $excludeId = 0)
     $conn = getDBConnection();
     ensureInquiryTables($conn);
     $excludeId = (int) $excludeId;
+    $escNo = $conn->real_escape_string($inquiryNo);
     if ($excludeId > 0) {
-        $stmt = $conn->prepare(
-            'SELECT id, inquiry_no, customer_name FROM inquiries WHERE inquiry_no = ? AND id <> ? LIMIT 1'
+        $res = $conn->query(
+            'SELECT id, inquiry_no, customer_name FROM inquiries WHERE inquiry_no = \''
+            . $escNo . '\' AND id <> ' . $excludeId . ' LIMIT 1'
         );
-        $stmt->bind_param('si', $inquiryNo, $excludeId);
     } else {
-        $stmt = $conn->prepare(
-            'SELECT id, inquiry_no, customer_name FROM inquiries WHERE inquiry_no = ? LIMIT 1'
+        $res = $conn->query(
+            'SELECT id, inquiry_no, customer_name FROM inquiries WHERE inquiry_no = \'' . $escNo . '\' LIMIT 1'
         );
-        $stmt->bind_param('s', $inquiryNo);
     }
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $row = $res ? $res->fetch_assoc() : null;
     return $row ?: null;
 }
 
@@ -701,15 +844,12 @@ function softDeleteInquiry($id)
     ensureInquiryTables($conn);
     $id = (int) $id;
     $deletedBy = auditUserId();
-    $stmt = $conn->prepare(
-        "UPDATE inquiries
-         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 'active'"
+    $ok = $conn->query(
+        'UPDATE inquiries
+         SET status = \'inactive\', deleted_at = NOW(), deleted_by = ' . (int) $deletedBy . '
+         WHERE id = ' . (int) $id . " AND status = 'active'"
     );
-    $stmt->bind_param('ii', $deletedBy, $id);
-    $ok = $stmt->execute();
-    $n = $stmt->affected_rows;
-    $stmt->close();
+    $n = $conn->affected_rows;
     return $ok && $n > 0;
 }
 
@@ -719,15 +859,12 @@ function restoreInquiry($id)
     ensureInquiryTables($conn);
     $id = (int) $id;
     $updatedBy = auditUserId();
-    $stmt = $conn->prepare(
-        "UPDATE inquiries
-         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 'inactive'"
+    $ok = $conn->query(
+        'UPDATE inquiries
+         SET status = \'active\', deleted_at = NULL, deleted_by = 0, updated_by = ' . (int) $updatedBy . '
+         WHERE id = ' . (int) $id . " AND status = 'inactive'"
     );
-    $stmt->bind_param('ii', $updatedBy, $id);
-    $ok = $stmt->execute();
-    $n = $stmt->affected_rows;
-    $stmt->close();
+    $n = $conn->affected_rows;
     return $ok && $n > 0;
 }
 
@@ -880,20 +1017,18 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $updatedBy = $actingUserId;
         $attachSql = $hasAttachment ? ', attachment=?' : '';
         if ($canEditCreatedBy) {
-            $stmt = $conn->prepare(
-                'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  created_by=?, assign_to=?, updated_by=?' . $attachSql . '
-                 WHERE id=? AND status=\'active\''
-            );
+                 WHERE id=? AND status=\'active\'';
             $params = [
                 $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
                 $statusId, $fuStatusId, $sourceId, $nextFuDate,
                 $createdBy, $assignTo, $updatedBy,
             ];
-            $types = 'sssssssiiiissiiisiiii';
+            $types = 'sssssssiiiissiiisiii';
             if ($hasAttachment) {
                 $attVal = $attachment !== '' ? $attachment : null;
                 $params[] = $attVal;
@@ -901,15 +1036,12 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             }
             $params[] = $id;
             $types .= 'i';
-            $stmt->bind_param($types, ...$params);
         } else {
-            $stmt = $conn->prepare(
-                'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
+            $sql = 'UPDATE inquiries SET inquiry_no=?, inquiry_date=?, customer_name=?, company_name=?, email=?, phone=?, whatsapp=?,
                  country_id=?, state_id=?, city_id=?, area_id=?, address=?, requirement_details=?,
                  inquiry_status_id=?, follow_up_status_id=?, inquiry_source_id=?, follow_up_date=NULLIF(?, \'\' ),
                  assign_to=?, updated_by=?' . $attachSql . '
-                 WHERE id=? AND status=\'active\''
-            );
+                 WHERE id=? AND status=\'active\'';
             $params = [
                 $inquiryNo, $inquiryDate, $customerName, $companyName, $email, $phone, $whatsapp,
                 $countryId, $stateId, $cityId, $areaId, $address, $requirementDetails,
@@ -924,11 +1056,10 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
             }
             $params[] = $id;
             $types .= 'i';
-            $stmt->bind_param($types, ...$params);
         }
-    $ok = $stmt->execute();
-    $err = $stmt->error;
-    $stmt->close();
+        $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
+        $ok = $conn->query($sql);
+        $err = $conn->error;
     if ($ok) {
         saveInquiryProducts($id, $data);
         $oldCreatedBy = (int) ($existing['created_by'] ?? 0);
@@ -979,16 +1110,13 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
     // Web panel default web; Android/API passes platform=android
     $platform = normalizeApiPlatform($data['platform'] ?? 'web');
     $attVal = $hasAttachment && $attachment !== '' ? $attachment : null;
-    $stmt = $conn->prepare(
-        'INSERT INTO inquiries
+    $sql = 'INSERT INTO inquiries
          (inquiry_no, inquiry_date, customer_name, company_name, email, phone, whatsapp,
           country_id, state_id, city_id, area_id, address, requirement_details, attachment,
           inquiry_status_id, follow_up_status_id, inquiry_source_id, follow_up_date,
           created_by, updated_by, assign_to, status, platform)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,1,?)'
-    );
-    $stmt->bind_param(
-        'sssssssiiiiissiiisiiis',
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?, \'\' ),?,?,?,\'active\',?)';
+    $params = [
         $inquiryNo,
         $inquiryDate,
         $customerName,
@@ -1010,12 +1138,13 @@ function saveInquiry(array $data, $id = 0, $userId = 0)
         $createdBy,
         $updatedBy,
         $assignTo,
-        $platform
-    );
-    $ok = $stmt->execute();
-    $err = $stmt->error;
+        $platform,
+    ];
+    $types = 'sssssssiiiisssiiisiiis';
+    $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
+    $ok = $conn->query($sql);
+    $err = $conn->error;
     $newId = (int) $conn->insert_id;
-    $stmt->close();
     if ($ok && $newId > 0) {
         saveInquiryProducts($newId, $data);
         if ($assignTo > 0 || $createdBy > 0) {
@@ -1083,11 +1212,8 @@ function getInquiryUserName($userId)
         return $opts[$userId];
     }
     $conn = getDBConnection();
-    $stmt = $conn->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
-    $stmt->bind_param('i', $userId);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $res = $conn->query('SELECT full_name, username FROM users WHERE id = ' . (int) $userId . ' LIMIT 1');
+    $row = $res ? $res->fetch_assoc() : null;
     if (!$row) {
         return '';
     }
@@ -1136,20 +1262,19 @@ function getInquiryProducts($inquiryId)
     if ($inquiryId <= 0) {
         return $rows;
     }
-    $stmt = $conn->prepare(
-        'SELECT product_id, qty, requirements FROM inquiry_products WHERE inquiry_id = ? ORDER BY sort_order ASC, id ASC'
+    $res = $conn->query(
+        'SELECT product_id, qty, requirements FROM inquiry_products WHERE inquiry_id = '
+        . (int) $inquiryId . ' ORDER BY sort_order ASC, id ASC'
     );
-    $stmt->bind_param('i', $inquiryId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc()) {
-        $rows[] = [
-            'product_id'    => (int) ($row['product_id'] ?? 0),
-            'qty'           => (float) ($row['qty'] ?? 1),
-            'requirements'  => (string) ($row['requirements'] ?? ''),
-        ];
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = [
+                'product_id'    => (int) ($row['product_id'] ?? 0),
+                'qty'           => (float) ($row['qty'] ?? 1),
+                'requirements'  => (string) ($row['requirements'] ?? ''),
+            ];
+        }
     }
-    $stmt->close();
     return $rows;
 }
 
@@ -1165,10 +1290,7 @@ function saveInquiryProducts($inquiryId, array $data)
         return;
     }
 
-    $del = $conn->prepare('DELETE FROM inquiry_products WHERE inquiry_id = ?');
-    $del->bind_param('i', $inquiryId);
-    $del->execute();
-    $del->close();
+    $conn->query('DELETE FROM inquiry_products WHERE inquiry_id = ' . (int) $inquiryId);
 
     $productIds = $data['product_id'] ?? [];
     $qtys = $data['qty'] ?? [];
@@ -1183,9 +1305,6 @@ function saveInquiryProducts($inquiryId, array $data)
         $reqs = [];
     }
 
-    $stmt = $conn->prepare(
-        'INSERT INTO inquiry_products (inquiry_id, product_id, qty, requirements, sort_order) VALUES (?, ?, ?, ?, ?)'
-    );
     $sort = 1;
     $count = max(count($productIds), count($qtys));
     for ($i = 0; $i < $count; $i++) {
@@ -1198,11 +1317,13 @@ function saveInquiryProducts($inquiryId, array $data)
         if ($qty <= 0) {
             $qty = 1;
         }
-        $stmt->bind_param('iidsi', $inquiryId, $pid, $qty, $reqText, $sort);
-        $stmt->execute();
+        $conn->query(
+            'INSERT INTO inquiry_products (inquiry_id, product_id, qty, requirements, sort_order) VALUES ('
+            . (int) $inquiryId . ', ' . (int) $pid . ', ' . (float) $qty . ', \''
+            . $conn->real_escape_string($reqText) . '\', ' . (int) $sort . ')'
+        );
         $sort++;
     }
-    $stmt->close();
 }
 
 function crmStatusBadgeHtml($statusIdOrName, array $rows, $emptyLabel = '—')
@@ -1347,14 +1468,9 @@ function updateInquiryStatusField($id, $field, $statusId)
 
     $conn = getDBConnection();
     ensureInquiryTables($conn);
-    $sql = 'UPDATE inquiries SET `' . $field . '` = ? WHERE id = ? AND status = \'active\'';
-    $stmt = $conn->prepare($sql);
-    if (!$stmt) {
-        return ['ok' => false, 'error' => 'Could not update status.'];
-    }
-    $stmt->bind_param('ii', $statusId, $id);
-    $ok = $stmt->execute();
-    $stmt->close();
+    $sql = 'UPDATE inquiries SET `' . $field . '` = ' . (int) $statusId
+        . ' WHERE id = ' . (int) $id . " AND status = 'active'";
+    $ok = $conn->query($sql);
     if (!$ok) {
         return ['ok' => false, 'error' => 'Could not update status.'];
     }
@@ -1399,32 +1515,25 @@ function logInquiryAssignHistory(array $row, $conn = null)
         $transferredBy = auditUserId();
     }
 
-    $stmt = $conn->prepare(
-        'INSERT INTO inquiry_assign_history
+    $sql = 'INSERT INTO inquiry_assign_history
          (batch_id, action_type, inquiry_id, inquiry_no,
           from_created_by, to_created_by, from_assign_to, to_assign_to,
           match_by, remarks, transferred_by, created_by, updated_by, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, \'active\')'
-    );
-    $stmt->bind_param(
-        'ssisiiiissiii',
-        $batchId,
-        $actionType,
-        $inquiryId,
-        $inquiryNo,
-        $fromCreatedBy,
-        $toCreatedBy,
-        $fromAssignTo,
-        $toAssignTo,
-        $matchBy,
-        $remarks,
-        $transferredBy,
-        $transferredBy,
-        $transferredBy
-    );
-    $ok = $stmt->execute();
-    $stmt->close();
-    return $ok;
+         VALUES (' . inquirySqlQuote($conn, $batchId) . ','
+        . inquirySqlQuote($conn, $actionType) . ','
+        . (int) $inquiryId . ','
+        . inquirySqlQuote($conn, $inquiryNo) . ','
+        . (int) $fromCreatedBy . ','
+        . (int) $toCreatedBy . ','
+        . (int) $fromAssignTo . ','
+        . (int) $toAssignTo . ','
+        . inquirySqlQuote($conn, $matchBy) . ','
+        . inquirySqlQuote($conn, $remarks) . ','
+        . (int) $transferredBy . ','
+        . (int) $transferredBy . ','
+        . (int) $transferredBy . ", 'active')";
+    $ok = $conn->query($sql);
+    return (bool) $ok;
 }
 
 /**
@@ -1489,16 +1598,7 @@ function getInquiryAssignHistory(array $filters = [], $limit = 200)
             LIMIT ' . $limit;
 
     if ($types !== '') {
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $rows = [];
-        while ($row = $res->fetch_assoc()) {
-            $rows[] = $row;
-        }
-        $stmt->close();
-        return $rows;
+        $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
     }
 
     $res = $conn->query($sql);
@@ -1550,11 +1650,11 @@ function countInquiriesForTransfer($fromUserId, $matchBy = 'both', $activeOnly =
     }
 
     $sql = 'SELECT COUNT(*) AS cnt FROM inquiries WHERE ' . implode(' AND ', $where);
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param($types, ...$params);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    if ($types !== '') {
+        $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
+    }
+    $res = $conn->query($sql);
+    $row = $res ? $res->fetch_assoc() : null;
     return (int) ($row['cnt'] ?? 0);
 }
 
@@ -1616,23 +1716,15 @@ function bulkTransferInquiries($fromUserId, $toUserId, $matchBy = 'both', $activ
                   FROM inquiries
                   WHERE ' . implode(' AND ', $where);
     if ($types !== '') {
-        $sel = $conn->prepare($selectSql);
-        $sel->bind_param($types, ...$params);
-        $sel->execute();
-        $selRes = $sel->get_result();
-    } else {
-        $selRes = $conn->query($selectSql);
-        $sel = null;
+        $selectSql = inquirySqlInterpolate($conn, $selectSql, $types, $params);
     }
+    $selRes = $conn->query($selectSql);
 
     $rows = [];
     if ($selRes) {
         while ($r = $selRes->fetch_assoc()) {
             $rows[] = $r;
         }
-    }
-    if ($sel) {
-        $sel->close();
     }
 
     if ($rows === []) {
@@ -1655,12 +1747,10 @@ function bulkTransferInquiries($fromUserId, $toUserId, $matchBy = 'both', $activ
     $bindTypes = 'iii' . $types;
     $bindParams = array_merge([$toUserId, $toUserId, $actorUserId], $params);
 
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param($bindTypes, ...$bindParams);
-    $ok = $stmt->execute();
-    $err = $stmt->error;
-    $count = (int) $stmt->affected_rows;
-    $stmt->close();
+    $sql = inquirySqlInterpolate($conn, $sql, $bindTypes, $bindParams);
+    $ok = $conn->query($sql);
+    $err = $conn->error;
+    $count = (int) $conn->affected_rows;
 
     if (!$ok) {
         return ['ok' => false, 'error' => $err !== '' ? $err : 'Transfer failed.', 'count' => 0];
@@ -1746,20 +1836,17 @@ function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 
     $conn = getDBConnection();
     ensureInquiryTables($conn);
 
-    $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $types = str_repeat('i', count($ids));
+    $idList = implode(',', array_map('intval', $ids));
     $sql = 'SELECT id, inquiry_no, customer_name, created_by, assign_to
             FROM inquiries
-            WHERE status = \'active\' AND id IN (' . $placeholders . ')';
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param($types, ...$ids);
-    $stmt->execute();
-    $res = $stmt->get_result();
+            WHERE status = \'active\' AND id IN (' . $idList . ')';
+    $res = $conn->query($sql);
     $rows = [];
-    while ($r = $res->fetch_assoc()) {
-        $rows[] = $r;
+    if ($res) {
+        while ($r = $res->fetch_assoc()) {
+            $rows[] = $r;
+        }
     }
-    $stmt->close();
 
     if ($rows === []) {
         return [
@@ -1775,18 +1862,14 @@ function transferSelectedInquiries(array $inquiryIds, $toUserId, $actorUserId = 
     foreach ($rows as $r) {
         $updIds[] = (int) $r['id'];
     }
-    $ph2 = implode(',', array_fill(0, count($updIds), '?'));
+    $ph2 = implode(',', array_map('intval', $updIds));
     $updSql = 'UPDATE inquiries
-               SET created_by = ?, assign_to = ?, updated_by = ?
-               WHERE status = \'active\' AND id IN (' . $ph2 . ')';
-    $updTypes = 'iii' . str_repeat('i', count($updIds));
-    $updParams = array_merge([$toUserId, $toUserId, $actorUserId], $updIds);
-    $upd = $conn->prepare($updSql);
-    $upd->bind_param($updTypes, ...$updParams);
-    $ok = $upd->execute();
-    $err = $upd->error;
-    $count = (int) $upd->affected_rows;
-    $upd->close();
+               SET created_by = ' . (int) $toUserId . ', assign_to = ' . (int) $toUserId
+        . ', updated_by = ' . (int) $actorUserId . "
+               WHERE status = 'active' AND id IN (" . $ph2 . ')';
+    $ok = $conn->query($updSql);
+    $err = $conn->error;
+    $count = (int) $conn->affected_rows;
 
     if (!$ok) {
         return ['ok' => false, 'error' => $err !== '' ? $err : 'Transfer failed.', 'count' => 0, 'to_name' => '', 'batch_id' => ''];
@@ -1846,11 +1929,17 @@ function canAccessInquiryRecord(array $row)
     if (isAdmin()) {
         return true;
     }
+    if (function_exists('canAccess') && canAccess('inquiry', 'all_data')) {
+        return true;
+    }
+    if (function_exists('canAccess') && !canAccess('inquiry', 'personal_data')) {
+        return false;
+    }
     $uid = (int) ($_SESSION['user_id'] ?? 0);
     if ($uid <= 0) {
         return false;
     }
-    return (int) ($row['created_by'] ?? 0) === $uid;
+    return (int) ($row['created_by'] ?? 0) === $uid || (int) ($row['assign_to'] ?? 0) === $uid;
 }
 
 function inquiryAjaxListJson()
@@ -1916,15 +2005,25 @@ function inquiryAjaxListJson()
         $params[] = date('Y-m-d');
     }
 
-    // Sales / role users: only own created data
+    // Sales / role users: scope by role's All Data vs Personal Data right
     if (!function_exists('isAdmin')) {
         require_once __DIR__ . '/auth.php';
     }
     if (!isAdmin()) {
-        $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $where[] = 'i.created_by = ?';
-        $types .= 'i';
-        $params[] = $uid > 0 ? $uid : 0;
+        $hasAllData = function_exists('canAccess') && canAccess('inquiry', 'all_data');
+        if (!$hasAllData) {
+            $hasPersonalData = function_exists('canAccess') && canAccess('inquiry', 'personal_data');
+            if ($hasPersonalData) {
+                $uid = (int) ($_SESSION['user_id'] ?? 0);
+                $uidVal = $uid > 0 ? $uid : 0;
+                $where[] = '(i.created_by = ? OR i.assign_to = ?)';
+                $types .= 'ii';
+                $params[] = $uidVal;
+                $params[] = $uidVal;
+            } else {
+                $where[] = '1=0';
+            }
+        }
     }
 
     if ($inquiryStatusId > 0) {
@@ -1979,14 +2078,9 @@ function inquiryAjaxListJson()
 
     $sql = 'SELECT i.* FROM inquiries i WHERE ' . implode(' AND ', $where) . ' ORDER BY i.inquiry_date DESC, i.id DESC';
     if ($types !== '') {
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $result = $stmt->get_result();
-    } else {
-        $result = $conn->query($sql);
-        $stmt = null;
+        $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
     }
+    $result = $conn->query($sql);
 
     if (!function_exists('getMasterNameMap')) {
         require_once __DIR__ . '/master_helper.php';
@@ -2117,7 +2211,8 @@ function inquiryAjaxListJson()
                 }
                 $phoneLocHtml = '<div class="crm-phone-loc-cell">' . implode('', $phoneLocParts) . '</div>';
             }
-            $dateHtml = '<span class="crm-date-cell">' . htmlspecialchars($dateShow) . '</span>';
+            $dateIso = trim((string) ($row['inquiry_date'] ?? ''));
+            $dateHtml = '<span class="crm-date-cell" data-sort="' . htmlspecialchars($dateIso) . '">' . htmlspecialchars($dateShow) . '</span>';
             $createdByHtml = $createdByName !== ''
                 ? '<span class="crm-user-cell">' . htmlspecialchars($createdByName) . '</span>'
                 : '<span class="crm-cell-empty">—</span>';
@@ -2163,9 +2258,6 @@ function inquiryAjaxListJson()
 
             $data[] = $rowData;
         }
-    }
-    if ($stmt) {
-        $stmt->close();
     }
 
     return ['data' => $data, 'can_select' => $canBulkSelect];
@@ -2343,22 +2435,12 @@ function inquiryApiList(array $input = [])
                 WHERE ' . $whereBaseSql . '
                 GROUP BY ' . $colExpr;
         if ($typesBase !== '') {
-            $cstmt = $conn->prepare($sql);
-            if ($cstmt) {
-                $cstmt->bind_param($typesBase, ...$paramsBase);
-                $cstmt->execute();
-                $cres = $cstmt->get_result();
-                while ($crow = $cres->fetch_assoc()) {
-                    $map[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
-                }
-                $cstmt->close();
-            }
-        } else {
-            $cres = $conn->query($sql);
-            if ($cres) {
-                while ($crow = $cres->fetch_assoc()) {
-                    $map[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
-                }
+            $sql = inquirySqlInterpolate($conn, $sql, $typesBase, $paramsBase);
+        }
+        $cres = $conn->query($sql);
+        if ($cres) {
+            while ($crow = $cres->fetch_assoc()) {
+                $map[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
             }
         }
         return $map;
@@ -2372,21 +2454,11 @@ function inquiryApiList(array $input = [])
     $totalRecords = 0;
     $totalSql = 'SELECT COUNT(*) AS cnt FROM inquiries i WHERE ' . $whereSql;
     if ($listTypes !== '') {
-        $tstmt = $conn->prepare($totalSql);
-        if ($tstmt) {
-            $tstmt->bind_param($listTypes, ...$listParams);
-            $tstmt->execute();
-            $tres = $tstmt->get_result();
-            if ($tres && ($trow = $tres->fetch_assoc())) {
-                $totalRecords = (int) ($trow['cnt'] ?? 0);
-            }
-            $tstmt->close();
-        }
-    } else {
-        $tres = $conn->query($totalSql);
-        if ($tres && ($trow = $tres->fetch_assoc())) {
-            $totalRecords = (int) ($trow['cnt'] ?? 0);
-        }
+        $totalSql = inquirySqlInterpolate($conn, $totalSql, $listTypes, $listParams);
+    }
+    $tres = $conn->query($totalSql);
+    if ($tres && ($trow = $tres->fetch_assoc())) {
+        $totalRecords = (int) ($trow['cnt'] ?? 0);
     }
 
     $totalPages = $totalRecords > 0 ? (int) ceil($totalRecords / $perPage) : 0;
@@ -2405,14 +2477,8 @@ function inquiryApiList(array $input = [])
     $pageTypes = $listTypes . 'ii';
     $pageParams = array_merge($listParams, [$perPage, $offset]);
 
-    $stmt = $conn->prepare($listSql);
-    if ($stmt) {
-        $stmt->bind_param($pageTypes, ...$pageParams);
-        $stmt->execute();
-        $result = $stmt->get_result();
-    } else {
-        $result = false;
-    }
+    $listSql = inquirySqlInterpolate($conn, $listSql, $pageTypes, $pageParams);
+    $result = $conn->query($listSql);
 
     if (!function_exists('getMasterNameMap')) {
         require_once __DIR__ . '/master_helper.php';
@@ -2507,9 +2573,6 @@ function inquiryApiList(array $input = [])
             $items[] = $item;
         }
     }
-    if ($stmt) {
-        $stmt->close();
-    }
 
     // Badha active inquiry statuses
     $inquiryStatuses = [];
@@ -2566,5 +2629,122 @@ function inquiryApiList(array $input = [])
         'follow_up_statuses' => $followUpStatuses,
         'source_of_inquiry'  => $inquirySources,
         'total_count'        => $totalAllStatuses,
+    ];
+}
+
+/**
+ * Shared API list helper for inquiry_status / follow_up_status / source_of_inquiry masters.
+ *
+ * @param string $type  inquiry_status | follow_up_status | source_of_inquiry
+ * @param array  $input Request filters (search/q, status, _api_role)
+ * @return array{ok:bool,error:string,http:int,items:array}
+ */
+function inquiryApiMasterList($type, array $input = [])
+{
+    $map = [
+        'inquiry_status' => [
+            'table' => 'master_inquiry_statuses',
+            'col'   => 'inquiry_status_id',
+        ],
+        'follow_up_status' => [
+            'table' => 'master_follow_up_statuses',
+            'col'   => 'follow_up_status_id',
+        ],
+        'source_of_inquiry' => [
+            'table' => 'master_inquiry_sources',
+            'col'   => 'inquiry_source_id',
+        ],
+    ];
+    if (!isset($map[$type])) {
+        return ['ok' => false, 'error' => 'Invalid master list type.', 'http' => 400, 'items' => []];
+    }
+
+    $conn = getDBConnection();
+    ensureInquiryTables($conn);
+
+    $table = $map[$type]['table'];
+    $col   = $map[$type]['col'];
+
+    $search = trim((string) ($input['search'] ?? ($input['q'] ?? '')));
+    $statusFilter = function_exists('apiNormalizeRecordStatusFilter')
+        ? apiNormalizeRecordStatusFilter($input['status'] ?? ($input['record_status'] ?? 'active'))
+        : 'active';
+
+    $where = [];
+    $types = '';
+    $params = [];
+    if ($statusFilter === 'active') {
+        $where[] = "m.status = 'active'";
+    } elseif ($statusFilter === 'inactive') {
+        $where[] = "m.status = 'inactive'";
+    }
+    if ($search !== '') {
+        $where[] = '(m.name LIKE ? OR m.code LIKE ?)';
+        $types .= 'ss';
+        $like = '%' . $search . '%';
+        $params[] = $like;
+        $params[] = $like;
+    }
+    if ($where === []) {
+        $where[] = '1=1';
+    }
+    $whereSql = implode(' AND ', $where);
+
+    $isApiAdmin = isset($input['_api_role'])
+        ? ($input['_api_role'] === 'admin')
+        : (function_exists('isAdmin') && isAdmin());
+    $uid = (int) ($_SESSION['user_id'] ?? 0);
+    $uid = $uid > 0 ? $uid : 0;
+
+    $counts = [];
+    if ($isApiAdmin) {
+        $cntSql = "SELECT i.{$col} AS grp_id, COUNT(*) AS cnt FROM inquiries i WHERE i.status = 'active' GROUP BY i.{$col}";
+        $cres = $conn->query($cntSql);
+        if ($cres) {
+            while ($crow = $cres->fetch_assoc()) {
+                $counts[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+            }
+        }
+    } else {
+        $cntSql = "SELECT i.{$col} AS grp_id, COUNT(*) AS cnt FROM inquiries i WHERE i.status = 'active' AND (i.created_by = "
+            . (int) $uid . ' OR i.assign_to = ' . (int) $uid . ") GROUP BY i.{$col}";
+        $cres = $conn->query($cntSql);
+        if ($cres) {
+            while ($crow = $cres->fetch_assoc()) {
+                $counts[(int) ($crow['grp_id'] ?? 0)] = (int) ($crow['cnt'] ?? 0);
+            }
+        }
+    }
+
+    $sql = "SELECT m.id, m.name, m.code, m.color, m.is_default, m.sort_order, m.status
+            FROM `{$table}` m
+            WHERE {$whereSql}
+            ORDER BY m.is_default DESC, m.sort_order ASC, m.name ASC";
+    if ($types !== '') {
+        $sql = inquirySqlInterpolate($conn, $sql, $types, $params);
+    }
+    $res = $conn->query($sql);
+
+    $items = [];
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $id = (int) ($row['id'] ?? 0);
+            $items[] = [
+                'id'         => $id,
+                'name'       => (string) ($row['name'] ?? ''),
+                'code'       => (string) ($row['code'] ?? ''),
+                'color'      => (string) ($row['color'] ?? ''),
+                'is_default' => (int) ($row['is_default'] ?? 0),
+                'status'     => apiRecordStatusLabel($row['status'] ?? 'active'),
+                'count'      => (int) ($counts[$id] ?? 0),
+            ];
+        }
+    }
+
+    return [
+        'ok'    => true,
+        'error' => '',
+        'http'  => 200,
+        'items' => $items,
     ];
 }

@@ -132,10 +132,16 @@ function saveAppConfiguration(array $data, $userId = 0)
     $uid = (int) $userId > 0 ? (int) $userId : auditUserId();
     $latestDb = $latestVer !== '' ? $latestVer : null;
 
-    $stmt = $conn->prepare(
+    $currentVerEsc = $conn->real_escape_string($currentVer);
+    $minVerEsc = $conn->real_escape_string($minVer);
+    $latestDbSql = $latestDb !== null ? "'" . $conn->real_escape_string($latestDb) . "'" : 'NULL';
+    $maintTitleEsc = $conn->real_escape_string($maintTitle);
+    $maintMsgEsc = $conn->real_escape_string($maintMsg);
+    $updateUrlEsc = $conn->real_escape_string($updateUrl);
+    $ok = $conn->query(
         "INSERT INTO app_configurations
          (id, current_version, min_version, latest_version, is_maintenance_mode, maintenance_title, maintenance_message, is_update_required, force_update, app_update_url, updated_by)
-         VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (1, '{$currentVerEsc}', '{$minVerEsc}', {$latestDbSql}, " . (int) $isMaint . ", '{$maintTitleEsc}', '{$maintMsgEsc}', " . (int) $isUpdReq . ', ' . (int) $forceUpd . ", '{$updateUrlEsc}', " . (int) $uid . ')
          ON DUPLICATE KEY UPDATE
             current_version = VALUES(current_version),
             min_version = VALUES(min_version),
@@ -146,24 +152,9 @@ function saveAppConfiguration(array $data, $userId = 0)
             is_update_required = VALUES(is_update_required),
             force_update = VALUES(force_update),
             app_update_url = VALUES(app_update_url),
-            updated_by = VALUES(updated_by)"
+            updated_by = VALUES(updated_by)'
     );
-    $stmt->bind_param(
-        'sssissiisi',
-        $currentVer,
-        $minVer,
-        $latestDb,
-        $isMaint,
-        $maintTitle,
-        $maintMsg,
-        $isUpdReq,
-        $forceUpd,
-        $updateUrl,
-        $uid
-    );
-    $ok = $stmt->execute();
-    $err = $stmt->error;
-    $stmt->close();
+    $err = $conn->error;
 
     if (!$ok) {
         return ['ok' => false, 'error' => $err !== '' ? $err : 'Failed to save app configuration.', 'data' => $defaults];

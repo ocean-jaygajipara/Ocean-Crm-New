@@ -85,17 +85,13 @@ function ensureFollowUpReasonDefaults($conn = null)
         ['Order / Payment Confirmation', 6],
         ['General Follow-Up', 7],
     ];
-    $stmt = $conn->prepare(
-        'INSERT INTO master_follow_up_reasons (name, sort_order, status) VALUES (?, ?, \'active\')'
-    );
-    if (!$stmt) {
-        return;
-    }
     foreach ($defaults as [$name, $sort]) {
-        $stmt->bind_param('si', $name, $sort);
-        $stmt->execute();
+        $nameEsc = $conn->real_escape_string($name);
+        $conn->query(
+            "INSERT INTO master_follow_up_reasons (name, sort_order, status) VALUES ('{$nameEsc}', "
+            . (int) $sort . ", 'active')"
+        );
     }
-    $stmt->close();
 }
 
 /**
@@ -226,12 +222,8 @@ function getMasterRow($table, $id)
     ensureMasterTables($conn);
     $table = resolveMasterTableName($table);
     $id = (int) $id;
-    $stmt = $conn->prepare("SELECT * FROM `{$table}` WHERE id = ? LIMIT 1");
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    return $row;
+    $res = $conn->query("SELECT * FROM `{$table}` WHERE id = " . (int) $id . ' LIMIT 1');
+    return ($res && ($row = $res->fetch_assoc())) ? $row : null;
 }
 
 function getActiveMasterRows($table, $orderBy = 'id ASC')
@@ -260,15 +252,12 @@ function softDeleteMasterRow($table, $id)
     $table = resolveMasterTableName($table);
     $id = (int) $id;
     $deletedBy = auditUserId();
-    $stmt = $conn->prepare(
+    $ok = $conn->query(
         "UPDATE `{$table}`
-         SET status = 'inactive', deleted_at = NOW(), deleted_by = ?
-         WHERE id = ? AND status = 'active'"
+         SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $deletedBy . "
+         WHERE id = " . (int) $id . " AND status = 'active'"
     );
-    $stmt->bind_param('ii', $deletedBy, $id);
-    $ok = $stmt->execute();
-    $affected = $stmt->affected_rows;
-    $stmt->close();
+    $affected = (int) $conn->affected_rows;
     if (!$ok || $affected <= 0) {
         return false;
     }
@@ -304,15 +293,12 @@ function restoreMasterRow($table, $id)
     $table = resolveMasterTableName($table);
     $id = (int) $id;
     $updatedBy = auditUserId();
-    $stmt = $conn->prepare(
+    $ok = $conn->query(
         "UPDATE `{$table}`
-         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = ?
-         WHERE id = ? AND status = 'inactive'"
+         SET status = 'active', deleted_at = NULL, deleted_by = 0, updated_by = " . (int) $updatedBy . "
+         WHERE id = " . (int) $id . " AND status = 'inactive'"
     );
-    $stmt->bind_param('ii', $updatedBy, $id);
-    $ok = $stmt->execute();
-    $affected = $stmt->affected_rows;
-    $stmt->close();
+    $affected = (int) $conn->affected_rows;
     if (!$ok || $affected <= 0) {
         return false;
     }
@@ -444,27 +430,22 @@ function getMasterIdsByParent($table, $parentColumn, $parentId, $activeOnly = tr
 
     $conn = getDBConnection();
     ensureMasterTables($conn);
-    $ph = implode(',', array_fill(0, count($parentIds), '?'));
-    $sql = "SELECT id FROM `{$table}` WHERE `{$parentColumn}` IN ({$ph})" . ($activeOnly ? " AND status = 'active'" : '');
-    $stmt = $conn->prepare($sql);
-    $types = str_repeat('i', count($parentIds));
-    $stmt->bind_param($types, ...$parentIds);
-    $stmt->execute();
-    $res = $stmt->get_result();
+    $idList = implode(',', $parentIds);
+    $sql = "SELECT id FROM `{$table}` WHERE `{$parentColumn}` IN ({$idList})" . ($activeOnly ? " AND status = 'active'" : '');
+    $res = $conn->query($sql);
     $ids = [];
     if ($res) {
         while ($row = $res->fetch_assoc()) {
             $ids[] = (int) $row['id'];
         }
     }
-    $stmt->close();
     return $ids;
 }
 
 /**
- * Build "col IN (?,?,…)" bind bits; empty IDs → false filter (1=0)
+ * Build col IN (1,2,3); empty IDs → false filter (1=0)
  * @param int[] $ids
- * @return array{0:string,1:string,2:int[]} sqlFragment, types, params
+ * @return string SQL fragment (e.g. col IN (1,2,3)) or 1=0 when no IDs
  */
 function masterInClause($column, array $ids)
 {
@@ -473,10 +454,10 @@ function masterInClause($column, array $ids)
         return $v > 0;
     })));
     if ($ids === []) {
-        return ['1=0', '', []];
+        return '1=0';
     }
-    $ph = implode(',', array_fill(0, count($ids), '?'));
-    return ["{$column} IN ({$ph})", str_repeat('i', count($ids)), $ids];
+    $idList = implode(',', $ids);
+    return "{$column} IN ({$idList})";
 }
 
 /**
@@ -512,33 +493,18 @@ function saveMasterRow(array $config, array $data, $id = 0)
 
     if ($id > 0) {
         $sets = [];
-        $types = '';
-        $values = [];
         foreach ($cols as $c) {
             if ($data[$c] === '' && isMasterDateTimeField($config, $c)) {
                 $sets[] = "`{$c}` = NULL";
             } else {
-                $sets[] = "`{$c}` = ?";
-                $types .= masterBindType($data[$c]);
-                $values[] = $data[$c];
+                $sets[] = "`{$c}` = " . masterSqlValue($conn, $data[$c]);
             }
         }
         $updatedBy = auditUserId();
-        $sets[] = '`updated_by` = ?';
-        $types .= 'i';
-        $values[] = $updatedBy;
-        $sql = "UPDATE `{$table}` SET " . implode(', ', $sets) . " WHERE id = ?";
-        $stmt = $conn->prepare($sql);
-        $types .= 'i';
-        $values[] = $id;
-        if ($types !== 'i') {
-            $stmt->bind_param($types, ...$values);
-        } else {
-            $stmt->bind_param('i', $id);
-        }
-        $ok = $stmt->execute();
-        $error = $stmt->error;
-        $stmt->close();
+        $sets[] = '`updated_by` = ' . (int) $updatedBy;
+        $sql = "UPDATE `{$table}` SET " . implode(', ', $sets) . ' WHERE id = ' . (int) $id;
+        $ok = $conn->query($sql);
+        $error = $conn->error;
         if ($ok && !empty($data['is_default'])) {
             enforceSingleStatusDefault($table, $id);
         }
@@ -555,36 +521,24 @@ function saveMasterRow(array $config, array $data, $id = 0)
     }
 
     $colParts = [];
-    $phParts = [];
-    $types = '';
-    $values = [];
+    $valParts = [];
     foreach ($cols as $c) {
         $colParts[] = "`{$c}`";
         if ($data[$c] === '' && isMasterDateTimeField($config, $c)) {
-            $phParts[] = 'NULL';
+            $valParts[] = 'NULL';
         } else {
-            $phParts[] = '?';
-            $types .= masterBindType($data[$c]);
-            $values[] = $data[$c];
+            $valParts[] = masterSqlValue($conn, $data[$c]);
         }
     }
     $createdBy = auditUserId();
     $colParts[] = '`created_by`';
     $colParts[] = '`updated_by`';
-    $phParts[] = '?';
-    $phParts[] = '?';
-    $types .= 'ii';
-    $values[] = $createdBy;
-    $values[] = $createdBy;
-    $sql = "INSERT INTO `{$table}` (" . implode(', ', $colParts) . ", status) VALUES (" . implode(', ', $phParts) . ", 'active')";
-    $stmt = $conn->prepare($sql);
-    if ($types !== '') {
-        $stmt->bind_param($types, ...$values);
-    }
-    $ok = $stmt->execute();
-    $error = $stmt->error;
+    $valParts[] = (string) (int) $createdBy;
+    $valParts[] = (string) (int) $createdBy;
+    $sql = "INSERT INTO `{$table}` (" . implode(', ', $colParts) . ", status) VALUES (" . implode(', ', $valParts) . ", 'active')";
+    $ok = $conn->query($sql);
+    $error = $conn->error;
     $newId = (int) $conn->insert_id;
-    $stmt->close();
     if ($ok && $newId > 0 && !empty($data['is_default'])) {
         enforceSingleStatusDefault($table, $newId);
     }
@@ -610,6 +564,17 @@ function masterBindType($value)
         return 'd';
     }
     return 's';
+}
+
+function masterSqlValue($conn, $value)
+{
+    if (is_int($value)) {
+        return (string) (int) $value;
+    }
+    if (is_float($value)) {
+        return (string) (float) $value;
+    }
+    return "'" . $conn->real_escape_string((string) $value) . "'";
 }
 
 function formatMasterCell($key, $value, array $col = [])
@@ -708,160 +673,94 @@ function masterAjaxListJson(array $config)
     }
     // 'all' → no status filter
 
-    $types = '';
-    $params = [];
     $productCategoryId = (int) ($_POST['product_category_id'] ?? 0);
+    $likeEsc = $q !== '' ? $conn->real_escape_string('%' . $q . '%') : '';
 
     if ($key === 'states') {
         if ($countryId > 0) {
-            $where[] = 't.country_id = ?';
-            $types .= 'i';
-            $params[] = $countryId;
+            $where[] = 't.country_id = ' . (int) $countryId;
         }
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'cities') {
         // No JOIN: filter by state_id, or resolve state IDs for country
         if ($stateId > 0) {
-            $where[] = 't.state_id = ?';
-            $types .= 'i';
-            $params[] = $stateId;
+            $where[] = 't.state_id = ' . (int) $stateId;
         } elseif ($countryId > 0) {
-            [$frag, $inTypes, $inParams] = masterInClause('t.state_id', getMasterIdsByParent('states', 'country_id', $countryId));
-            $where[] = $frag;
-            $types .= $inTypes;
-            foreach ($inParams as $p) {
-                $params[] = $p;
-            }
+            $where[] = masterInClause('t.state_id', getMasterIdsByParent('states', 'country_id', $countryId));
         }
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'areas') {
         // No JOIN: city_id direct, or resolve city IDs from state/country
         if ($cityId > 0) {
-            $where[] = 't.city_id = ?';
-            $types .= 'i';
-            $params[] = $cityId;
+            $where[] = 't.city_id = ' . (int) $cityId;
         } elseif ($stateId > 0) {
-            [$frag, $inTypes, $inParams] = masterInClause('t.city_id', getMasterIdsByParent('cities', 'state_id', $stateId));
-            $where[] = $frag;
-            $types .= $inTypes;
-            foreach ($inParams as $p) {
-                $params[] = $p;
-            }
+            $where[] = masterInClause('t.city_id', getMasterIdsByParent('cities', 'state_id', $stateId));
         } elseif ($countryId > 0) {
             $stateIds = getMasterIdsByParent('states', 'country_id', $countryId);
             $cityIds = getMasterIdsByParent('cities', 'state_id', $stateIds);
-            [$frag, $inTypes, $inParams] = masterInClause('t.city_id', $cityIds);
-            $where[] = $frag;
-            $types .= $inTypes;
-            foreach ($inParams as $p) {
-                $params[] = $p;
-            }
+            $where[] = masterInClause('t.city_id', $cityIds);
         }
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'designations') {
         if ($departmentId > 0) {
-            $where[] = 't.department_id = ?';
-            $types .= 'i';
-            $params[] = $departmentId;
+            $where[] = 't.department_id = ' . (int) $departmentId;
         }
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'product_subcategories') {
         if ($productCategoryId > 0) {
-            $where[] = 't.product_category_id = ?';
-            $types .= 'i';
-            $params[] = $productCategoryId;
+            $where[] = 't.product_category_id = ' . (int) $productCategoryId;
         }
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'products') {
         $productSubcategoryId = (int) ($_POST['product_subcategory_id'] ?? 0);
         if ($productSubcategoryId > 0) {
-            $where[] = 't.product_subcategory_id = ?';
-            $types .= 'i';
-            $params[] = $productSubcategoryId;
+            $where[] = 't.product_subcategory_id = ' . (int) $productSubcategoryId;
         } elseif ($productCategoryId > 0) {
-            $where[] = 't.product_category_id = ?';
-            $types .= 'i';
-            $params[] = $productCategoryId;
+            $where[] = 't.product_category_id = ' . (int) $productCategoryId;
         }
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
-            $params[] = '%' . $q . '%';
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
     } elseif ($key === 'product_variants') {
         $productId = (int) ($_POST['product_id'] ?? 0);
         if ($productId > 0) {
-            $where[] = 't.product_id = ?';
-            $types .= 'i';
-            $params[] = $productId;
+            $where[] = 't.product_id = ' . (int) $productId;
         }
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
-            $params[] = '%' . $q . '%';
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
     } elseif ($key === 'product_variants') {
         $productId = (int) ($_POST['product_id'] ?? 0);
         if ($productId > 0) {
-            $where[] = 't.product_id = ?';
-            $types .= 'i';
-            $params[] = $productId;
+            $where[] = 't.product_id = ' . (int) $productId;
         } elseif ($productCategoryId > 0) {
             $prodIds = getMasterIdsByParent('products', 'product_category_id', $productCategoryId);
-            [$frag, $inTypes, $inParams] = masterInClause('t.product_id', $prodIds);
-            $where[] = $frag;
-            $types .= $inTypes;
-            foreach ($inParams as $p) {
-                $params[] = $p;
-            }
+            $where[] = masterInClause('t.product_id', $prodIds);
         }
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
-            $params[] = '%' . $q . '%';
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
     } elseif ($key === 'product_categories') {
         if ($q !== '') {
-            $where[] = 't.name LIKE ?';
-            $types .= 's';
-            $params[] = '%' . $q . '%';
+            $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'departments' || $key === 'countries') {
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
-            $params[] = '%' . $q . '%';
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
     } else {
         if ($q !== '') {
-            $where[] = '(t.name LIKE ? OR IFNULL(t.code, \'\') LIKE ?)';
-            $types .= 'ss';
-            $params[] = '%' . $q . '%';
-            $params[] = '%' . $q . '%';
+            $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
     }
 
@@ -877,15 +776,7 @@ function masterAjaxListJson(array $config)
     $sql = "SELECT t.* FROM `{$table}` t WHERE " . implode(' AND ', $where)
          . " ORDER BY t.`{$orderCol}` ASC, t.id ASC";
 
-    if ($types !== '') {
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $result = $stmt->get_result();
-    } else {
-        $result = $conn->query($sql);
-        $stmt = null;
-    }
+    $result = $conn->query($sql);
 
     // Pre-fetch product variants for products list
     $variantsByProduct = [];
@@ -958,10 +849,6 @@ function masterAjaxListJson(array $config)
 
             $data[] = $item;
         }
-    }
-
-    if ($stmt) {
-        $stmt->close();
     }
 
     return ['data' => $data];

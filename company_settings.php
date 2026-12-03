@@ -260,46 +260,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $stmt = $conn->prepare(
+            $legacy = $dashLogo;
+            $esc = static function ($v) use ($conn) {
+                return $conn->real_escape_string((string) $v);
+            };
+            $ok = $conn->query(
                 "UPDATE company_settings
-                 SET company_name = ?,
-                     login_logo = ?,
-                     dashboard_logo = ?,
-                     company_logo = ?,
-                     letterhead = ?,
-                     inquiry_no_prefix = ?,
-                     inquiry_no_mode = ?,
-                     employee_code_prefix = ?,
-                     employee_code_mode = ?,
-                     customer_code_prefix = ?,
-                     customer_code_mode = ?,
-                     phone_max_length = ?,
-                     inquiry_attachment_types = ?,
-                     header_details = ?,
-                     footer_details = ?
+                 SET company_name = '" . $esc($companyName) . "',
+                     login_logo = '" . $esc($loginLogo) . "',
+                     dashboard_logo = '" . $esc($dashLogo) . "',
+                     company_logo = '" . $esc($legacy) . "',
+                     letterhead = '" . $esc($letterhead) . "',
+                     inquiry_no_prefix = '" . $esc($inquiryPrefix) . "',
+                     inquiry_no_mode = '" . $esc($inquiryMode) . "',
+                     employee_code_prefix = '" . $esc($employeeCodePrefix) . "',
+                     employee_code_mode = '" . $esc($employeeCodeMode) . "',
+                     customer_code_prefix = '" . $esc($customerCodePrefix) . "',
+                     customer_code_mode = '" . $esc($customerCodeMode) . "',
+                     phone_max_length = " . (int) $phoneMaxLength . ",
+                     inquiry_attachment_types = '" . $esc($inquiryAttachmentTypesCsv) . "',
+                     header_details = '" . $esc($headerDetails) . "',
+                     footer_details = '" . $esc($footerDetails) . "'
                  WHERE id = 1"
             );
-            $legacy = $dashLogo;
-            $stmt->bind_param(
-                'sssssssssssisss',
-                $companyName,
-                $loginLogo,
-                $dashLogo,
-                $legacy,
-                $letterhead,
-                $inquiryPrefix,
-                $inquiryMode,
-                $employeeCodePrefix,
-                $employeeCodeMode,
-                $customerCodePrefix,
-                $customerCodeMode,
-                $phoneMaxLength,
-                $inquiryAttachmentTypesCsv,
-                $headerDetails,
-                $footerDetails
-            );
-            $ok = $stmt->execute();
-            $stmt->close();
 
             if ($ok) {
                 header('Location: company_settings.php?saved=1');

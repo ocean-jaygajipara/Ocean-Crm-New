@@ -40,85 +40,51 @@ try {
     }
 
     $scopeSql = '';
-    $scopeTypes = '';
-    $scopeParams = [];
     if ($canInquiryView && !isAdmin()) {
         $uid = (int) ($_SESSION['user_id'] ?? 0);
-        $scopeSql = ' AND created_by = ?';
-        $scopeTypes = 'i';
-        $scopeParams = [$uid > 0 ? $uid : 0];
+        $uid = $uid > 0 ? $uid : 0;
+        // Same scope as inquiry list: own + assigned
+        $scopeSql = ' AND (created_by = ' . $uid . ' OR assign_to = ' . $uid . ')';
     }
 
-    $runCount = static function (mysqli $conn, $sql, $types = '', array $params = []) {
-        if ($types === '' || empty($params)) {
-            $res = $conn->query($sql);
-            if ($res && ($row = $res->fetch_assoc())) {
-                return (int) ($row['c'] ?? 0);
-            }
-            return 0;
+    $runCount = static function (mysqli $conn, $sql) {
+        $res = $conn->query($sql);
+        if ($res && ($row = $res->fetch_assoc())) {
+            return (int) ($row['c'] ?? 0);
         }
-        $stmt = $conn->prepare($sql);
-        if (!$stmt) {
-            return 0;
-        }
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        return (int) ($row['c'] ?? 0);
+        return 0;
     };
 
     if ($canInquiryView) {
-        $today = date('Y-m-d');
-        $monthStart = date('Y-m-01');
+        $today = $conn->real_escape_string(date('Y-m-d'));
+        $monthStart = $conn->real_escape_string(date('Y-m-01'));
 
         $stats['total'] = $runCount(
             $conn,
-            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active'" . $scopeSql,
-            $scopeTypes,
-            $scopeParams
+            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active'" . $scopeSql
         );
         $stats['today'] = $runCount(
             $conn,
-            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active' AND inquiry_date = ?" . $scopeSql,
-            's' . $scopeTypes,
-            array_merge([$today], $scopeParams)
+            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active' AND inquiry_date = '{$today}'" . $scopeSql
         );
         $stats['month'] = $runCount(
             $conn,
-            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active' AND inquiry_date >= ?" . $scopeSql,
-            's' . $scopeTypes,
-            array_merge([$monthStart], $scopeParams)
+            "SELECT COUNT(*) AS c FROM inquiries WHERE status = 'active' AND inquiry_date >= '{$monthStart}'" . $scopeSql
         );
         $stats['follow_up'] = $runCount(
             $conn,
             "SELECT COUNT(*) AS c FROM inquiries
-             WHERE status = 'active' AND follow_up_date IS NOT NULL AND follow_up_date <= ?" . $scopeSql,
-            's' . $scopeTypes,
-            array_merge([$today], $scopeParams)
+             WHERE status = 'active' AND follow_up_date IS NOT NULL AND follow_up_date <= '{$today}'" . $scopeSql
         );
 
         // Status breakdown
         $statusSql = "SELECT inquiry_status_id, COUNT(*) AS c
                       FROM inquiries WHERE status = 'active'" . $scopeSql . "
                       GROUP BY inquiry_status_id";
-        if ($scopeTypes !== '') {
-            $st = $conn->prepare($statusSql);
-            if ($st) {
-                $st->bind_param($scopeTypes, ...$scopeParams);
-                $st->execute();
-                $sr = $st->get_result();
-                while ($row = $sr->fetch_assoc()) {
-                    $stats['by_status'][(int) $row['inquiry_status_id']] = (int) $row['c'];
-                }
-                $st->close();
-            }
-        } else {
-            $sr = $conn->query($statusSql);
-            if ($sr) {
-                while ($row = $sr->fetch_assoc()) {
-                    $stats['by_status'][(int) $row['inquiry_status_id']] = (int) $row['c'];
-                }
+        $sr = $conn->query($statusSql);
+        if ($sr) {
+            while ($row = $sr->fetch_assoc()) {
+                $stats['by_status'][(int) $row['inquiry_status_id']] = (int) $row['c'];
             }
         }
 
@@ -149,23 +115,10 @@ try {
                       WHERE status = 'active'" . $scopeSql . "
                       ORDER BY inquiry_date DESC, id DESC
                       LIMIT 8";
-        if ($scopeTypes !== '') {
-            $rst = $conn->prepare($recentSql);
-            if ($rst) {
-                $rst->bind_param($scopeTypes, ...$scopeParams);
-                $rst->execute();
-                $rr = $rst->get_result();
-                while ($row = $rr->fetch_assoc()) {
-                    $stats['recent'][] = $row;
-                }
-                $rst->close();
-            }
-        } else {
-            $rr = $conn->query($recentSql);
-            if ($rr) {
-                while ($row = $rr->fetch_assoc()) {
-                    $stats['recent'][] = $row;
-                }
+        $rr = $conn->query($recentSql);
+        if ($rr) {
+            while ($row = $rr->fetch_assoc()) {
+                $stats['recent'][] = $row;
             }
         }
     }

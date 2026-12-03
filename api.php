@@ -1,18 +1,37 @@
 <?php
 /**
- * Ocean CRM — API core (helpers + router)
+ * Ocean CRM — API Core (Helpers, Endpoint Handlers & Router)
  *
- * Proper endpoints:
- *   POST /api/login
- *   GET|POST /api/logout
- *   POST /api/inquiry/add_edit
- *   GET|POST /api/inquiry/list
- *   GET|POST /api/product_category/list
- *   GET|POST /api/product_subcategory/list
- *   GET|POST /api/app-configuration
+ * Structure:
+ *   1. CORS & Bootstrap
+ *   2. Request & Response Helpers
+ *   3. Authentication, Role & Token Helpers
+ *   4. Payload & Formatting Helpers
+ *   5. Endpoint Handlers
+ *   6. Central Router Dispatch
  *
- * Docs: API.txt
+ * Endpoints:
+ *   Public:
+ *     GET|POST  /api/app-configuration
+ *     POST      /api/login
+ *     GET|POST  /api/logout
+ *   Protected (Authorization: Bearer <token>, optional header Role: admin|sales_person):
+ *     GET|POST  /api/permissions
+ *     GET|POST  /api/inquiry/list
+ *     POST      /api/inquiry/add_edit
+ *     GET|POST  /api/inquiry_status/list
+ *     GET|POST  /api/follow_up_status/list
+ *     GET|POST  /api/source_of_inquiry/list
+ *     GET|POST  /api/product_category/list
+ *     GET|POST  /api/product_subcategory/list
+ *     GET|POST  /api/product/list
+ *
+ * Docs: API.txt | API.json | Ocean_CRM_API.postman_collection.json
  */
+
+/* ==========================================================================
+ * 1. CORS & Bootstrap
+ * ========================================================================== */
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -30,14 +49,9 @@ require_once __DIR__ . '/includes/dbsync.php';
 require_once __DIR__ . '/includes/permission_helper.php';
 require_once __DIR__ . '/includes/api_response.php';
 
-/* --------------------------------------------------------------------------
- * Helpers
- * -------------------------------------------------------------------------- */
-
-function apiLoginRoleEnum()
-{
-    return ['admin', 'sales_person'];
-}
+/* ==========================================================================
+ * 2. Request & Response Helpers
+ * ========================================================================== */
 
 /**
  * Common API JSON output via ApiResponse model.
@@ -59,6 +73,7 @@ function apiFail($message = 'Failed.', $data = null, $httpCode = 400, array $ext
     ApiResponse::fail($message, $data, $httpCode, $extra);
 }
 
+/** Read merged request parameters from POST, JSON/urlencoded body, and GET. */
 function apiReadInput()
 {
     $data = [];
@@ -91,6 +106,7 @@ function apiReadInput()
     return $data;
 }
 
+/** Read trimmed scalar param from parsed request array. */
 function apiParam($data, $key, $default = '')
 {
     if (!is_array($data) || !array_key_exists($key, $data)) {
@@ -104,6 +120,34 @@ function apiParam($data, $key, $default = '')
         return $v;
     }
     return $default;
+}
+
+/** Resolve endpoint action from ?action=... or PATH_INFO. */
+function apiResolveAction()
+{
+    $action = strtolower(trim((string) ($_GET['action'] ?? $_POST['action'] ?? '')));
+    if ($action !== '') {
+        return $action;
+    }
+    $path = (string) ($_SERVER['PATH_INFO'] ?? '');
+    $path = trim($path, '/');
+    if ($path !== '') {
+        $parts = explode('/', $path);
+        if (count($parts) >= 2) {
+            return strtolower(trim($parts[0] . '_' . $parts[1]));
+        }
+        return strtolower(trim((string) ($parts[0] ?? '')));
+    }
+    return '';
+}
+
+/* ==========================================================================
+ * 3. Authentication, Role & Token Helpers
+ * ========================================================================== */
+
+function apiLoginRoleEnum()
+{
+    return ['admin', 'sales_person'];
 }
 
 function apiNormalizeUsername($username)
@@ -165,23 +209,38 @@ function apiCreateToken($userId, $apiRole, $deviceDetails = '', $deviceToken = '
         ? mb_substr(trim((string) $deviceToken), 0, 512)
         : substr(trim((string) $deviceToken), 0, 512);
 
-    $del = $conn->prepare('DELETE FROM api_tokens WHERE user_id = ? AND api_role = ?');
-    $del->bind_param('is', $userId, $apiRole);
-    $del->execute();
-    $del->close();
-
-    $stmt = $conn->prepare(
-        'INSERT INTO api_tokens (user_id, token, api_role, device_details, device_token, expires_at)
-         VALUES (?,?,?,?,?,?)'
+    $apiRoleEsc = $conn->real_escape_string($apiRole);
+    $tokenEsc = $conn->real_escape_string($token);
+    $deviceDetailsEsc = $conn->real_escape_string($deviceDetails);
+    $deviceTokenEsc = $conn->real_escape_string($deviceToken);
+    $expiresAtEsc = $conn->real_escape_string($expiresAt);
+    $conn->query(
+        "DELETE FROM api_tokens WHERE user_id = " . (int) $userId . " AND api_role = '{$apiRoleEsc}'"
     );
-    $stmt->bind_param('isssss', $userId, $token, $apiRole, $deviceDetails, $deviceToken, $expiresAt);
-    $ok = $stmt->execute();
-    $err = $stmt->error;
-    $stmt->close();
+
+    $ok = $conn->query(
+        "INSERT INTO api_tokens (user_id, token, api_role, device_details, device_token, expires_at)
+         VALUES (" . (int) $userId . ", '{$tokenEsc}', '{$apiRoleEsc}', '{$deviceDetailsEsc}', '{$deviceTokenEsc}', '{$expiresAtEsc}')"
+    );
+    $err = $conn->error;
     if (!$ok) {
         return ['ok' => false, 'token' => '', 'expires_at' => '', 'error' => $err];
     }
     return ['ok' => true, 'token' => $token, 'expires_at' => $expiresAt, 'error' => ''];
+}
+
+function apiRevokeToken($token)
+{
+    $token = trim((string) $token);
+    if ($token === '') {
+        return false;
+    }
+    $conn = getDBConnection();
+    apiEnsureTokenTable($conn);
+    $tokenEsc = $conn->real_escape_string($token);
+    $ok = $conn->query("DELETE FROM api_tokens WHERE token = '{$tokenEsc}'");
+    $n = (int) $conn->affected_rows;
+    return $ok && $n > 0;
 }
 
 function apiGetBearerToken()
@@ -194,6 +253,23 @@ function apiGetBearerToken()
     } elseif (!empty($_SERVER['HTTP_X_API_TOKEN'])) {
         return trim((string) $_SERVER['HTTP_X_API_TOKEN']);
     }
+
+    if ($header === '' && (function_exists('getallheaders') || function_exists('apache_request_headers'))) {
+        $hdrs = function_exists('getallheaders') ? getallheaders() : apache_request_headers();
+        if (is_array($hdrs)) {
+            foreach ($hdrs as $k => $v) {
+                $lk = strtolower(trim((string) $k));
+                if ($lk === 'authorization' && trim((string) $v) !== '') {
+                    $header = (string) $v;
+                    break;
+                }
+                if ($lk === 'x-api-token' && trim((string) $v) !== '') {
+                    return trim((string) $v);
+                }
+            }
+        }
+    }
+
     if (preg_match('/Bearer\s+(\S+)/i', $header, $m)) {
         return trim($m[1]);
     }
@@ -211,11 +287,23 @@ function apiGetRequestRole()
         $raw = (string) $_SERVER['HTTP_X_ROLE'];
     } elseif (!empty($_SERVER['HTTP_X_USER_ROLE'])) {
         $raw = (string) $_SERVER['HTTP_X_USER_ROLE'];
+    } elseif (function_exists('getallheaders') || function_exists('apache_request_headers')) {
+        $hdrs = function_exists('getallheaders') ? getallheaders() : apache_request_headers();
+        if (is_array($hdrs)) {
+            foreach ($hdrs as $k => $v) {
+                $lk = strtolower(trim((string) $k));
+                if (in_array($lk, ['role', 'x-role', 'x-user-role'], true) && trim((string) $v) !== '') {
+                    $raw = (string) $v;
+                    break;
+                }
+            }
+        }
     }
     $raw = trim($raw);
     return $raw !== '' ? apiNormalizeLoginRole($raw) : '';
 }
 
+/** Validate API token, apply optional Role header scoping, and return user row. */
 function apiAuthUser($required = true)
 {
     $token = apiGetBearerToken();
@@ -227,18 +315,16 @@ function apiAuthUser($required = true)
     }
     $conn = getDBConnection();
     apiEnsureTokenTable($conn);
-    $stmt = $conn->prepare(
-        'SELECT t.id AS token_id, t.token, t.api_role, t.expires_at,
+    $tokenEsc = $conn->real_escape_string($token);
+    $authRes = $conn->query(
+        "SELECT t.id AS token_id, t.token, t.api_role, t.expires_at,
                 u.id, u.username, u.full_name, u.employee_code, u.department_id, u.designation_id,
                 u.role_id, u.employee_id, u.status
          FROM api_tokens t
          INNER JOIN users u ON u.id = t.user_id
-         WHERE t.token = ? LIMIT 1'
+         WHERE t.token = '{$tokenEsc}' LIMIT 1"
     );
-    $stmt->bind_param('s', $token);
-    $stmt->execute();
-    $row = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $row = ($authRes && ($ar = $authRes->fetch_assoc())) ? $ar : null;
 
     if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
         if ($required) {
@@ -277,22 +363,6 @@ function apiAuthUser($required = true)
     return $row;
 }
 
-function apiRevokeToken($token)
-{
-    $token = trim((string) $token);
-    if ($token === '') {
-        return false;
-    }
-    $conn = getDBConnection();
-    apiEnsureTokenTable($conn);
-    $stmt = $conn->prepare('DELETE FROM api_tokens WHERE token = ?');
-    $stmt->bind_param('s', $token);
-    $ok = $stmt->execute();
-    $n = (int) $stmt->affected_rows;
-    $stmt->close();
-    return $ok && $n > 0;
-}
-
 function apiLoadRoleMeta($roleId)
 {
     $roleId = (int) $roleId;
@@ -302,11 +372,10 @@ function apiLoadRoleMeta($roleId)
         return [$name, $code];
     }
     $conn = getDBConnection();
-    $rs = $conn->prepare("SELECT name, code FROM roles WHERE id = ? AND status = 'active' LIMIT 1");
-    $rs->bind_param('i', $roleId);
-    $rs->execute();
-    $rr = $rs->get_result()->fetch_assoc();
-    $rs->close();
+    $roleRes = $conn->query(
+        "SELECT name, code FROM roles WHERE id = " . (int) $roleId . " AND status = 'active' LIMIT 1"
+    );
+    $rr = ($roleRes && ($rrow = $roleRes->fetch_assoc())) ? $rrow : null;
     if ($rr) {
         $name = (string) ($rr['name'] ?? '');
         $code = strtoupper(trim((string) ($rr['code'] ?? '')));
@@ -314,69 +383,7 @@ function apiLoadRoleMeta($roleId)
     return [$name, $code];
 }
 
-/**
- * DB users.status (1/0) → API label active|inactive
- */
-function apiStatusLabel($status)
-{
-    if (is_string($status)) {
-        $s = strtolower(trim($status));
-        if ($s === 'active' || $s === '1' || $s === 'true' || $s === 'yes') {
-            return 'active';
-        }
-        if ($s === 'inactive' || $s === 'deleted' || $s === '0' || $s === 'false' || $s === 'no') {
-            return 'inactive';
-        }
-    }
-    return function_exists('apiRecordStatusLabel')
-        ? apiRecordStatusLabel($status)
-        : (((int) $status) === 1 ? 'active' : 'inactive');
-}
-
-function apiUserPayload(array $user, $apiRole = '', $roleName = '', $roleCode = '')
-{
-    $apiRole = apiNormalizeLoginRole($apiRole);
-
-    $empCode = '';
-    if (array_key_exists('employee_code', $user)) {
-        $empCode = (string) ($user['employee_code'] ?? '');
-    }
-
-    return [
-        'id'             => (int) ($user['id'] ?? 0),
-        'username'       => (string) ($user['username'] ?? ''),
-        'full_name'      => (string) ($user['full_name'] ?? ''),
-        'role'           => $apiRole,
-        'department_id'  => (int) ($user['department_id'] ?? 0),
-        'designation_id' => (int) ($user['designation_id'] ?? 0),
-        'employee_id'    => (int) ($user['employee_id'] ?? 0),
-        'employee_code'  => $empCode,
-        // DB: 1/0  →  API: active/inactive
-        'status'         => apiStatusLabel($user['status'] ?? 0),
-    ];
-}
-
-function apiResolveAction()
-{
-    $action = strtolower(trim((string) ($_GET['action'] ?? $_POST['action'] ?? '')));
-    if ($action !== '') {
-        return $action;
-    }
-    $path = (string) ($_SERVER['PATH_INFO'] ?? '');
-    $path = trim($path, '/');
-    if ($path !== '') {
-        $parts = explode('/', $path);
-        if (count($parts) >= 2) {
-            return strtolower(trim($parts[0] . '_' . $parts[1]));
-        }
-        return strtolower(trim((string) ($parts[0] ?? '')));
-    }
-    return '';
-}
-
-/**
- * Bootstrap web session from API token user so isAdmin/canAccess/saveInquiry work.
- */
+/** Bootstrap web session from API token user so isAdmin/canAccess/saveInquiry work. */
 function apiBootstrapSession(array $userRow)
 {
     if (!function_exists('isLoggedIn')) {
@@ -423,11 +430,85 @@ function apiBootstrapSession(array $userRow)
     $_SESSION['role_code'] = $roleCode;
 }
 
+/* ==========================================================================
+ * 4. Payload & Formatting Helpers
+ * ========================================================================== */
+
+/** DB users.status (1/0) → API label active|inactive */
+function apiStatusLabel($status)
+{
+    if (is_string($status)) {
+        $s = strtolower(trim($status));
+        if ($s === 'active' || $s === '1' || $s === 'true' || $s === 'yes') {
+            return 'active';
+        }
+        if ($s === 'inactive' || $s === 'deleted' || $s === '0' || $s === 'false' || $s === 'no') {
+            return 'inactive';
+        }
+    }
+    return function_exists('apiRecordStatusLabel')
+        ? apiRecordStatusLabel($status)
+        : (((int) $status) === 1 ? 'active' : 'inactive');
+}
+
+function apiResolveMasterName($table, $id)
+{
+    $id = (int) $id;
+    if ($id <= 0) {
+        return '';
+    }
+    $table = preg_replace('/[^a-z0-9_]/', '', (string) $table);
+    if ($table === '') {
+        return '';
+    }
+    $conn = getDBConnection();
+    $mRes = $conn->query(
+        "SELECT name FROM `{$table}` WHERE id = " . (int) $id . " AND status = 'active' LIMIT 1"
+    );
+    $row = ($mRes && ($mrow = $mRes->fetch_assoc())) ? $mrow : null;
+    return trim((string) ($row['name'] ?? ''));
+}
+
+function apiUserPayload(array $user, $apiRole = '', $roleName = '', $roleCode = '')
+{
+    $apiRole = apiNormalizeLoginRole($apiRole);
+
+    $empCode = '';
+    if (array_key_exists('employee_code', $user)) {
+        $empCode = (string) ($user['employee_code'] ?? '');
+    }
+
+    $departmentId = (int) ($user['department_id'] ?? 0);
+    $designationId = (int) ($user['designation_id'] ?? 0);
+    $departmentName = trim((string) ($user['department_name'] ?? ''));
+    $designationName = trim((string) ($user['designation_name'] ?? ''));
+    if ($departmentName === '' && $departmentId > 0) {
+        $departmentName = apiResolveMasterName('master_departments', $departmentId);
+    }
+    if ($designationName === '' && $designationId > 0) {
+        $designationName = apiResolveMasterName('master_designations', $designationId);
+    }
+
+    return [
+        'id'               => (int) ($user['id'] ?? 0),
+        'username'         => (string) ($user['username'] ?? ''),
+        'full_name'        => (string) ($user['full_name'] ?? ''),
+        'role'             => $apiRole,
+        'department_id'    => $departmentId,
+        'department_name'  => $departmentName,
+        'designation_id'   => $designationId,
+        'designation_name' => $designationName,
+        'employee_id'      => (int) ($user['employee_id'] ?? 0),
+        'employee_code'    => $empCode,
+        // DB: 1/0  →  API: active/inactive
+        'status'           => apiStatusLabel($user['status'] ?? 0),
+    ];
+}
+
 /**
  * Normalize product lines from JSON for saveInquiryProducts().
- * Accepts either:
- *   product_id[] + qty[] + line_requirements[]
- *   OR products: [{ product_id, qty, requirements }]
+ * Accepts either product_id[] + qty[] + line_requirements[]
+ * or products: [{ product_id, qty, requirements }].
  */
 function apiNormalizeInquiryInput(array $input)
 {
@@ -495,43 +576,49 @@ function apiInquiryPayload($inquiryId)
     ];
 }
 
-/* --------------------------------------------------------------------------
- * Router
- * -------------------------------------------------------------------------- */
+/* ==========================================================================
+ * 5. Endpoint Handlers
+ * ========================================================================== */
 
-$action = apiResolveAction();
-$input = apiReadInput();
-
-if ($action === '' || $action === 'help' || $action === 'docs') {
+/** GET /api — API index & available endpoints. */
+function apiHandleIndex()
+{
     apiJson(true, 'Ocean CRM API', [
         'endpoints' => [
-            'login'              => app_url('api/login'),
-            'logout'             => app_url('api/logout'),
+            'login'                    => app_url('api/login'),
+            'logout'                   => app_url('api/logout'),
             'inquiry_add_edit'         => app_url('api/inquiry/add_edit'),
             'inquiry_list'             => app_url('api/inquiry/list'),
+            'inquiry_status_list'      => app_url('api/inquiry_status/list'),
+            'follow_up_status_list'    => app_url('api/follow_up_status/list'),
+            'source_of_inquiry_list'   => app_url('api/source_of_inquiry/list'),
             'product_category_list'    => app_url('api/product_category/list'),
             'product_subcategory_list' => app_url('api/product_subcategory/list'),
+            'product_list'             => app_url('api/product/list'),
+            'permissions'              => app_url('api/permissions'),
             'app_configuration'        => app_url('api/app-configuration'),
         ],
         'docs' => 'API.txt',
     ]);
 }
 
-/* ---- APP CONFIGURATION (GET or POST, Public) ---- */
-if ($action === 'app_configuration' || $action === 'app-configuration') {
+/** GET|POST /api/app-configuration — Public pre-login app config. */
+function apiHandleAppConfiguration(array $input)
+{
     require_once __DIR__ . '/includes/app_config_helper.php';
     $clientVersion = (string) apiParam($input, 'app_version', apiParam($input, 'version', ''));
     $cfg = getAppConfiguration($clientVersion);
     apiJson(true, 'App configuration retrieved successfully.', $cfg);
 }
 
-/* ---- LOGIN (POST) ---- */
-if ($action === 'login') {
+/** POST /api/login — Case-sensitive login returning token + user payload. */
+function apiHandleLogin(array $input)
+{
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         apiJson(false, 'Method not allowed. Use POST.', null, 405);
     }
 
-    $username = apiNormalizeUsername(apiParam($input, 'username', ''));
+    $username = trim((string) apiParam($input, 'username', ''));
     $password = (string) apiParam($input, 'password', '');
     $deviceDetails = (string) apiParam(
         $input,
@@ -548,16 +635,24 @@ if ($action === 'login') {
 
     ensureRoleTables();
     $conn = getDBConnection();
-    $stmt = $conn->prepare(
-        "SELECT id, username, password, full_name, employee_code, department_id, designation_id, role_id, employee_id, status
-         FROM users WHERE username = ? AND status = 'active' LIMIT 1"
+    $usernameEsc = $conn->real_escape_string($username);
+    $loginRes = $conn->query(
+        "SELECT u.id, u.username, u.password, u.full_name, u.employee_code, u.department_id, u.designation_id,
+                u.role_id, u.employee_id, u.status,
+                d.name AS department_name, ds.name AS designation_name
+         FROM users u
+         LEFT JOIN master_departments d ON d.id = u.department_id AND d.status = 'active'
+         LEFT JOIN master_designations ds ON ds.id = u.designation_id AND ds.status = 'active'
+         WHERE BINARY u.username = '{$usernameEsc}' AND u.status = 'active'
+         LIMIT 1"
     );
-    $stmt->bind_param('s', $username);
-    $stmt->execute();
-    $user = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $user = ($loginRes && ($urow = $loginRes->fetch_assoc())) ? $urow : null;
 
-    if (!$user || (string) ($user['password'] ?? '') !== $password) {
+    if (
+        !$user
+        || (string) ($user['username'] ?? '') !== $username
+        || (string) ($user['password'] ?? '') !== $password
+    ) {
         apiJson(false, 'Invalid username or password.', null, 401);
     }
 
@@ -585,8 +680,9 @@ if ($action === 'login') {
     );
 }
 
-/* ---- LOGOUT (GET or POST) ---- */
-if ($action === 'logout') {
+/** GET|POST /api/logout — Revoke active Bearer token. */
+function apiHandleLogout()
+{
     $token = apiGetBearerToken();
     if ($token === '') {
         apiJson(false, 'token is required.', [
@@ -600,8 +696,23 @@ if ($action === 'logout') {
     apiJson(true, 'Logout successful.', null);
 }
 
-/* ---- PRODUCT CATEGORY LIST (GET or POST) ---- */
-if ($action === 'product_category_list' || $action === 'product_category/list') {
+/** GET|POST /api/permissions — Role-wise mobile app rights. */
+function apiHandlePermissions(array $input)
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/app_permission_helper.php';
+    $requestedRoleId = array_key_exists('role_id', $input) && $input['role_id'] !== '' && $input['role_id'] !== null
+        ? (int) $input['role_id']
+        : null;
+    $payload = appApiPermissionsPayload($authUser, $requestedRoleId);
+    apiJson(true, 'Permissions fetched successfully.', $payload);
+}
+
+/** GET|POST /api/product_category/list, /api/product_subcategory/list & /api/product/list */
+function apiHandleProductList($mode, array $input)
+{
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
 
@@ -611,27 +722,38 @@ if ($action === 'product_category_list' || $action === 'product_category/list') 
         ensureMasterTables();
     }
 
+    if ($mode === 'product') {
+        $result = productApiList($input);
+        apiJson(true, 'Product list fetched successfully.', $result['items'] ?? []);
+    }
+    if ($mode === 'subcategory') {
+        $result = productApiSubcategoryList($input);
+        apiJson(true, 'Product subcategory list fetched successfully.', $result['items'] ?? []);
+    }
     $result = productApiCategoryList($input);
     apiJson(true, 'Product category list fetched successfully.', $result['items'] ?? []);
 }
 
-/* ---- PRODUCT SUBCATEGORY LIST (GET or POST) ---- */
-if ($action === 'product_subcategory_list' || $action === 'product_subcategory/list') {
+/** GET|POST /api/(inquiry_status|follow_up_status|source_of_inquiry)/list */
+function apiHandleInquiryMasterList(array $routeCfg, array $input)
+{
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
 
-    require_once __DIR__ . '/includes/product_api_helper.php';
-    if (function_exists('ensureMasterTables')) {
-        require_once __DIR__ . '/includes/master_helper.php';
-        ensureMasterTables();
-    }
+    require_once __DIR__ . '/includes/inquiry_helper.php';
+    ensureInquiryTables();
 
-    $result = productApiSubcategoryList($input);
-    apiJson(true, 'Product subcategory list fetched successfully.', $result['items'] ?? []);
+    $input['_api_role'] = (string) ($authUser['_effective_role'] ?? 'sales_person');
+    $result = inquiryApiMasterList($routeCfg['type'], $input);
+    if (empty($result['ok'])) {
+        apiJson(false, (string) ($result['error'] ?? 'Failed to fetch list.'), null, (int) ($result['http'] ?? 400));
+    }
+    apiJson(true, $routeCfg['msg'], $result['items'] ?? []);
 }
 
-/* ---- INQUIRY LIST (GET or POST) ---- */
-if ($action === 'inquiry_list' || $action === 'inquiry/list') {
+/** GET|POST /api/inquiry/list — Paginated inquiries with status/source counts. */
+function apiHandleInquiryList(array $input)
+{
     $authUser = apiAuthUser(true);
     apiBootstrapSession($authUser);
 
@@ -654,8 +776,9 @@ if ($action === 'inquiry_list' || $action === 'inquiry/list') {
     ]);
 }
 
-/* ---- INQUIRY ADD / EDIT (POST) ---- */
-if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
+/** POST /api/inquiry/add_edit — Create or update inquiry + optional attachment. */
+function apiHandleInquiryAddEdit(array $input)
+{
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         apiJson(false, 'Method not allowed. Use POST.', null, 405);
     }
@@ -785,7 +908,84 @@ if ($action === 'inquiry_add_edit' || $action === 'inquiry/add_edit') {
     );
 }
 
-apiJson(false, 'Unknown action. See API.txt for endpoints.', [
-    'action' => $action,
-    'docs'   => 'API.txt',
-], 404);
+/* ==========================================================================
+ * 6. Central Router Dispatch
+ * ========================================================================== */
+
+$action = apiResolveAction();
+$input = apiReadInput();
+
+$inquiryMasterRoutes = [
+    'inquiry_status_list'     => ['type' => 'inquiry_status',    'msg' => 'Inquiry status list fetched successfully.'],
+    'inquiry_status/list'     => ['type' => 'inquiry_status',    'msg' => 'Inquiry status list fetched successfully.'],
+    'follow_up_status_list'   => ['type' => 'follow_up_status',  'msg' => 'Follow-up status list fetched successfully.'],
+    'follow_up_status/list'   => ['type' => 'follow_up_status',  'msg' => 'Follow-up status list fetched successfully.'],
+    'source_of_inquiry_list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
+    'source_of_inquiry/list'  => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
+    'inquiry_source_list'     => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
+    'inquiry_source/list'     => ['type' => 'source_of_inquiry', 'msg' => 'Source of inquiry list fetched successfully.'],
+];
+
+if (isset($inquiryMasterRoutes[$action])) {
+    apiHandleInquiryMasterList($inquiryMasterRoutes[$action], $input);
+}
+
+switch ($action) {
+    case '':
+    case 'help':
+    case 'docs':
+        apiHandleIndex();
+        break;
+
+    case 'app_configuration':
+    case 'app-configuration':
+        apiHandleAppConfiguration($input);
+        break;
+
+    case 'login':
+        apiHandleLogin($input);
+        break;
+
+    case 'logout':
+        apiHandleLogout();
+        break;
+
+    case 'permissions':
+    case 'app_permissions':
+    case 'app-permissions':
+        apiHandlePermissions($input);
+        break;
+
+    case 'product_category_list':
+    case 'product_category/list':
+        apiHandleProductList('category', $input);
+        break;
+
+    case 'product_subcategory_list':
+    case 'product_subcategory/list':
+        apiHandleProductList('subcategory', $input);
+        break;
+
+    case 'product_list':
+    case 'product/list':
+    case 'products_list':
+    case 'products/list':
+        apiHandleProductList('product', $input);
+        break;
+
+    case 'inquiry_list':
+    case 'inquiry/list':
+        apiHandleInquiryList($input);
+        break;
+
+    case 'inquiry_add_edit':
+    case 'inquiry/add_edit':
+        apiHandleInquiryAddEdit($input);
+        break;
+
+    default:
+        apiJson(false, 'Unknown action. See API.txt for endpoints.', [
+            'action' => $action,
+            'docs'   => 'API.txt',
+        ], 404);
+}

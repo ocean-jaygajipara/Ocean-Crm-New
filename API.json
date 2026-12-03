@@ -106,7 +106,9 @@
             { "name": "full_name", "type": "string", "description": "Full name" },
             { "name": "role", "type": "string", "allowed": ["admin", "sales_person"], "description": "User role" },
             { "name": "department_id", "type": "integer", "description": "Department id (0 if none)" },
+            { "name": "department_name", "type": "string", "description": "Department name" },
             { "name": "designation_id", "type": "integer", "description": "Designation id (0 if none)" },
+            { "name": "designation_name", "type": "string", "description": "Designation name" },
             { "name": "employee_id", "type": "integer", "description": "Employee id (0 if none)" },
             { "name": "employee_code", "type": "string", "description": "Employee code" },
             { "name": "status", "type": "string", "allowed": ["active", "inactive"], "description": "User status label" }
@@ -122,8 +124,10 @@
           "username": "ADMIN",
           "full_name": "Jay Ocean",
           "role": "admin",
-          "department_id": 0,
-          "designation_id": 0,
+          "department_id": 7,
+          "department_name": "Admin",
+          "designation_id": 14,
+          "designation_name": "Office Admin",
           "employee_id": 0,
           "employee_code": "",
           "status": "active"
@@ -305,6 +309,7 @@
         { "name": "requirement_details", "type": "string", "required": false },
         { "name": "attachment", "type": "file|string", "required": false, "description": "Multipart file upload (key: attachment) or data-URI base64 string. Images auto-convert to .webp (max 1920px). Allowed types come from Company Settings (default: jpg, jpeg, png, webp, pdf)" },
         { "name": "attachment_base64", "type": "string", "required": false, "description": "Base64 file data (JSON alternative to multipart upload)" },
+        { "name": "attachment_url", "type": "string", "required": false, "description": "Image/PDF http(s) URL in raw JSON body (auto-downloads & converts images to .webp)" },
         { "name": "attachment_name", "type": "string", "required": false, "description": "Original filename (e.g. quote.pdf) when using raw attachment_base64" },
         { "name": "attachment_ext", "type": "string", "required": false, "description": "Extension (e.g. pdf) when using raw attachment_base64" },
         { "name": "remove_attachment", "type": "boolean|integer", "required": false, "description": "EDIT only: 1/true to remove existing attachment" },
@@ -339,6 +344,7 @@
         "platform": "android",
         "address": "Ahmedabad",
         "requirement_details": "Need quotation",
+        "attachment_url": "http://localhost/Ocean%20Crm%20New/assets/images/ocean-crm-logo.png",
         "products": [
           { "product_id": 1, "qty": 2, "requirements": "Blue colour" }
         ]
@@ -462,6 +468,100 @@
           "force_update": false,
           "app_update_url": "https://play.google.com/store/apps/details?id=com.ocgst.invoice"
         }
+      }
+    },
+    {
+      "name": "Inquiry Status List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/inquiry_status/list",
+      "auth_required": true,
+      "request_example": { "search": "", "status": "active" },
+      "response_example": {
+        "status": true,
+        "message": "Inquiry status list fetched successfully.",
+        "data": [
+          { "id": 1, "name": "New", "code": "new", "color": "#3498db", "is_default": 1, "status": "active", "count": 4 }
+        ]
+      }
+    },
+    {
+      "name": "Follow-Up Status List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/follow_up_status/list",
+      "auth_required": true,
+      "request_example": { "search": "", "status": "active" },
+      "response_example": {
+        "status": true,
+        "message": "Follow-up status list fetched successfully.",
+        "data": [
+          { "id": 1, "name": "Pending", "code": "pending", "color": "#f39c12", "is_default": 1, "status": "active", "count": 3 }
+        ]
+      }
+    },
+    {
+      "name": "Source of Inquiry List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/source_of_inquiry/list",
+      "auth_required": true,
+      "request_example": { "search": "", "status": "active" },
+      "response_example": {
+        "status": true,
+        "message": "Source of inquiry list fetched successfully.",
+        "data": [
+          { "id": 1, "name": "IndiaMART", "code": "indiamart", "color": "#e67e22", "is_default": 1, "status": "active", "count": 5 }
+        ]
+      }
+    },
+    {
+      "name": "Role-wise App Permissions",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/permissions",
+      "auth_required": true,
+      "request_example": { "role_id": 1 },
+      "response_example": {
+        "status": true,
+        "message": "Permissions fetched successfully.",
+        "data": {
+          "role_id": 1,
+          "role": "sales_person",
+          "role_name": "Sales Person",
+          "role_code": "SALES",
+          "modules": {
+            "inquiry": { "add": true, "view": true, "update": true, "delete": true, "restore": false, "personal_data": true, "all_data": false },
+            "follow_ups": { "add": true, "view": true, "update": true, "delete": false, "restore": false, "personal_data": true, "all_data": false },
+            "customers": { "add": true, "view": true, "update": true, "delete": false, "restore": false, "personal_data": true, "all_data": false },
+            "masters": { "add": false, "view": true, "update": false, "delete": false, "restore": false, "personal_data": false, "all_data": true }
+          }
+        }
+      }
+    },
+    {
+      "name": "Product List",
+      "method": ["GET", "POST"],
+      "url": "{BASE}/api/product/list",
+      "auth_required": true,
+      "request_example": { "product_category_id": 1, "product_subcategory_id": 1, "search": "", "status": "active" },
+      "response_example": {
+        "status": true,
+        "message": "Product list fetched successfully.",
+        "data": [
+          {
+            "id": 1,
+            "product_category_id": 1,
+            "product_category_name": "Solar Panels",
+            "product_subcategory_id": 1,
+            "product_subcategory_name": "Mono PERC",
+            "name": "Solar Panel 540W Mono",
+            "code": "SP-540M",
+            "unit": "Pcs",
+            "price": 18500,
+            "description": "",
+            "status": "active",
+            "variants": [],
+            "created_at": "2026-11-30 17:22:55",
+            "updated_at": "2026-12-02 14:04:24"
+          }
+        ]
       }
     }
   ],

@@ -528,16 +528,27 @@ function customerAjaxListJson()
     $sql = 'SELECT c.* FROM customers c WHERE ' . implode(' AND ', $where) . ' ORDER BY c.id DESC';
     $res = $conn->query($sql);
 
-    if (!function_exists('getMasterSelectOptions')) {
+    if (!function_exists('getMasterNamesByIds')) {
         require_once __DIR__ . '/master_helper.php';
     }
-    $cities = getMasterSelectOptions('cities');
     $typesMap = getCustomerTypeOptions();
+
+    $rawRows = [];
+    $cityIds = [];
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $rawRows[] = $row;
+            $cid = (int) ($row['city_id'] ?? 0);
+            if ($cid > 0) {
+                $cityIds[] = $cid;
+            }
+        }
+    }
+    $cities = getMasterNamesByIds('cities', $cityIds);
 
     $data = [];
     $sr = 1;
-    if ($res) {
-        while ($row = $res->fetch_assoc()) {
+    foreach ($rawRows as $row) {
             $id = (int) $row['id'];
             $isActive = dbIsStatusActive($row['status'] ?? 1);
             $label = $row['customer_name'] ?: ($row['customer_code'] ?? ('#' . $id));
@@ -592,7 +603,6 @@ function customerAjaxListJson()
                 htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')),
                 $actions,
             ];
-        }
     }
     return ['data' => $data];
 }

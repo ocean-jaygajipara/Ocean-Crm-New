@@ -173,7 +173,11 @@ require_once __DIR__ . '/../includes/header.php';
 
     transferBtn.addEventListener('click', function (e) {
         e.preventDefault();
-        if (!form.reportValidity || !form.reportValidity()) {
+        if (window.CrmFormGuard && typeof window.CrmFormGuard.validate === 'function') {
+            if (!window.CrmFormGuard.validate(form)) {
+                return;
+            }
+        } else if (!form.reportValidity || !form.reportValidity()) {
             if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
                 form.reportValidity();
             }

@@ -20,6 +20,50 @@ function ensureNotificationTables($conn = null)
 }
 
 /**
+ * Inquiry / Follow-Ups URL for notifications.
+ * Follow-up types open the Follow-Ups list page.
+ */
+function inquiryNotificationLink($inquiryId, $toFollowUp = false)
+{
+    if (!function_exists('app_url')) {
+        require_once __DIR__ . '/../config/app.php';
+    }
+    if ($toFollowUp) {
+        return app_url('inquiry/followups.php');
+    }
+    $inquiryId = (int) $inquiryId;
+    if ($inquiryId <= 0) {
+        return '';
+    }
+    return app_url('inquiry/view.php?id=' . $inquiryId);
+}
+
+/**
+ * Ensure stored / API notification links point at the right page.
+ */
+function normalizeNotificationLink($link, $type = '', $refType = '', $refId = 0)
+{
+    $link = trim((string) $link);
+    $type = trim((string) $type);
+    $refType = trim((string) $refType);
+    $refId = (int) $refId;
+    $toFollowUp = ($type === 'follow_up_added' || $type === 'follow_up_reminder');
+
+    if ($toFollowUp) {
+        return inquiryNotificationLink($refId, true);
+    }
+
+    if ($link === '' || $link === '#') {
+        if ($refType === 'inquiry' && $refId > 0) {
+            return inquiryNotificationLink($refId, false);
+        }
+        return '';
+    }
+
+    return $link;
+}
+
+/**
  * Create one notification for a user.
  *
  * @return int new id (0 on fail)
@@ -40,9 +84,9 @@ function createNotification(array $data)
         $type = 'general';
     }
     $message = trim((string) ($data['message'] ?? ''));
-    $link = trim((string) ($data['link'] ?? ''));
     $refType = trim((string) ($data['ref_type'] ?? ''));
     $refId = (int) ($data['ref_id'] ?? 0);
+    $link = normalizeNotificationLink((string) ($data['link'] ?? ''), $type, $refType, $refId);
     $createdBy = (int) ($data['created_by'] ?? 0);
 
     $typeEsc = $conn->real_escape_string($type);
@@ -174,10 +218,7 @@ function notifyNewInquiryCreated($inquiryId, $inquiryNo, $customerName, $created
         . ($customerName !== '' ? ' for ' . $customerName : '')
         . '.';
 
-    if (!function_exists('app_url')) {
-        require_once __DIR__ . '/../config/app.php';
-    }
-    $link = app_url('inquiry/view.php?id=' . $inquiryId);
+    $link = inquiryNotificationLink($inquiryId, false);
 
     $count = 0;
     foreach (getNewInquiryNotifyUserIds($createdByUserId, $assignToUserId, $conn) as $uid) {
@@ -254,10 +295,7 @@ function notifyInquiryAssigned($inquiryId, $inquiryNo, $customerName, $assignToU
         . ' to you.'
         . ($extraNote !== '' ? ' ' . $extraNote : '');
 
-    if (!function_exists('app_url')) {
-        require_once __DIR__ . '/../config/app.php';
-    }
-    $link = app_url('inquiry/view.php?id=' . $inquiryId);
+    $link = inquiryNotificationLink($inquiryId, false);
 
     return createNotification([
         'user_id'    => $assignToUserId,
@@ -359,14 +397,17 @@ function fetchUserNotifications($userId = null, $limit = 20)
     );
     if ($res) {
     while ($row = $res->fetch_assoc()) {
+        $type = (string) $row['type'];
+        $refType = (string) ($row['ref_type'] ?? '');
+        $refId = (int) ($row['ref_id'] ?? 0);
         $out['items'][] = [
             'id'         => (int) $row['id'],
-            'type'       => (string) $row['type'],
+            'type'       => $type,
             'title'      => (string) $row['title'],
             'message'    => (string) ($row['message'] ?? ''),
-            'link'       => (string) ($row['link'] ?? ''),
-            'ref_type'   => (string) ($row['ref_type'] ?? ''),
-            'ref_id'     => (int) ($row['ref_id'] ?? 0),
+            'link'       => normalizeNotificationLink((string) ($row['link'] ?? ''), $type, $refType, $refId),
+            'ref_type'   => $refType,
+            'ref_id'     => $refId,
             'is_read'    => (int) ($row['is_read'] ?? 0) === 1,
             'created_at' => (string) ($row['created_at'] ?? ''),
             'time_ago'   => notificationTimeAgo((string) ($row['created_at'] ?? '')),
@@ -498,10 +539,7 @@ function notifyFollowUpAdded(array $inquiryRow, $followUpDate, $followUpTime = '
         . ($through !== '' ? ' via ' . $through : '')
         . '.';
 
-    if (!function_exists('app_url')) {
-        require_once __DIR__ . '/../config/app.php';
-    }
-    $link = app_url('inquiry/view.php?id=' . $inquiryId);
+    $link = inquiryNotificationLink($inquiryId, true);
 
     $count = 0;
     foreach ($recipients as $uid) {

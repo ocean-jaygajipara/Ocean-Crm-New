@@ -62,14 +62,19 @@ function ensureInquiryTables($conn = null)
     $schemaWasCurrent = function_exists('dbIsSchemaCurrent') && dbIsSchemaCurrent($conn);
     syncDatabase($conn, false);
 
-    // Skip one-time migrations when schema was already current
+    if (!function_exists('ensureInquiryPipelineDefaults') || !function_exists('ensureStatusMasterDefaults')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    // Ensure dropdown masters exist even when schema stamp is already current
+    if (function_exists('ensureInquiryPipelineDefaults')) {
+        ensureInquiryPipelineDefaults($conn);
+    }
+
+    // Skip heavier one-time migrations when schema was already current
     if ($schemaWasCurrent) {
         return;
     }
 
-    if (!function_exists('ensureStatusMasterDefaults') || !function_exists('migrateInquiryStatusIds')) {
-        require_once __DIR__ . '/master_helper.php';
-    }
     if (function_exists('ensureStatusMasterDefaults')) {
         ensureStatusMasterDefaults($conn);
     }
@@ -2076,18 +2081,29 @@ function inquiryAjaxListJson()
     }
     $result = $conn->query($sql);
 
-    if (!function_exists('getMasterNameMap')) {
+    if (!function_exists('getMasterNamesByIds')) {
         require_once __DIR__ . '/master_helper.php';
     }
     $countries = getMasterNameMap('countries');
     $states = getMasterNameMap('states');
-    $cities = getMasterNameMap('cities');
     $userNames = getInquiryUserOptions();
+
+    $rawRows = [];
+    $cityIds = [];
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $rawRows[] = $row;
+            $cid = (int) ($row['city_id'] ?? 0);
+            if ($cid > 0) {
+                $cityIds[] = $cid;
+            }
+        }
+    }
+    $cities = getMasterNamesByIds('cities', $cityIds);
 
     $data = [];
     $sr = 1;
-    if ($result) {
-        while ($row = $result->fetch_assoc()) {
+    foreach ($rawRows as $row) {
             $id = (int) $row['id'];
             $isActive = dbIsStatusActive($row['status'] ?? 1);
             $label = $row['customer_name'] ?: ($row['inquiry_no'] ?? ('#' . $id));
@@ -2251,7 +2267,6 @@ function inquiryAjaxListJson()
             $rowData[] = $actions;
 
             $data[] = $rowData;
-        }
     }
 
     return ['data' => $data, 'can_select' => $canBulkSelect];
@@ -2474,13 +2489,11 @@ function inquiryApiList(array $input = [])
     $listSql = inquirySqlInterpolate($conn, $listSql, $pageTypes, $pageParams);
     $result = $conn->query($listSql);
 
-    if (!function_exists('getMasterNameMap')) {
+    if (!function_exists('getMasterNamesByIds')) {
         require_once __DIR__ . '/master_helper.php';
     }
     $countries = getMasterNameMap('countries');
     $states = getMasterNameMap('states');
-    $cities = getMasterNameMap('cities');
-    $areas = getMasterNameMap('areas');
     $userNames = getInquiryUserOptions();
     $inqStatuses = getInquiryStatuses();
     $inqStatusRows = getInquiryStatusRows();
@@ -2489,9 +2502,27 @@ function inquiryApiList(array $input = [])
     $sources = getInquirySources();
     $sourceRows = getInquirySourceRows();
 
-    $items = [];
+    $rawRows = [];
+    $cityIds = [];
+    $areaIds = [];
     if ($result) {
         while ($row = $result->fetch_assoc()) {
+            $rawRows[] = $row;
+            $ci = (int) ($row['city_id'] ?? 0);
+            $ai = (int) ($row['area_id'] ?? 0);
+            if ($ci > 0) {
+                $cityIds[] = $ci;
+            }
+            if ($ai > 0) {
+                $areaIds[] = $ai;
+            }
+        }
+    }
+    $cities = getMasterNamesByIds('cities', $cityIds);
+    $areas = getMasterNamesByIds('areas', $areaIds);
+
+    $items = [];
+    foreach ($rawRows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $statusId = (int) ($row['inquiry_status_id'] ?? 0);
             $fuId = (int) ($row['follow_up_status_id'] ?? 0);
@@ -2565,7 +2596,6 @@ function inquiryApiList(array $input = [])
                 ],
             ];
             $items[] = $item;
-        }
     }
 
     // Badha active inquiry statuses

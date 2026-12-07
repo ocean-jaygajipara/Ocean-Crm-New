@@ -113,7 +113,8 @@
 
         var title = n.title || 'Ocean CRM';
         var bodyText = n.message || '';
-        var link = n.link || '';
+        var link = resolveNotifyHref(n);
+        if (link === '#') link = '';
         var tag = 'crm-notify-' + String(n.id || Date.now());
         var opts = {
             body: bodyText,
@@ -205,6 +206,60 @@
             .replace(/"/g, '&quot;');
     }
 
+    function appBase() {
+        return wrap.getAttribute('data-app-base') || '';
+    }
+
+    function resolveNotifyHref(n) {
+        n = n || {};
+        var link = String(n.link || '').trim();
+        var type = String(n.type || '');
+        var refType = String(n.ref_type || '');
+        var refId = parseInt(n.ref_id, 10) || 0;
+        var toFollowUp = (type === 'follow_up_added' || type === 'follow_up_reminder');
+
+        if (toFollowUp) {
+            return appBase() + '/inquiry/followups.php';
+        }
+
+        if (!link || link === '#') {
+            if (refType === 'inquiry' && refId > 0) {
+                return appBase() + '/inquiry/view.php?id=' + refId;
+            }
+            return '#';
+        }
+
+        return link;
+    }
+
+    function goToNotifyLink(href) {
+        if (!href || href === '#') {
+            return;
+        }
+        try {
+            var a = document.createElement('a');
+            a.href = href;
+            var targetPath = decodeURIComponent(a.pathname || '') + (a.search || '');
+            var curPath = decodeURIComponent(window.location.pathname || '') + (window.location.search || '');
+            if (targetPath === curPath) {
+                if (a.hash) {
+                    var id = a.hash.replace(/^#/, '');
+                    var el = id ? document.getElementById(id) : null;
+                    if (window.location.hash !== a.hash) {
+                        window.location.hash = a.hash;
+                    }
+                    if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                } else {
+                    window.location.reload();
+                }
+                return;
+            }
+        } catch (err) { /* fall through */ }
+        window.location.href = href;
+    }
+
     function renderItems(items) {
         if (!items || !items.length) {
             body.innerHTML = '<div class="header-notify-empty">No new notifications</div>';
@@ -212,10 +267,14 @@
         }
         var html = '';
         items.forEach(function (n) {
-            var link = n.link || '#';
+            var link = resolveNotifyHref(n);
             var ico = notifyIcon(n.type);
             var unreadCls = n.is_read ? '' : ' is-unread';
-            html += '<a class="header-notify-item' + unreadCls + '" href="' + escapeHtml(link) + '" data-id="' + (n.id || 0) + '">'
+            html += '<a class="header-notify-item' + unreadCls + '" href="' + escapeHtml(link) + '"'
+                + ' data-id="' + (n.id || 0) + '"'
+                + ' data-type="' + escapeHtml(n.type || '') + '"'
+                + ' data-ref-type="' + escapeHtml(n.ref_type || '') + '"'
+                + ' data-ref-id="' + (n.ref_id || 0) + '">'
                 + '<span class="header-notify-ico"><i class="fa-solid ' + ico + '"></i></span>'
                 + '<span class="header-notify-meta">'
                 + '<strong>' + escapeHtml(n.title) + '</strong>'
@@ -246,7 +305,12 @@
         el.className = 'crm-notify-toast';
         el.setAttribute('data-id', String(id));
         var ico = notifyIcon(n.type);
-        var link = n.link || '';
+        var link = resolveNotifyHref(n);
+        if (link && link !== '#') {
+            el.classList.add('is-clickable');
+            el.setAttribute('role', 'link');
+            el.setAttribute('tabindex', '0');
+        }
         el.innerHTML =
             '<button type="button" class="crm-notify-toast-close" aria-label="Close">&times;</button>'
             + '<div class="crm-notify-toast-ico"><i class="fa-solid ' + ico + '"></i></div>'
@@ -254,7 +318,7 @@
             + '<strong>' + escapeHtml(n.title || 'Notification') + '</strong>'
             + '<small>' + escapeHtml(n.message || '') + '</small>'
             + '<div class="crm-notify-toast-actions">'
-            + (link ? '<a class="crm-notify-toast-link" href="' + escapeHtml(link) + '">Open</a>' : '')
+            + (link && link !== '#' ? '<a class="crm-notify-toast-link" href="' + escapeHtml(link) + '">Open</a>' : '')
             + '<button type="button" class="crm-notify-toast-read">Mark as read</button>'
             + '</div>'
             + '</div>';
@@ -275,10 +339,43 @@
             }, 220);
         };
 
+        var openFromToast = function () {
+            if (!link || link === '#') return;
+            dismissToastById(id);
+            postAction('mark_read', { id: id }).then(function (data) {
+                if (data && data.ok) {
+                    setBadge(data.unread);
+                    if (!panel.hidden) {
+                        renderItems(data.items || []);
+                    }
+                }
+            }).catch(function () { /* silent */ }).then(function () {
+                goToNotifyLink(link);
+            });
+        };
+
         el.querySelector('.crm-notify-toast-close').addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
             close(true);
+        });
+
+        var openLink = el.querySelector('.crm-notify-toast-link');
+        if (openLink) {
+            openLink.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                openFromToast();
+            });
+        }
+
+        el.addEventListener('click', function (e) {
+            if (e.target.closest('.crm-notify-toast-close') || e.target.closest('.crm-notify-toast-read')) {
+                return;
+            }
+            if (!link || link === '#') return;
+            e.preventDefault();
+            openFromToast();
         });
 
         var readBtn = el.querySelector('.crm-notify-toast-read');
@@ -460,14 +557,32 @@
     body.addEventListener('click', function (e) {
         var item = e.target.closest('.header-notify-item');
         if (!item) return;
+        e.preventDefault();
+        e.stopPropagation();
+
         var id = parseInt(item.getAttribute('data-id') || '0', 10);
+        var href = resolveNotifyHref({
+            link: item.getAttribute('href') || '',
+            type: item.getAttribute('data-type') || '',
+            ref_type: item.getAttribute('data-ref-type') || '',
+            ref_id: item.getAttribute('data-ref-id') || 0
+        });
+
+        closePanel();
+        dismissToastById(id);
+
+        var finish = function () {
+            goToNotifyLink(href);
+        };
+
         if (id > 0) {
-            dismissToastById(id);
             postAction('mark_read', { id: id }).then(function (data) {
                 if (data && data.ok) {
                     setBadge(data.unread);
                 }
-            }).catch(function () { /* silent */ });
+            }).catch(function () { /* silent */ }).then(finish);
+        } else {
+            finish();
         }
     });
 

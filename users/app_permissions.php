@@ -206,16 +206,13 @@ if (isset($_GET['msg'])) {
     </div>
 </main>
 
-<?php if ($toast !== ''): ?>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    if (typeof toastr !== 'undefined') {
-        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
-        toastr.<?php echo $toastType === 'error' ? 'error' : 'success'; ?>('<?php echo addslashes($toast); ?>');
-    }
-});
+window.CRM_TOAST_MSG = <?php echo json_encode($toast); ?>;
+window.CRM_TOAST_TYPE = <?php echo json_encode($toastType); ?>;
+window.CRM_TOAST_MAP = {
+    saved: <?php echo json_encode('App rights / permissions saved for ' . ($activeRole['name'] ?? 'role') . '.'); ?>,
+    error: 'Something went wrong.'
+};
 </script>
-<?php endif; ?>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
 

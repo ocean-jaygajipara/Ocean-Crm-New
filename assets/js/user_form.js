@@ -26,38 +26,6 @@
         }
     }
 
-    function refreshLoc(from) {
-        var c = $('#country_id').val() || '';
-        var s = $('#state_id').val() || '';
-        var ci = $('#city_id').val() || '';
-        if (from === 'country' || from === 'init') {
-            fillSelect($('#state_id'), data.states, 'country_id', c, from === 'init' ? sel.state_id : 0);
-            if (from !== 'init') {
-                s = '';
-                ci = '';
-            }
-        }
-        if (from === 'country' || from === 'state' || from === 'init') {
-            fillSelect(
-                $('#city_id'),
-                data.cities,
-                'state_id',
-                from === 'init' ? (sel.state_id || s) : s,
-                from === 'init' ? sel.city_id : 0
-            );
-            if (from !== 'init') ci = '';
-        }
-        if (from === 'country' || from === 'state' || from === 'city' || from === 'init') {
-            fillSelect(
-                $('#area_id'),
-                data.areas,
-                'city_id',
-                from === 'init' ? (sel.city_id || ci) : ci,
-                from === 'init' ? sel.area_id : 0
-            );
-        }
-    }
-
     function refreshDesignation(from) {
         var dept = $('#department_id').val() || '';
         fillSelect(
@@ -73,18 +41,23 @@
         if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
             window.CrmSelect2.init($('form.employee-form'));
         }
-        refreshLoc('init');
+        if (window.CrmLocationCascade) {
+            window.CrmLocationCascade.bind({
+                country: '#country_id',
+                state: '#state_id',
+                city: '#city_id',
+                area: '#area_id',
+                selected: sel,
+                emptyLabel: 'Select'
+            });
+        }
         refreshDesignation('init');
-        $(document).on('change', '#country_id', function () { refreshLoc('country'); });
-        $(document).on('change', '#state_id', function () { refreshLoc('state'); });
-        $(document).on('change', '#city_id', function () { refreshLoc('city'); });
         $(document).on('change', '#department_id', function () { refreshDesignation('dept'); });
 
         if (typeof window.autosize === 'function') {
             window.autosize($('#address'));
         }
 
-        // Admin can see password; toggle hide/show
         $(document).on('click', '#pwdShowToggle', function () {
             var $inp = $('#password');
             var $icon = $(this).find('i');

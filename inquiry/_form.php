@@ -45,12 +45,6 @@ if (!isset($canEditCreatedBy)) {
     $canEditCreatedBy = function_exists('isAdmin') ? isAdmin() : false;
 }
 ?>
-        <?php if (!empty($formError)): ?>
-            <div class="alert alert-error" style="margin-bottom:14px;">
-                <i class="fa-solid fa-circle-exclamation"></i>
-                <?php echo htmlspecialchars((string) $formError); ?>
-            </div>
-        <?php endif; ?>
         <form method="post" action="<?php echo app_url('inquiry/save.php'); ?>" id="inquiryForm" class="crm-form" autocomplete="off" enctype="multipart/form-data">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
 
@@ -448,7 +442,7 @@ if (!isset($canEditCreatedBy)) {
             </div>
         </form>
 <script>
-window.INQUIRY_FORM_CASCADE = <?php echo json_encode($formCascade ?? []); ?>;
+window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 window.INQUIRY_FORM_ERROR = <?php echo json_encode((string) ($formError ?? '')); ?>;
 window.INQUIRY_FORM_SELECTED = {
     country_id: <?php echo (int) ($row['country_id'] ?? 0); ?>,

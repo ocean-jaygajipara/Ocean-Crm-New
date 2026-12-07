@@ -242,7 +242,10 @@ function processFollowUpReminders()
             $message .= ' Note: ' . mb_substr($notes, 0, 100);
         }
 
-        $link = app_url('inquiry/view.php?id=' . $inquiryId);
+        if (!function_exists('inquiryNotificationLink')) {
+            require_once __DIR__ . '/notification_helper.php';
+        }
+        $link = inquiryNotificationLink($inquiryId, true);
 
         // Notify all Admins + inquiry assign_to + inquiry created_by + follow-up creator
         $candidates = $adminIds;

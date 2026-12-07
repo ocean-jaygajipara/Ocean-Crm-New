@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $roleCode = strtoupper(trim((string) ($rr['code'] ?? '')));
         }
 
-        if (!$user || $user['password'] !== $password) {
+        if (!$user || !password_verify($password, $user['password'])) {
             $error = 'Invalid username or password.';
             $username = $usernameInput;
         } else {

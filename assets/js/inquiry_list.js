@@ -2,23 +2,12 @@
  * CRM Inquiry — client-side DataTable + filters + AJAX delete/restore
  */
 (function () {
-    if (window.toastr) {
-        toastr.options = {
-            closeButton: true,
-            progressBar: true,
-            positionClass: 'toast-top-right',
-            timeOut: 3500
-        };
-        if (window.INQUIRY_TOAST_MSG) {
-            toastr.success(window.INQUIRY_TOAST_MSG);
-        }
-    }
+    // Toast handled globally by assets/js/global_toast.js (?msg= / INQUIRY_TOAST_MSG)
 
     if (!(window.jQuery && jQuery.fn.DataTable && document.getElementById('inquiryTable'))) {
         return;
     }
 
-    var cascade = window.INQUIRY_FILTER_CASCADE || { states: [], cities: [], areas: [] };
     var urlParams = new URLSearchParams(window.location.search || '');
     var filterState = {
         country_id: '',
@@ -34,57 +23,18 @@
         q: ''
     };
 
-    function fillSelect($sel, items, parentVal, parentKey) {
-        if (!$sel.length) return;
-        var current = $sel.val();
-        if (window.CrmSelect2 && typeof window.CrmSelect2.destroy === 'function') {
-            window.CrmSelect2.destroy($sel);
-        }
-        $sel.empty().append('<option value="">All</option>');
-        (items || []).forEach(function (it) {
-            if (parentVal && parentKey && String(it[parentKey]) !== String(parentVal)) {
-                return;
-            }
-            $sel.append(
-                jQuery('<option></option>').attr('value', it.id).text(it.name)
-            );
-        });
-        if (current && $sel.find('option[value="' + current + '"]').length) {
-            $sel.val(current);
-        } else {
-            $sel.val('');
-        }
-        if (window.CrmSelect2 && typeof window.CrmSelect2.rebind === 'function') {
-            window.CrmSelect2.rebind($sel);
-        }
-    }
-
-    function refreshCascade(changed) {
-        var countryId = jQuery('#flt_country_id').val() || '';
-        var stateId = jQuery('#flt_state_id').val() || '';
-
-        if (changed === 'country_id' || changed === 'init') {
-            fillSelect(jQuery('#flt_state_id'), cascade.states, countryId, 'country_id');
-            stateId = jQuery('#flt_state_id').val() || '';
-            fillSelect(jQuery('#flt_city_id'), cascade.cities, stateId, 'state_id');
-        } else if (changed === 'state_id') {
-            fillSelect(jQuery('#flt_city_id'), cascade.cities, stateId, 'state_id');
-        }
-    }
-
-    if (jQuery('#flt_state_id').length) {
-        refreshCascade('init');
-    }
     if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
         window.CrmSelect2.init(jQuery('#inquiryFilterForm'));
     }
-
-    jQuery(document).on('change', '#flt_country_id', function () {
-        refreshCascade('country_id');
-    });
-    jQuery(document).on('change', '#flt_state_id', function () {
-        refreshCascade('state_id');
-    });
+    if (window.CrmLocationCascade && jQuery('#flt_state_id').length) {
+        window.CrmLocationCascade.bind({
+            country: '#flt_country_id',
+            state: '#flt_state_id',
+            city: '#flt_city_id',
+            selected: {},
+            emptyLabel: 'All'
+        });
+    }
 
     function readFilters() {
         filterState.country_id = (jQuery('#flt_country_id').val() || '').toString();
@@ -281,7 +231,16 @@
     jQuery('#inquiryFilterReset').on('click', function () {
         var form = document.getElementById('inquiryFilterForm');
         if (form) form.reset();
-        refreshCascade('init');
+        if (window.CrmLocationCascade && jQuery('#flt_state_id').length) {
+            window.CrmLocationCascade.clearCache();
+            window.CrmLocationCascade.bind({
+                country: '#flt_country_id',
+                state: '#flt_state_id',
+                city: '#flt_city_id',
+                selected: {},
+                emptyLabel: 'All'
+            });
+        }
         filterState = {
             country_id: '',
             state_id: '',

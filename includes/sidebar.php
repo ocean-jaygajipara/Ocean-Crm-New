@@ -124,7 +124,7 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                 <?php endforeach; ?>
             </nav>
         </div>
-        <?php endif; ?>
+                <?php endif; ?>
 
         <?php if (isAdmin() || canAccess('integrations', 'view')): ?>
         <div class="sidebar-section">
@@ -147,9 +147,9 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
         <?php endif; ?>
 
         <?php if (isAdmin()): ?>
-        <div class="sidebar-section">
+            <div class="sidebar-section">
             <div class="sidebar-section-title">Administration</div>
-            <nav class="sidebar-nav">
+                <nav class="sidebar-nav">
                 <a href="<?php echo app_url('users/index.php'); ?>"
                    class="sidebar-link <?php echo $sidebarActive === 'staff_users' ? 'active' : ''; ?>">
                     <i class="fa-solid fa-users-gear"></i><span>Users</span>
@@ -165,16 +165,10 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                 <a href="<?php echo app_url('dbsync.php'); ?>"
                    class="sidebar-link <?php echo $sidebarActive === 'dbsync' ? 'active' : ''; ?>">
                     <i class="fa-solid fa-database"></i><span>DB Sync</span>
-                </a>
-            </nav>
-        </div>
+                    </a>
+                </nav>
+            </div>
         <?php endif; ?>
-    </div>
-
-    <div class="sidebar-bottom">
-        <a href="<?php echo app_url('logout.php'); ?>" class="sidebar-link sidebar-logout">
-            <i class="fa-solid fa-right-from-bracket"></i><span>Logout</span>
-        </a>
     </div>
 </aside>
 <script src="<?php echo app_url('assets/js/sidebar.js'); ?>"></script>

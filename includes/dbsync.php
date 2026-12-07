@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 31; // one integrations table; inquiry.integration_uid for dedupe
+    return 32; // location cascade indexes (status+parent) for fast city/area options
 }
 
 /**
@@ -442,7 +442,8 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_cities_status (status),
-                INDEX idx_cities_state (state_id)
+                INDEX idx_cities_state (state_id),
+                INDEX idx_cities_status_state (status, state_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_areas' =>
@@ -459,7 +460,8 @@ function getDbSchemaSql()
                 deleted_at DATETIME NULL DEFAULT NULL,
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_areas_status (status),
-                INDEX idx_areas_city (city_id)
+                INDEX idx_areas_city (city_id),
+                INDEX idx_areas_status_city (status, city_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_departments' =>
@@ -1345,6 +1347,29 @@ function syncDatabase($conn = null, $withSeed = true)
         }
     }
 
+    // Location cascade: composite indexes for status + parent (AJAX options)
+    if (dbTableExists($conn, 'master_states')) {
+        $idx = $conn->query("SHOW INDEX FROM master_states WHERE Key_name = 'idx_states_status_country'");
+        if (!$idx || $idx->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_states ADD INDEX idx_states_status_country (status, country_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_states.idx_states_status_country'];
+        }
+    }
+    if (dbTableExists($conn, 'master_cities')) {
+        $idx = $conn->query("SHOW INDEX FROM master_cities WHERE Key_name = 'idx_cities_status_state'");
+        if (!$idx || $idx->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_cities ADD INDEX idx_cities_status_state (status, state_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_cities.idx_cities_status_state'];
+        }
+    }
+    if (dbTableExists($conn, 'master_areas')) {
+        $idx = $conn->query("SHOW INDEX FROM master_areas WHERE Key_name = 'idx_areas_status_city'");
+        if (!$idx || $idx->num_rows === 0) {
+            @$conn->query('ALTER TABLE master_areas ADD INDEX idx_areas_status_city (status, city_id)');
+            $log[] = ['type' => 'ok', 'msg' => 'Added index master_areas.idx_areas_status_city'];
+        }
+    }
+
     dbAddColumnIfMissing($conn, 'inquiries', 'whatsapp', 'VARCHAR(40) DEFAULT NULL AFTER phone', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'address', 'VARCHAR(255) DEFAULT NULL AFTER area_id', $log);
     dbAddColumnIfMissing($conn, 'inquiries', 'requirement_details', 'TEXT DEFAULT NULL AFTER address', $log);
@@ -1483,6 +1508,13 @@ function syncDatabase($conn = null, $withSeed = true)
         ensureFollowUpReasonDefaults($conn);
         $log[] = ['type' => 'ok', 'msg' => 'Follow-up reason defaults ensured'];
     }
+    if (function_exists('ensureInquiryPipelineDefaults')) {
+        ensureInquiryPipelineDefaults($conn);
+        $log[] = ['type' => 'ok', 'msg' => 'Inquiry status / follow-up status / source defaults ensured'];
+    } elseif (function_exists('seedInquiryPipelineMasters')) {
+        seedInquiryPipelineMasters($conn);
+        $log[] = ['type' => 'ok', 'msg' => 'Inquiry pipeline masters seeded'];
+    }
     if ($withSeed) {
         if (
             !function_exists('ensureStatusMasterDefaults')
@@ -1496,6 +1528,16 @@ function syncDatabase($conn = null, $withSeed = true)
         }
         if (function_exists('migrateInquiryStatusIds')) {
             migrateInquiryStatusIds($conn, $log);
+        }
+        if (!function_exists('ensureLocationMasterDefaults')) {
+            require_once __DIR__ . '/location_seeder.php';
+        }
+        if (function_exists('ensureLocationMasterDefaults')) {
+            $loc = seedLocationMasters($conn, ['force' => false]);
+            $log[] = [
+                'type' => !empty($loc['ok']) ? 'ok' : 'error',
+                'msg'  => (string) ($loc['message'] ?? 'Location seed finished'),
+            ];
         }
     }
 

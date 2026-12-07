@@ -327,6 +327,7 @@ $pageTitle = 'Company Settings';
 $useSidebar = true;
 $sidebarMode = 'employees';
 $sidebarActive = 'settings';
+$extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
 
 require_once __DIR__ . '/includes/header.php';
 
@@ -355,13 +356,6 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                     <p>Login / Dashboard logos, letterhead + document header &amp; footer for all PDF prints.</p>
                 </div>
             </div>
-
-            <?php if ($message !== ''): ?>
-                <div class="alert <?php echo $messageType === 'success' ? 'alert-success' : 'alert-error'; ?>">
-                    <i class="fa-solid <?php echo $messageType === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>"></i>
-                    <?php echo htmlspecialchars($message); ?>
-                </div>
-            <?php endif; ?>
 
             <form method="POST" enctype="multipart/form-data" class="settings-form">
                 <div class="form-group">
@@ -849,5 +843,19 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
     });
 })();
 </script>
-
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php if ($message !== ''): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof toastr !== 'undefined') {
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
+        toastr[<?php echo json_encode($messageType === 'success' ? 'success' : 'error'); ?>](<?php echo json_encode($message); ?>);
+    }
+    if (window.history && typeof window.history.replaceState === 'function' && window.location.search.indexOf('saved=1') !== -1) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+});
+</script>
+<?php endif; ?>
+<?php
+$extraJs = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js'];
+require_once __DIR__ . '/includes/footer.php'; ?>

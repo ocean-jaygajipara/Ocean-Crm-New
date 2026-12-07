@@ -41,28 +41,6 @@ if (isset($_GET['msg'])) {
     $toastMsg = $map[$_GET['msg']] ?? '';
 }
 
-$filterCascade = ['states' => [], 'cities' => [], 'areas' => []];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $filterCascade['states'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'country_id' => (int) ($r['country_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $filterCascade['cities'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'state_id' => (int) ($r['state_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
-    $filterCascade['areas'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'city_id' => (int) ($r['city_id'] ?? 0),
-    ];
-}
 $countries = getMasterSelectOptions('countries');
 $inqStatuses = getInquiryStatuses();
 $fuStatuses = getFollowUpStatuses();
@@ -457,19 +435,27 @@ $assignUsers = getInquiryUserOptions();
 <?php endif; ?>
 
 <script>
-    window.INQUIRY_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MAP = {
+        added: 'Inquiry added successfully.',
+        updated: 'Inquiry updated successfully.',
+        deleted: 'Inquiry deleted successfully.',
+        restored: 'Inquiry restored successfully.'
+    };
+    window.INQUIRY_TOAST_MSG = window.CRM_TOAST_MSG;
     window.INQUIRY_AJAX_URL = <?php echo json_encode(app_url('inquiry/ajax_list.php')); ?>;
     window.INQUIRY_STATUS_URL = <?php echo json_encode(app_url('inquiry/ajax_status.php')); ?>;
     window.INQUIRY_TRANSFER_URL = <?php echo json_encode(app_url('inquiry/ajax_transfer_selected.php')); ?>;
     window.INQUIRY_FOLLOWUP_URL = <?php echo json_encode(app_url('inquiry/ajax_followup.php')); ?>;
     window.INQUIRY_CAN_EDIT = <?php echo $canEdit ? 'true' : 'false'; ?>;
     window.INQUIRY_CAN_TRANSFER = <?php echo $canBulkTransfer ? 'true' : 'false'; ?>;
-    window.INQUIRY_FILTER_CASCADE = <?php echo json_encode($filterCascade); ?>;
+    window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 </script>
 <?php
 $extraJs = [
     'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'assets/js/location_cascade.js',
     'assets/js/inquiry_list.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';

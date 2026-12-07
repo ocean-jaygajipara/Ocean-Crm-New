@@ -7,6 +7,7 @@ require_once __DIR__ . '/config/app.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/dbsync.php';
 require_once __DIR__ . '/includes/master_helper.php';
+require_once __DIR__ . '/includes/location_seeder.php';
 
 requireLogin();
 if (!isAdmin()) {
@@ -28,6 +29,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $synced = true;
         $message = $result['ok'] ? 'Database sync completed.' : 'Sync finished with errors.';
         $messageType = $result['ok'] ? 'ok' : 'error';
+    } elseif ($action === 'seed_locations') {
+        $force = !empty($_POST['force_seed']);
+        $loc = seedLocationMasters(null, ['force' => $force]);
+        $runLog = [['type' => !empty($loc['ok']) ? 'ok' : 'error', 'msg' => (string) ($loc['message'] ?? '')]];
+        if (!empty($loc['counts']) && is_array($loc['counts'])) {
+            foreach ($loc['counts'] as $k => $v) {
+                $runLog[] = ['type' => 'ok', 'msg' => ucfirst((string) $k) . ': ' . (int) $v];
+            }
+        }
+        $synced = true;
+        $message = (string) ($loc['message'] ?? 'Location seed finished.');
+        $messageType = !empty($loc['ok']) ? 'ok' : 'error';
     } elseif ($action === 'drop_extra') {
         $runLog = dropExtraDbTables();
         $synced = true;
@@ -78,6 +91,16 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="fa-solid fa-rotate"></i> Sync Database
             </button>
         </form>
+        <form method="post" style="margin-top:10px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            <input type="hidden" name="action" value="seed_locations">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#334155;">
+                <input type="checkbox" name="force_seed" value="1">
+                Force fill missing locations
+            </label>
+            <button type="submit" class="btn-primary">
+                <i class="fa-solid fa-map-location-dot"></i> Seed Country / State / City / Area
+            </button>
+        </form>
         <form method="post" id="dbsyncDropExtraForm" style="margin-top:10px;">
             <input type="hidden" name="action" value="drop_extra">
             <button type="submit" class="btn-secondary">
@@ -85,7 +108,7 @@ require_once __DIR__ . '/includes/header.php';
             </button>
         </form>
         <p style="margin:12px 0 0;color:#64748b;font-size:13px;">
-            Schema source: <code>includes/dbsync.php</code>
+            Schema source: <code>includes/dbsync.php</code> · Location seeder: <code>includes/location_seeder.php</code>
         </p>
     </div>
 

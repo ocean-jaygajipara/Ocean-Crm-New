@@ -85,10 +85,11 @@ if (!function_exists('masterFieldValue')) {
 
                             <?php elseif ($field['type'] === 'select'): ?>
                                 <?php
-                                $options = resolveMasterFieldOptions($field);
                                 $parent = $field['parent'] ?? '';
                                 $parentKey = $field['parent_key'] ?? '';
                                 $hasParent = $parent !== '';
+                                // Parent-linked filters: options filled by JS. Skip heavy resolve when parent-driven.
+                                $options = $hasParent ? [] : resolveMasterFieldOptions($field);
                                 ?>
                                 <select id="fld_<?php echo htmlspecialchars($field['name']); ?>"
                                         name="<?php echo htmlspecialchars($field['name']); ?>"

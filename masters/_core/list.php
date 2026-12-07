@@ -61,27 +61,11 @@ if (!empty($canMasterDelete)) {
     ];
 }
 
-// Cascade option payloads for State / City / Product Subcategory selects
+// Product cascade only (location filters load via AJAX)
 $filterCascade = [
-    'states' => [],
-    'cities' => [],
     'product_subcategories' => [],
     'products' => [],
 ];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $filterCascade['states'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'country_id' => (int) ($r['country_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $filterCascade['cities'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'state_id' => (int) ($r['state_id'] ?? 0),
-    ];
-}
 foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
     $filterCascade['product_subcategories'][] = [
         'id' => (int) $r['id'],
@@ -205,19 +189,29 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
     </div>
 </main>
 <script>
-    window.MASTER_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MAP = {
+        added: <?php echo json_encode($master['singular'] . ' added successfully.'); ?>,
+        updated: <?php echo json_encode($master['singular'] . ' updated successfully.'); ?>,
+        deleted: <?php echo json_encode($master['singular'] . ' deleted successfully.'); ?>,
+        restored: <?php echo json_encode($master['singular'] . ' restored successfully.'); ?>
+    };
+    window.MASTER_TOAST_MSG = window.CRM_TOAST_MSG;
     window.MASTER_AJAX_URL  = <?php echo json_encode($masterAjaxUrl); ?>;
     window.MASTER_ACTION_COL = <?php echo (int) $actionColIndex; ?>;
     window.MASTER_LABEL = <?php echo json_encode($master['singular']); ?>;
     window.MASTER_COL_KEYS = <?php echo json_encode($colKeys); ?>;
     window.MASTER_FILTER_CASCADE = <?php echo json_encode($filterCascade); ?>;
+    window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
     window.MASTER_CAN_DELETE = <?php echo !empty($canMasterDelete) ? 'true' : 'false'; ?>;
+    window.MASTER_KEY = <?php echo json_encode((string) ($master['key'] ?? '')); ?>;
 </script>
 <?php
 $extraJs = [
     'https://code.jquery.com/jquery-3.7.1.min.js',
     'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'assets/js/location_cascade.js',
     'assets/js/masters_list.js',
 ];
 require_once __DIR__ . '/../../includes/footer.php';

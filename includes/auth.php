@@ -83,7 +83,11 @@ function syncSessionAccessFromDb()
     );
     $user = ($res && ($row = $res->fetch_assoc())) ? $row : null;
     if (!$user) {
-        return;
+        session_unset();
+        session_destroy();
+        require_once __DIR__ . '/../config/app.php';
+        header('Location: ' . app_url('index.php'));
+        exit;
     }
 
     $roleId = (int) ($user['role_id'] ?? 0);
@@ -230,4 +234,33 @@ function getUserRoleLabel()
 function getSessionEmployeeId()
 {
     return (int) ($_SESSION['employee_id'] ?? 0);
+}
+
+/**
+ * Wrap a plain password for users.suggested_password:
+ * 4 random alphanumeric chars + $plainPassword + 3 random chars (letters/digits/symbols).
+ */
+function generateSuggestedPassword($plainPassword)
+{
+    $plainPassword = (string) $plainPassword;
+    if ($plainPassword === '') {
+        return '';
+    }
+    $alphaNum = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789';
+    $allChars = $alphaNum . '!@#$%&*?';
+    $prefix = '';
+    $maxAlpha = strlen($alphaNum) - 1;
+    for ($i = 0; $i < 4; $i++) {
+        $prefix .= $alphaNum[random_int(0, $maxAlpha)];
+    }
+    $suffix = '';
+    $maxAll = strlen($allChars) - 1;
+    for ($i = 0; $i < 3; $i++) {
+        $suffix .= $allChars[random_int(0, $maxAll)];
+    }
+    $result = $prefix . $plainPassword . $suffix;
+    if (strlen($result) > 50) {
+        $result = substr($result, 0, 50);
+    }
+    return $result;
 }

@@ -44,15 +44,6 @@ if ($formFlash !== []) {
 $countries = getMasterSelectOptions('countries');
 $customerTypes = getCustomerTypeOptions();
 $formCascade = ['states' => [], 'cities' => [], 'areas' => []];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $formCascade['states'][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'country_id' => (int) ($r['country_id'] ?? 0)];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $formCascade['cities'][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'state_id' => (int) ($r['state_id'] ?? 0)];
-}
-foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
-    $formCascade['areas'][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'city_id' => (int) ($r['city_id'] ?? 0)];
-}
 
 $toastMsg = '';
 if (isset($_GET['msg'])) {
@@ -100,20 +91,19 @@ require_once __DIR__ . '/../includes/header.php';
         <?php require __DIR__ . '/_form.php'; ?>
     </div>
 </main>
-<script>window.CUSTOMER_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;</script>
+<script>
+window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+window.CUSTOMER_TOAST_MSG = window.CRM_TOAST_MSG;
+window.CRM_TOAST_MAP = {
+    converted: 'Inquiry converted to customer successfully. Please review or update any remaining details.',
+    already_customer: 'This inquiry was already converted to a customer.'
+};
+</script>
 <?php
 $extraJs = [
-    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
     'https://cdn.jsdelivr.net/npm/autosize@4.0.2/dist/autosize.min.js',
+    'assets/js/location_cascade.js',
     'assets/js/customer_form.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';
 ?>
-<script>
-(function () {
-    if (window.toastr && window.CUSTOMER_TOAST_MSG) {
-        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 4000 };
-        toastr.success(window.CUSTOMER_TOAST_MSG);
-    }
-})();
-</script>

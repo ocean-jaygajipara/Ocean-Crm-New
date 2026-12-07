@@ -719,7 +719,7 @@ function apiHandleLogin(array $input)
     if (
         !$user
         || (string) ($user['username'] ?? '') !== $username
-        || (string) ($user['password'] ?? '') !== $password
+        || !password_verify($password, (string) ($user['password'] ?? ''))
     ) {
         apiJson(false, 'Invalid username or password.', null, 401);
     }

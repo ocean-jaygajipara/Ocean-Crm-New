@@ -7,42 +7,7 @@
     }
 
     var $ = window.jQuery;
-    var data = window.INQUIRY_FORM_CASCADE || {};
     var sel = window.INQUIRY_FORM_SELECTED || {};
-
-    function fillSelect($el, items, parentKey, parentVal, selectedId) {
-        if (!$el.length) return;
-        if (window.CrmSelect2 && typeof window.CrmSelect2.destroy === 'function') {
-            window.CrmSelect2.destroy($el);
-        }
-        var html = '<option value="">Select</option>';
-        (items || []).forEach(function (it) {
-            if (parentKey && String(it[parentKey]) !== String(parentVal)) return;
-            var s = String(it.id) === String(selectedId) ? ' selected' : '';
-            html += '<option value="' + it.id + '"' + s + '>' + $('<div/>').text(it.name).html() + '</option>';
-        });
-        $el.html(html);
-        if (window.CrmSelect2 && typeof window.CrmSelect2.rebind === 'function') {
-            window.CrmSelect2.rebind($el);
-        }
-    }
-
-    function refreshChain(from) {
-        var c = $('#country_id').val() || '';
-        var s = $('#state_id').val() || '';
-        var ci = $('#city_id').val() || '';
-        if (from === 'country' || from === 'init') {
-            fillSelect($('#state_id'), data.states, 'country_id', c, from === 'init' ? sel.state_id : '');
-            if (from !== 'init') { s = ''; ci = ''; }
-        }
-        if (from === 'country' || from === 'state' || from === 'init') {
-            fillSelect($('#city_id'), data.cities, 'state_id', from === 'init' ? (sel.state_id || s) : s, from === 'init' ? sel.city_id : '');
-            if (from !== 'init') ci = '';
-        }
-        if (from === 'country' || from === 'state' || from === 'city' || from === 'init') {
-            fillSelect($('#area_id'), data.areas, 'city_id', from === 'init' ? (sel.city_id || ci) : ci, from === 'init' ? sel.area_id : '');
-        }
-    }
 
     function bindAllSelect2() {
         if (!(window.CrmSelect2 && typeof window.CrmSelect2.init === 'function')) return;
@@ -90,11 +55,16 @@
             toastr.error(window.INQUIRY_FORM_ERROR);
         }
         bindAllSelect2();
-        refreshChain('init');
-        bindAllSelect2();
-        $('#country_id').on('change', function () { refreshChain('country'); });
-        $('#state_id').on('change', function () { refreshChain('state'); });
-        $('#city_id').on('change', function () { refreshChain('city'); });
+        if (window.CrmLocationCascade) {
+            window.CrmLocationCascade.bind({
+                country: '#country_id',
+                state: '#state_id',
+                city: '#city_id',
+                area: '#area_id',
+                selected: sel,
+                emptyLabel: 'Select'
+            });
+        }
 
         $('#inqProductPicker').on('change', function () {
             addProductFromPicker();

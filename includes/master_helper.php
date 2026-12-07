@@ -20,8 +20,8 @@ function ensureMasterTables($conn = null)
         $conn = getDBConnection();
     }
 
-    // All CREATE / ALTER live in includes/dbsync.php
-    syncDatabase($conn, true);
+    // Schema only on page load — never re-seed (seed is slow with large location data)
+    syncDatabase($conn, false);
 }
 
 /**
@@ -57,6 +57,143 @@ function ensureStatusMasterDefaults($conn = null)
         if ($pickId > 0) {
             $conn->query("UPDATE `{$table}` SET is_default = 1 WHERE id = {$pickId}");
         }
+    }
+}
+
+/**
+ * Seed Inquiry Status / Follow-Up Status / Source of Inquiry (insert missing by name).
+ *
+ * @param array{force?:bool} $opts force unused for now — always fills missing names
+ * @return array{ok:bool,message:string,counts:array<string,int>}
+ */
+function seedInquiryPipelineMasters($conn = null, array $opts = []): array
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    ensureMasterTables($conn);
+
+    $sets = [
+        'inquiry_statuses' => [
+            'table' => 'master_inquiry_statuses',
+            'rows' => [
+                ['name' => 'New', 'code' => 'NEW', 'color' => '#e08a0a', 'is_default' => 1, 'sort' => 1],
+                ['name' => 'In Progress', 'code' => 'IN_PROGRESS', 'color' => '#2563EB', 'is_default' => 0, 'sort' => 2],
+                ['name' => 'Follow-Up', 'code' => 'FOLLOW_UP', 'color' => '#7C3AED', 'is_default' => 0, 'sort' => 3],
+                ['name' => 'Quotation Sent', 'code' => 'QUOTATION', 'color' => '#0891B2', 'is_default' => 0, 'sort' => 4],
+                ['name' => 'Converted', 'code' => 'CONVERTED', 'color' => '#16A34A', 'is_default' => 0, 'sort' => 5],
+                ['name' => 'Closed', 'code' => 'CLOSED', 'color' => '#64748B', 'is_default' => 0, 'sort' => 6],
+                ['name' => 'Lost', 'code' => 'LOST', 'color' => '#DC2626', 'is_default' => 0, 'sort' => 7],
+            ],
+        ],
+        'follow_up_statuses' => [
+            'table' => 'master_follow_up_statuses',
+            'rows' => [
+                ['name' => 'Pending', 'code' => 'PENDING', 'color' => '#e08a0a', 'is_default' => 1, 'sort' => 1],
+                ['name' => 'Scheduled', 'code' => 'SCHEDULED', 'color' => '#2563EB', 'is_default' => 0, 'sort' => 2],
+                ['name' => 'Done', 'code' => 'DONE', 'color' => '#16A34A', 'is_default' => 0, 'sort' => 3],
+                ['name' => 'No Response', 'code' => 'NO_RESPONSE', 'color' => '#DC2626', 'is_default' => 0, 'sort' => 4],
+                ['name' => 'Callback', 'code' => 'CALLBACK', 'color' => '#7C3AED', 'is_default' => 0, 'sort' => 5],
+            ],
+        ],
+        'inquiry_sources' => [
+            'table' => 'master_inquiry_sources',
+            'rows' => [
+                ['name' => 'Website', 'code' => 'WEB', 'color' => '#2563EB', 'is_default' => 1, 'sort' => 1],
+                ['name' => 'Phone Call', 'code' => 'PHONE', 'color' => '#16A34A', 'is_default' => 0, 'sort' => 2],
+                ['name' => 'WhatsApp', 'code' => 'WHATSAPP', 'color' => '#22C55E', 'is_default' => 0, 'sort' => 3],
+                ['name' => 'Email', 'code' => 'EMAIL', 'color' => '#0891B2', 'is_default' => 0, 'sort' => 4],
+                ['name' => 'Walk-in', 'code' => 'WALKIN', 'color' => '#e08a0a', 'is_default' => 0, 'sort' => 5],
+                ['name' => 'Referral', 'code' => 'REFERRAL', 'color' => '#7C3AED', 'is_default' => 0, 'sort' => 6],
+                ['name' => 'IndiaMart', 'code' => 'INDIAMART', 'color' => '#2E7D32', 'is_default' => 0, 'sort' => 7],
+                ['name' => 'TradeIndia', 'code' => 'TRADEINDIA', 'color' => '#C62828', 'is_default' => 0, 'sort' => 8],
+                ['name' => 'Facebook', 'code' => 'FACEBOOK', 'color' => '#1877F2', 'is_default' => 0, 'sort' => 9],
+            ],
+        ],
+    ];
+
+    $counts = ['inquiry_statuses' => 0, 'follow_up_statuses' => 0, 'inquiry_sources' => 0];
+
+    foreach ($sets as $key => $cfg) {
+        $table = $cfg['table'];
+        if (!dbTableExists($conn, $table)) {
+            continue;
+        }
+        foreach ($cfg['rows'] as $row) {
+            $name = trim((string) $row['name']);
+            if ($name === '') {
+                continue;
+            }
+            $nameEsc = $conn->real_escape_string($name);
+            $exists = $conn->query(
+                "SELECT id FROM `{$table}` WHERE name = '{$nameEsc}' LIMIT 1"
+            );
+            if ($exists && $exists->num_rows > 0) {
+                continue;
+            }
+            $codeEsc = $conn->real_escape_string((string) ($row['code'] ?? ''));
+            $colorEsc = $conn->real_escape_string((string) ($row['color'] ?? ''));
+            $isDefault = !empty($row['is_default']) ? 1 : 0;
+            $sort = (int) ($row['sort'] ?? 0);
+            $ok = $conn->query(
+                "INSERT INTO `{$table}` (name, code, color, is_default, sort_order, status)
+                 VALUES (
+                    '{$nameEsc}',
+                    " . ($codeEsc !== '' ? "'{$codeEsc}'" : 'NULL') . ",
+                    " . ($colorEsc !== '' ? "'{$colorEsc}'" : 'NULL') . ",
+                    {$isDefault},
+                    {$sort},
+                    'active'
+                 )"
+            );
+            if ($ok) {
+                $counts[$key]++;
+                if ($isDefault === 1) {
+                    enforceSingleStatusDefault($table, (int) $conn->insert_id);
+                }
+            }
+        }
+    }
+
+    ensureStatusMasterDefaults($conn);
+
+    $total = array_sum($counts);
+    return [
+        'ok' => true,
+        'message' => $total > 0
+            ? "Inquiry masters seeded — statuses {$counts['inquiry_statuses']}, follow-up {$counts['follow_up_statuses']}, sources {$counts['inquiry_sources']}."
+            : 'Inquiry masters already present. Nothing new inserted.',
+        'counts' => $counts,
+    ];
+}
+
+/**
+ * Empty-table seed used by sync / ensureInquiryTables (once per request).
+ */
+function ensureInquiryPipelineDefaults($conn = null): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    $need = false;
+    foreach (['master_inquiry_statuses', 'master_follow_up_statuses', 'master_inquiry_sources'] as $table) {
+        if (!dbTableExists($conn, $table)) {
+            continue;
+        }
+        $cnt = $conn->query("SELECT COUNT(*) AS c FROM `{$table}` WHERE status = 'active'");
+        $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+        if ($has <= 0) {
+            $need = true;
+            break;
+        }
+    }
+    if ($need) {
+        seedInquiryPipelineMasters($conn, []);
     }
 }
 
@@ -243,6 +380,75 @@ function getActiveMasterRows($table, $orderBy = 'id ASC')
         }
     }
     return $rows;
+}
+
+/**
+ * Lightweight active options filtered by parent (for location cascade AJAX).
+ * Returns [{id, name, <parentCol>?}, ...] — never SELECT *.
+ *
+ * @param string $table short or master_* table
+ * @param string $parentColumn e.g. country_id / state_id / city_id
+ * @param int $parentId
+ * @return array<int, array{id:int,name:string}>
+ */
+function getActiveMasterOptionsByParent($table, $parentColumn, $parentId, $orderBy = 'name ASC')
+{
+    $conn = getDBConnection();
+    ensureMasterTables($conn);
+    $table = resolveMasterTableName($table);
+    $parentColumn = preg_replace('/[^a-z0-9_]/', '', (string) $parentColumn);
+    $parentId = (int) $parentId;
+    if ($table === '' || $parentColumn === '' || $parentId <= 0) {
+        return [];
+    }
+    $orderBy = preg_replace('/[^a-z0-9_, ]/', '', (string) $orderBy);
+    if ($orderBy === '') {
+        $orderBy = 'name ASC';
+    }
+    $rows = [];
+    $sql = "SELECT id, name, `{$parentColumn}` AS parent_id
+            FROM `{$table}`
+            WHERE status = 'active' AND `{$parentColumn}` = " . (int) $parentId . "
+            ORDER BY {$orderBy}";
+    $res = $conn->query($sql);
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = [
+                'id' => (int) $row['id'],
+                'name' => (string) ($row['name'] ?? ''),
+                $parentColumn => (int) ($row['parent_id'] ?? 0),
+            ];
+        }
+    }
+    return $rows;
+}
+
+/**
+ * Resolve id => name for a small set of IDs (avoids loading full master tables).
+ *
+ * @param int[] $ids
+ * @return array<int, string>
+ */
+function getMasterNamesByIds($table, array $ids)
+{
+    $conn = getDBConnection();
+    ensureMasterTables($conn);
+    $table = resolveMasterTableName($table);
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static function ($v) {
+        return $v > 0;
+    })));
+    if ($table === '' || $ids === []) {
+        return [];
+    }
+    $in = implode(',', $ids);
+    $map = [];
+    $res = $conn->query("SELECT id, name FROM `{$table}` WHERE id IN ({$in})");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $map[(int) $row['id']] = (string) ($row['name'] ?? '');
+        }
+    }
+    return $map;
 }
 
 function softDeleteMasterRow($table, $id)
@@ -688,7 +894,7 @@ function masterAjaxListJson(array $config)
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
     } elseif ($key === 'areas') {
-        // No JOIN: city_id direct, or resolve city IDs from state/country
+        // Filter by city / state / country when set (full list OK now — ~9k rows, not 100k+)
         if ($cityId > 0) {
             $where[] = 't.city_id = ' . (int) $cityId;
         } elseif ($stateId > 0) {

@@ -130,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $okIns = $conn->query(
                         "INSERT INTO users (username, password, full_name, status) VALUES ('"
                         . $esc($usernameKey) . "', '"
-                        . $esc($password) . "', '"
+                        . $esc(password_hash($password, PASSWORD_DEFAULT)) . "', '"
                         . $esc($form['admin_name']) . "', '"
                         . $esc($status) . "')"
                     );

@@ -2,15 +2,11 @@
  * Customer list — DataTable + filters + three-dot actions
  */
 (function () {
-    if (window.toastr) {
-        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
-        if (window.CUSTOMER_TOAST_MSG) toastr.success(window.CUSTOMER_TOAST_MSG);
-    }
+    // Toast handled globally by assets/js/global_toast.js (?msg= / CUSTOMER_TOAST_MSG)
     if (!(window.jQuery && jQuery.fn.DataTable && document.getElementById('customerTable'))) {
         return;
     }
 
-    var cascade = window.CUSTOMER_FILTER_CASCADE || { states: [], cities: [] };
     var filterState = {
         customer_type_id: '',
         country_id: '',
@@ -20,40 +16,18 @@
         q: ''
     };
 
-    function fillSelect($sel, items, parentVal, parentKey) {
-        if (!$sel.length) return;
-        if (window.CrmSelect2 && typeof window.CrmSelect2.destroy === 'function') {
-            window.CrmSelect2.destroy($sel);
-        }
-        $sel.empty().append('<option value="">All</option>');
-        (items || []).forEach(function (it) {
-            if (parentVal && parentKey && String(it[parentKey]) !== String(parentVal)) return;
-            $sel.append(jQuery('<option></option>').attr('value', it.id).text(it.name));
-        });
-        $sel.val('');
-        if (window.CrmSelect2 && typeof window.CrmSelect2.rebind === 'function') {
-            window.CrmSelect2.rebind($sel);
-        }
-    }
-
-    function refreshCascade(changed) {
-        var countryId = jQuery('#flt_country_id').val() || '';
-        var stateId = jQuery('#flt_state_id').val() || '';
-        if (changed === 'country_id' || changed === 'init') {
-            fillSelect(jQuery('#flt_state_id'), cascade.states, countryId, 'country_id');
-            stateId = jQuery('#flt_state_id').val() || '';
-            fillSelect(jQuery('#flt_city_id'), cascade.cities, stateId, 'state_id');
-        } else if (changed === 'state_id') {
-            fillSelect(jQuery('#flt_city_id'), cascade.cities, stateId, 'state_id');
-        }
-    }
-
-    refreshCascade('init');
     if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
         window.CrmSelect2.init(jQuery('#customerFilterForm'));
     }
-    jQuery(document).on('change', '#flt_country_id', function () { refreshCascade('country_id'); });
-    jQuery(document).on('change', '#flt_state_id', function () { refreshCascade('state_id'); });
+    if (window.CrmLocationCascade) {
+        window.CrmLocationCascade.bind({
+            country: '#flt_country_id',
+            state: '#flt_state_id',
+            city: '#flt_city_id',
+            selected: {},
+            emptyLabel: 'All'
+        });
+    }
 
     function readFilters() {
         filterState.customer_type_id = (jQuery('#flt_customer_type_id').val() || '').toString();
@@ -263,7 +237,16 @@
     jQuery('#customerFilterReset').on('click', function () {
         var form = document.getElementById('customerFilterForm');
         if (form) form.reset();
-        refreshCascade('init');
+        if (window.CrmLocationCascade) {
+            window.CrmLocationCascade.clearCache();
+            window.CrmLocationCascade.bind({
+                country: '#flt_country_id',
+                state: '#flt_state_id',
+                city: '#flt_city_id',
+                selected: {},
+                emptyLabel: 'All'
+            });
+        }
         filterState = { customer_type_id: '', country_id: '', state_id: '', city_id: '', record_status: 'active', q: '' };
         if (jQuery('#flt_record_status').length) jQuery('#flt_record_status').val('active').trigger('change');
         if (jQuery('#flt_customer_type_id').length) jQuery('#flt_customer_type_id').val('').trigger('change');

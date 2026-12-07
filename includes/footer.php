@@ -34,11 +34,14 @@ require_once __DIR__ . '/../config/app.php';
     <script src="<?php echo app_url('assets/js/dashboard.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/dashboard.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/header_clock.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/header_clock.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/header_notify.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/header_notify.js'); ?>"></script>
+    <script src="<?php echo app_url('assets/js/header_profile.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/header_profile.js'); ?>"></script>
     <script src="<?php echo app_url('assets/js/confirm_delete.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/confirm_delete.js'); ?>"></script>
     <?php if (!empty($useSidebar)): ?>
         <script src="<?php echo app_url('assets/js/sidebar.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/sidebar.js'); ?>"></script>
     <?php endif; ?>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+    <script src="<?php echo app_url('assets/js/form_guard.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/form_guard.js'); ?>"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
     <script src="<?php echo app_url('assets/js/select2_init.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/select2_init.js'); ?>"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
@@ -47,6 +50,9 @@ require_once __DIR__ . '/../config/app.php';
         <?php foreach ($extraJs as $js): ?>
             <?php
             if (strpos($js, 'jquery') !== false && strpos($js, 'dataTables') === false) {
+                continue;
+            }
+            if (strpos($js, 'toastr') !== false) {
                 continue;
             }
             $src = (strpos($js, 'http') === 0) ? $js : app_url($js);
@@ -58,6 +64,7 @@ require_once __DIR__ . '/../config/app.php';
             <script src="<?php echo htmlspecialchars($src); ?>"></script>
         <?php endforeach; ?>
     <?php endif; ?>
+    <script src="<?php echo app_url('assets/js/global_toast.js'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/js/global_toast.js'); ?>"></script>
     <script>
         // Ensure every dropdown has Select2 after page scripts (filters/forms/DataTables)
         if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {

@@ -940,8 +940,12 @@ function saveStaffUser(array $data, $id = 0)
 
     if ($id > 0) {
         if ($password !== '') {
+            $sugSql = '';
+            if (strtolower($username) !== 'admin' && function_exists('generateSuggestedPassword')) {
+                $sugSql = ", suggested_password = '" . $esc(generateSuggestedPassword($password)) . "'";
+            }
             $ok = $conn->query(
-                'UPDATE users SET password = \'' . $esc($password) . '\', ' . $commonSet . '
+                'UPDATE users SET password = \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\'' . $sugSql . ', ' . $commonSet . '
                  WHERE id = ' . (int) $id . ' AND (employee_id IS NULL OR employee_id = 0)'
             );
         } else {
@@ -956,10 +960,13 @@ function saveStaffUser(array $data, $id = 0)
         return ['ok' => true, 'id' => $id];
     }
 
+    $sugInsert = (strtolower($username) !== 'admin' && function_exists('generateSuggestedPassword'))
+        ? ("'" . $esc(generateSuggestedPassword($password)) . "'")
+        : 'NULL';
     $ok = $conn->query(
-        'INSERT INTO users (username, password, full_name, employee_code, department_id, role_id, reports_to,
+        'INSERT INTO users (username, password, suggested_password, full_name, employee_code, department_id, role_id, reports_to,
           designation_id, country_id, state_id, city_id, area_id, address, status, created_by, updated_by)
-         VALUES (\'' . $usernameEsc . '\', \'' . $esc($password) . '\', \'' . $esc($fullName) . '\', NULLIF(\'' . $esc($employeeCode) . '\', \'\'),
+         VALUES (\'' . $usernameEsc . '\', \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\', ' . $sugInsert . ', \'' . $esc($fullName) . '\', NULLIF(\'' . $esc($employeeCode) . '\', \'\'),
           NULLIF(' . (int) $deptBind . ', 0), NULLIF(' . (int) $roleBind . ', 0), ' . (int) $reportsTo . ', ' . (int) $designationId . ',
           ' . (int) $countryId . ', ' . (int) $stateId . ', ' . (int) $cityId . ', ' . (int) $areaId . ', NULLIF(\'' . $esc($address) . '\', \'\'),
           \'' . $statusEsc . '\', ' . (int) $actorId . ', ' . (int) $actorId . ')'
@@ -1360,7 +1367,7 @@ function assignEmployeePortalLogin(array $data)
     if ($userId > 0) {
         if ($password !== '') {
             $ok = $conn->query(
-                'UPDATE users SET password = \'' . $esc($password) . '\', ' . $portalSet . '
+                'UPDATE users SET password = \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\', ' . $portalSet . '
                  WHERE id = ' . (int) $userId . ' AND employee_id > 0'
             );
         } else {
@@ -1382,7 +1389,7 @@ function assignEmployeePortalLogin(array $data)
 
     $ok = $conn->query(
         'INSERT INTO users (username, password, full_name, department_id, role_id, employee_id, status, created_by, updated_by)
-         VALUES (\'' . $usernameEsc . '\', \'' . $esc($password) . '\', \'' . $esc($fullName) . '\', NULLIF(' . (int) $deptBind . ', 0), '
+         VALUES (\'' . $usernameEsc . '\', \'' . $esc(password_hash($password, PASSWORD_DEFAULT)) . '\', \'' . $esc($fullName) . '\', NULLIF(' . (int) $deptBind . ', 0), '
         . (int) $roleId . ', ' . (int) $employeeId . ', \'' . $statusEsc . '\', ' . (int) $actorId . ', ' . (int) $actorId . ')'
     );
     $newId = (int) $conn->insert_id;

@@ -21,10 +21,6 @@ if (!isset($countries) || !is_array($countries)) {
     $countries = [];
 }
 ?>
-<?php if (!empty($formError)): ?>
-    <div class="form-error-banner"><?php echo htmlspecialchars((string) $formError); ?></div>
-<?php endif; ?>
-
 <form id="customerForm" method="post" action="<?php echo app_url('customers/save.php'); ?>" autocomplete="off">
     <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
     <input type="hidden" name="inquiry_id" value="<?php echo (int) ($row['inquiry_id'] ?? 0); ?>">
@@ -185,10 +181,11 @@ if (!isset($countries) || !is_array($countries)) {
     </div>
 </form>
 <script>
-    window.CUSTOMER_FORM_CASCADE = <?php echo json_encode($formCascade ?? ['states' => [], 'cities' => [], 'areas' => []]); ?>;
+    window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
     window.CUSTOMER_FORM_SELECTED = <?php echo json_encode([
         'state_id' => (int) ($row['state_id'] ?? 0),
         'city_id' => (int) ($row['city_id'] ?? 0),
         'area_id' => (int) ($row['area_id'] ?? 0),
     ]); ?>;
+    window.CUSTOMER_FORM_ERROR = <?php echo json_encode((string) ($formError ?? '')); ?>;
 </script>

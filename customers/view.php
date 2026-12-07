@@ -149,16 +149,10 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </div>
 </main>
-<script>window.CUSTOMER_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;</script>
+<script>
+window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+window.CUSTOMER_TOAST_MSG = window.CRM_TOAST_MSG;
+</script>
 <?php
-$extraJs = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js'];
 require_once __DIR__ . '/../includes/footer.php';
 ?>
-<script>
-(function () {
-    if (window.toastr && window.CUSTOMER_TOAST_MSG) {
-        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
-        toastr.success(window.CUSTOMER_TOAST_MSG);
-    }
-})();
-</script>

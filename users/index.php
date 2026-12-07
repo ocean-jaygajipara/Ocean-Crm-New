@@ -354,14 +354,16 @@ window.USER_STATUS_URL = <?php echo json_encode(app_url('users/ajax_status.php')
 window.USER_EDIT_URL_BASE = <?php echo json_encode(app_url('users/edit.php?id=')); ?>;
 window.USER_DELETE_URL_BASE = <?php echo json_encode(app_url('users/delete.php?id=')); ?>;
 window.USER_RESTORE_URL_BASE = <?php echo json_encode(app_url('users/restore.php?id=')); ?>;
-<?php if ($toast !== ''): ?>
-document.addEventListener('DOMContentLoaded', function () {
-    if (typeof toastr !== 'undefined') {
-        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 3500 };
-        toastr.<?php echo $toastType === 'error' ? 'error' : 'success'; ?>('<?php echo addslashes($toast); ?>');
-    }
-});
-<?php endif; ?>
+window.CRM_TOAST_MSG = <?php echo json_encode($toast); ?>;
+window.CRM_TOAST_TYPE = <?php echo json_encode($toastType); ?>;
+window.CRM_TOAST_MAP = {
+    added: 'Staff user created.',
+    updated: 'Staff user updated.',
+    deleted: 'Staff user soft-deleted.',
+    restored: 'Staff user restored.',
+    app_perms: 'App rights / permissions saved.',
+    error: 'Something went wrong.'
+};
 </script>
 
 <?php

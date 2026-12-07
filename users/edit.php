@@ -54,27 +54,6 @@ $roleOptions = fetchRoles(true);
 $countries = getMasterSelectOptions('countries');
 $departments = getMasterSelectOptions('departments');
 $formCascade = ['states' => [], 'cities' => [], 'areas' => [], 'designations' => []];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $formCascade['states'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'country_id' => (int) ($r['country_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $formCascade['cities'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'state_id' => (int) ($r['state_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
-    $formCascade['areas'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'city_id' => (int) ($r['city_id'] ?? 0),
-    ];
-}
 foreach (getActiveMasterRows('designations', 'name ASC') as $r) {
     $formCascade['designations'][] = [
         'id' => (int) $r['id'],
@@ -93,7 +72,13 @@ $pageTitle = $row ? 'Edit Staff User' : 'Add Staff User';
 $useSidebar = true;
 $sidebarMode = 'workspace';
 $sidebarActive = 'staff_users';
-$extraJs = ['assets/js/case_force.js', 'assets/js/user_form.js'];
+$extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
+$extraJs = [
+    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'assets/js/case_force.js',
+    'assets/js/location_cascade.js',
+    'assets/js/user_form.js',
+];
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -117,10 +102,6 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </div>
         </div>
-
-        <?php if ($formError !== ''): ?>
-            <div class="alert alert-danger" style="margin-bottom:14px;"><?php echo htmlspecialchars($formError); ?></div>
-        <?php endif; ?>
 
         <form method="POST" action="<?php echo app_url('users/save.php'); ?>" class="employee-form" autocomplete="off">
             <input type="hidden" name="id" value="<?php echo (int) $id; ?>">
@@ -261,6 +242,7 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </main>
 <script>
+window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 window.USER_FORM_CASCADE = <?php echo json_encode($formCascade); ?>;
 window.USER_FORM_SELECTED = {
     department_id: <?php echo (int) $departmentId; ?>,
@@ -271,4 +253,14 @@ window.USER_FORM_SELECTED = {
     area_id: <?php echo (int) $areaId; ?>
 };
 </script>
+<?php if ($formError !== ''): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof toastr !== 'undefined') {
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 4000 };
+        toastr.error(<?php echo json_encode($formError); ?>);
+    }
+});
+</script>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

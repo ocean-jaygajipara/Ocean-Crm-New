@@ -71,6 +71,7 @@ if (!empty($_SESSION['inquiry_form_error'])) {
 $pageTitle = 'View Inquiry';
 $useSidebar = true;
 $sidebarActive = 'inquiry';
+$extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main class="dashboard-main">
@@ -107,13 +108,6 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
     </div>
-
-    <?php if ($formError !== ''): ?>
-        <div class="alert alert-error" style="margin-bottom:14px;">
-            <i class="fa-solid fa-circle-exclamation"></i>
-            <?php echo htmlspecialchars($formError); ?>
-        </div>
-    <?php endif; ?>
 
     <?php if (!$isActive): ?>
         <div class="crm-view-banner is-deleted">This inquiry is deleted.</div>
@@ -231,7 +225,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </section>
 
-        <section class="data-card data-card-pad crm-view-card crm-view-card-wide">
+        <section id="inquiryFollowUpSection" class="data-card data-card-pad crm-view-card crm-view-card-wide">
             <h2 class="crm-view-section-title">
                 <i class="fa-solid fa-clock-rotate-left"></i> Follow-Up History
                 <span id="fuCount" class="fu-count-badge"></span>
@@ -524,6 +518,27 @@ require_once __DIR__ . '/../includes/header.php';
     }
 
     loadFollowUps();
+
+    if (window.location.hash === '#inquiryFollowUpSection') {
+        var fuSec = document.getElementById('inquiryFollowUpSection');
+        if (fuSec) {
+            setTimeout(function () {
+                fuSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 120);
+        }
+    }
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php if ($formError !== ''): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof toastr !== 'undefined') {
+        toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-right', timeOut: 4000 };
+        toastr.error(<?php echo json_encode($formError); ?>);
+    }
+});
+</script>
+<?php endif; ?>
+<?php
+$extraJs = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js'];
+require_once __DIR__ . '/../includes/footer.php'; ?>

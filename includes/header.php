@@ -53,8 +53,10 @@ try {
     <link rel="stylesheet" href="<?php echo app_url('assets/css/style.css'); ?>?v=<?php echo (int) @filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
     <?php if (!empty($extraCss) && is_array($extraCss)): ?>
         <?php foreach ($extraCss as $css): ?>
+            <?php if (strpos((string) $css, 'toastr') !== false) { continue; } ?>
             <link rel="stylesheet" href="<?php echo htmlspecialchars((strpos($css, 'http') === 0) ? $css : app_url($css)); ?>">
         <?php endforeach; ?>
     <?php endif; ?>
@@ -114,7 +116,8 @@ try {
                  data-user-id="<?php echo (int) ($_SESSION['user_id'] ?? 0); ?>"
                  data-ajax-url="<?php echo htmlspecialchars(app_url('notifications/ajax.php')); ?>"
                  data-icon-url="<?php echo htmlspecialchars(app_full_url('assets/images/fav.png')); ?>"
-                 data-sw-url="<?php echo htmlspecialchars(app_url('assets/js/notify_sw.js')); ?>">
+                 data-sw-url="<?php echo htmlspecialchars(app_url('assets/js/notify_sw.js')); ?>"
+                 data-app-base="<?php echo htmlspecialchars(APP_BASE_URL); ?>">
                 <button type="button"
                         class="header-bell-btn"
                         id="headerBellBtn"
@@ -154,7 +157,10 @@ try {
                                 ?>
                                 <a class="header-notify-item<?php echo empty($n['is_read']) ? ' is-unread' : ''; ?>"
                                    href="<?php echo htmlspecialchars($n['link'] !== '' ? $n['link'] : '#'); ?>"
-                                   data-id="<?php echo (int) $n['id']; ?>">
+                                   data-id="<?php echo (int) $n['id']; ?>"
+                                   data-type="<?php echo htmlspecialchars((string) ($n['type'] ?? '')); ?>"
+                                   data-ref-type="<?php echo htmlspecialchars((string) ($n['ref_type'] ?? '')); ?>"
+                                   data-ref-id="<?php echo (int) ($n['ref_id'] ?? 0); ?>">
                                     <span class="header-notify-ico">
                                         <i class="fa-solid <?php echo $nico; ?>"></i>
                                     </span>
@@ -170,25 +176,61 @@ try {
                 </div>
             </div>
 
-            <div class="user-info">
-                <?php if ($headerEmpProfileUrl !== ''): ?>
-                <a href="<?php echo htmlspecialchars($headerEmpProfileUrl); ?>"
-                   class="user-avatar<?php echo $headerEmpPhotoUrl !== '' ? ' has-photo' : ''; ?>"
-                   title="<?php echo htmlspecialchars(getUserName() . ' · My Profile'); ?>">
+            <div class="user-info header-profile" id="headerProfile">
+                <button type="button"
+                        class="user-avatar header-profile-btn<?php echo $headerEmpPhotoUrl !== '' ? ' has-photo' : ''; ?>"
+                        id="headerProfileBtn"
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-controls="headerProfileMenu"
+                        title="<?php echo htmlspecialchars(getUserName() . ' · ' . getUserRoleLabel()); ?>">
                     <?php if ($headerEmpPhotoUrl !== ''): ?>
                         <img src="<?php echo htmlspecialchars($headerEmpPhotoUrl); ?>" alt="">
                     <?php else: ?>
                         <i class="fa-solid fa-user"></i>
                     <?php endif; ?>
-                </a>
-                <?php else: ?>
-                <div class="user-avatar" title="<?php echo htmlspecialchars(getUserName() . ' · ' . getUserRoleLabel()); ?>">
-                    <i class="fa-solid fa-user"></i>
+                </button>
+                <div class="header-profile-panel" id="headerProfileMenu" hidden>
+                    <div class="header-profile-head">
+                        <span class="header-profile-head-ico">
+                            <?php if ($headerEmpPhotoUrl !== ''): ?>
+                                <img src="<?php echo htmlspecialchars($headerEmpPhotoUrl); ?>" alt="">
+                            <?php else: ?>
+                                <i class="fa-solid fa-user"></i>
+                            <?php endif; ?>
+                        </span>
+                        <div class="header-profile-head-meta">
+                            <strong><?php echo htmlspecialchars(getUserName()); ?></strong>
+                            <small>
+                                <?php if (!empty($_SESSION['username'])): ?>
+                                    @<?php echo htmlspecialchars((string) $_SESSION['username']); ?>
+                                <?php endif; ?>
+                                <?php $roleLbl = getUserRoleLabel(); ?>
+                                <?php if ($roleLbl !== ''): ?>
+                                    · <?php echo htmlspecialchars($roleLbl); ?>
+                                <?php endif; ?>
+                            </small>
+                        </div>
+                    </div>
+                    <ul class="header-profile-list" role="menu">
+                        <li role="none">
+                            <a href="<?php echo htmlspecialchars($headerEmpProfileUrl !== '' ? $headerEmpProfileUrl : app_url('profile.php')); ?>"
+                               class="header-profile-item"
+                               role="menuitem">
+                                <i class="fa-solid fa-id-card"></i>
+                                <span>My Profile Details</span>
+                            </a>
+                        </li>
+                        <li role="none">
+                            <a href="<?php echo app_url('logout.php'); ?>"
+                               class="header-profile-item is-danger"
+                               role="menuitem">
+                                <i class="fa-solid fa-right-from-bracket"></i>
+                                <span>Logout</span>
+                            </a>
+                        </li>
+                    </ul>
                 </div>
-                <?php endif; ?>
-                <a href="<?php echo app_url('logout.php'); ?>" class="logout-btn" title="Logout">
-                    <i class="fa-solid fa-right-from-bracket"></i>
-                </a>
             </div>
         </div>
     </header>

@@ -97,27 +97,6 @@ if ($formFlash !== []) {
 }
 
 $formCascade = ['states' => [], 'cities' => [], 'areas' => []];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $formCascade['states'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'country_id' => (int) ($r['country_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $formCascade['cities'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'state_id' => (int) ($r['state_id'] ?? 0),
-    ];
-}
-foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
-    $formCascade['areas'][] = [
-        'id' => (int) $r['id'],
-        'name' => (string) $r['name'],
-        'city_id' => (int) ($r['city_id'] ?? 0),
-    ];
-}
 ?>
 <main class="dashboard-main">
     <div class="page-toolbar flex-between">
@@ -146,6 +125,7 @@ foreach (getActiveMasterRows('areas', 'name ASC') as $r) {
 $extraJs = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
     'https://cdn.jsdelivr.net/npm/autosize@4.0.2/dist/autosize.min.js',
+    'assets/js/location_cascade.js',
     'assets/js/inquiry_form.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';

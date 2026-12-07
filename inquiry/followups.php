@@ -219,21 +219,21 @@ if ($msg === 'restored') {
 .crm-link:hover { text-decoration: underline; }
 </style>
 <script>
-window.MASTER_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+window.MASTER_TOAST_MSG = window.CRM_TOAST_MSG;
+window.CRM_TOAST_MAP = {
+    restored: 'Follow-up restored successfully.',
+    error: 'Restore failed.'
+};
 </script>
 <?php
 $extraJs = [
-    'https://code.jquery.com/jquery-3.7.1.min.js',
     'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';
 ?>
 <script>
 jQuery(function() {
-    if (window.MASTER_TOAST_MSG && window.toastr) {
-        toastr.success(window.MASTER_TOAST_MSG);
-    }
     if (jQuery.fn.DataTable && document.getElementById('followupsTable')) {
         jQuery('#followupsTable').DataTable({
             paging: true,

@@ -35,13 +35,6 @@ if (isset($_GET['msg'])) {
     $toastMsg = $map[$_GET['msg']] ?? '';
 }
 
-$filterCascade = ['states' => [], 'cities' => [], 'areas' => []];
-foreach (getActiveMasterRows('states', 'name ASC') as $r) {
-    $filterCascade['states'][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'country_id' => (int) ($r['country_id'] ?? 0)];
-}
-foreach (getActiveMasterRows('cities', 'name ASC') as $r) {
-    $filterCascade['cities'][] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'state_id' => (int) ($r['state_id'] ?? 0)];
-}
 $countries = getMasterSelectOptions('countries');
 $customerTypes = getCustomerTypeOptions();
 ?>
@@ -171,14 +164,24 @@ $customerTypes = getCustomerTypeOptions();
     </div>
 </main>
 <script>
-    window.CUSTOMER_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
+    window.CRM_TOAST_MAP = {
+        added: 'Customer added successfully.',
+        updated: 'Customer updated successfully.',
+        deleted: 'Customer deleted successfully.',
+        restored: 'Customer restored successfully.',
+        converted: 'Inquiry converted to customer successfully.',
+        already_customer: 'This inquiry was already converted to a customer.'
+    };
+    window.CUSTOMER_TOAST_MSG = window.CRM_TOAST_MSG;
     window.CUSTOMER_AJAX_URL = <?php echo json_encode(app_url('customers/ajax_list.php')); ?>;
-    window.CUSTOMER_FILTER_CASCADE = <?php echo json_encode($filterCascade); ?>;
+    window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 </script>
 <?php
 $extraJs = [
     'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+    'assets/js/location_cascade.js',
     'assets/js/customer_list.js',
 ];
 require_once __DIR__ . '/../includes/footer.php';

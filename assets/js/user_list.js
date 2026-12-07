@@ -251,5 +251,121 @@
         });
 
         applyLiveFilter();
+
+        // Settings menu (gear)
+        function closeSettingsMenu() {
+            var wrap = document.getElementById('userSettingsMenu');
+            if (!wrap) return;
+            var menu = wrap.querySelector('.crm-tool-menu');
+            var btn = document.getElementById('userSettingsBtn');
+            if (menu) menu.setAttribute('hidden', 'hidden');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+            wrap.classList.remove('is-open');
+        }
+        function toggleSettingsMenu() {
+            var wrap = document.getElementById('userSettingsMenu');
+            if (!wrap) return;
+            var menu = wrap.querySelector('.crm-tool-menu');
+            var btn = document.getElementById('userSettingsBtn');
+            if (!menu || !btn) return;
+            if (!menu.hasAttribute('hidden')) {
+                closeSettingsMenu();
+            } else {
+                menu.removeAttribute('hidden');
+                btn.setAttribute('aria-expanded', 'true');
+                wrap.classList.add('is-open');
+            }
+        }
+
+        function exportUserExcel() {
+            closeSettingsMenu();
+            var headers = ['Sr', 'Name', 'Emp. Code', 'Username', 'Department', 'Role', 'Reports To', 'Status'];
+            var rows = [];
+            var sr = 0;
+            $('#usersTable tbody tr.js-user-row').each(function () {
+                if ($(this).is(':hidden') || $(this).attr('hidden')) return;
+                sr++;
+                var cells = $(this).find('td');
+                var line = [String(sr)];
+                for (var c = 1; c <= 7; c++) {
+                    line.push($.trim($(cells[c]).text()));
+                }
+                rows.push(line);
+            });
+            function csvEscape(v) {
+                var s = String(v == null ? '' : v);
+                if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+                return s;
+            }
+            var lines = [headers.map(csvEscape).join(',')];
+            rows.forEach(function (r) { lines.push(r.map(csvEscape).join(',')); });
+            var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            var a = document.createElement('a');
+            var dt = new Date();
+            a.href = URL.createObjectURL(blob);
+            a.download = 'staff-users-export-' + dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0') + '.csv';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+            if (window.toastr) toastr.success('Excel export downloaded.');
+        }
+
+        function printUserList() {
+            closeSettingsMenu();
+            var headers = ['Sr', 'Name', 'Emp. Code', 'Username', 'Department', 'Role', 'Reports To', 'Status'];
+            var bodyRows = [];
+            var sr = 0;
+            $('#usersTable tbody tr.js-user-row').each(function () {
+                if ($(this).is(':hidden') || $(this).attr('hidden')) return;
+                sr++;
+                var cells = $(this).find('td');
+                var tds = '<td>' + sr + '</td>';
+                for (var c = 1; c <= 7; c++) {
+                    tds += '<td>' + $('<div/>').text($.trim($(cells[c]).text())).html() + '</td>';
+                }
+                bodyRows.push('<tr>' + tds + '</tr>');
+            });
+            var win = window.open('', '_blank');
+            if (!win) {
+                if (window.toastr) toastr.error('Please allow pop-ups to print.');
+                return;
+            }
+            win.document.write(
+                '<!DOCTYPE html><html><head><title>Staff Users</title>' +
+                '<style>body{font-family:Calibri,Arial,sans-serif;padding:16px;color:#0f172a}' +
+                'h1{font-size:18px;margin:0 0 12px}' +
+                'table{width:100%;border-collapse:collapse;font-size:12px}' +
+                'th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}' +
+                'th{background:#f1f5f9}@media print{body{padding:0}}</style></head><body>' +
+                '<h1>Staff Users</h1>' +
+                '<table><thead><tr>' +
+                headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') +
+                '</tr></thead><tbody>' + bodyRows.join('') + '</tbody></table>' +
+                '</body></html>'
+            );
+            win.document.close();
+            win.focus();
+            setTimeout(function () { win.print(); }, 250);
+        }
+
+        $('#userSettingsBtn').on('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSettingsMenu();
+        });
+        $('#userExportExcel').on('click', function (e) {
+            e.preventDefault();
+            exportUserExcel();
+        });
+        $('#userPrintBtn').on('click', function (e) {
+            e.preventDefault();
+            printUserList();
+        });
+        $(document).on('click.userSettingsOutside', function (e) {
+            var wrap = document.getElementById('userSettingsMenu');
+            if (wrap && !wrap.contains(e.target)) {
+                closeSettingsMenu();
+            }
+        });
     });
 })();

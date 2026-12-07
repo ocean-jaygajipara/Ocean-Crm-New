@@ -46,7 +46,23 @@ if (isset($_GET['msg'])) {
         <a href="<?php echo app_url('dashboard.php'); ?>" class="back-link">
             <i class="fa-solid fa-arrow-left"></i> Back to Dashboard
         </a>
-        <div class="toolbar-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="toolbar-actions crm-list-tools" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="crm-tool-btn" id="roleFilterToggle" title="Filters" aria-expanded="false" aria-controls="roleFilterCard">
+                <i class="fa-solid fa-filter"></i>
+            </button>
+            <div class="crm-tool-dropdown" id="roleSettingsMenu">
+                <button type="button" class="crm-tool-btn" id="roleSettingsBtn" title="Settings" aria-expanded="false" aria-haspopup="true">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+                <div class="crm-tool-menu" role="menu" hidden>
+                    <button type="button" class="crm-tool-menu-item" id="roleExportExcel" role="menuitem">
+                        <i class="fa-solid fa-file-excel"></i> Export Excel
+                    </button>
+                    <button type="button" class="crm-tool-menu-item" id="rolePrintBtn" role="menuitem">
+                        <i class="fa-solid fa-print"></i> Print
+                    </button>
+                </div>
+            </div>
             <a href="<?php echo app_url('users/index.php'); ?>" class="btn-secondary">
                 <i class="fa-solid fa-user-gear"></i> Users
             </a>
@@ -69,15 +85,27 @@ if (isset($_GET['msg'])) {
             </div>
         </div>
 
-        <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
-            <?php
-            $rsFilters = ['all' => 'All', 'active' => 'Active', 'inactive' => 'Inactive'];
-            foreach ($rsFilters as $rk => $rl):
-                $href = app_url('roles/index.php?record_status=' . $rk);
-                $cls = $recordStatus === $rk ? 'btn-primary' : 'btn-secondary';
-            ?>
-                <a href="<?php echo htmlspecialchars($href); ?>" class="btn-sm <?php echo $cls; ?>"><?php echo htmlspecialchars($rl); ?></a>
-            <?php endforeach; ?>
+        <div class="data-card data-card-pad crm-filter-card" id="roleFilterCard" hidden>
+            <form method="get" action="<?php echo htmlspecialchars(app_url('roles/index.php')); ?>" id="roleFilterForm" class="crm-filter-bar" autocomplete="off">
+                <div class="crm-row">
+                    <div class="col-md-3">
+                        <div class="form-group crm-filter-item">
+                            <label for="flt_record_status">Status</label>
+                            <select id="flt_record_status" name="record_status" class="form-control">
+                                <option value="all" <?php echo $recordStatus === 'all' ? 'selected' : ''; ?>>All</option>
+                                <option value="active" <?php echo $recordStatus === 'active' ? 'selected' : ''; ?>>Active</option>
+                                <option value="inactive" <?php echo $recordStatus === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-3 crm-filter-actions">
+                        <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
+                        <a href="<?php echo htmlspecialchars(app_url('roles/index.php')); ?>" class="btn-secondary" id="roleFilterReset">
+                            <i class="fa-solid fa-rotate-left"></i> Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
         </div>
 
         <div class="table-wrap">
@@ -163,6 +191,113 @@ window.CRM_TOAST_MAP = {
     perms: 'Permissions saved successfully.',
     error: 'Something went wrong.'
 };
+(function () {
+    var $ = window.jQuery;
+    if (!$) return;
+
+    // Filter toggle
+    function setFilterVisible(show) {
+        var card = document.getElementById('roleFilterCard');
+        var btn = document.getElementById('roleFilterToggle');
+        if (!card || !btn) return;
+        if (show) {
+            card.removeAttribute('hidden');
+            btn.classList.add('is-active');
+            btn.setAttribute('aria-expanded', 'true');
+        } else {
+            card.setAttribute('hidden', 'hidden');
+            btn.classList.remove('is-active');
+            btn.setAttribute('aria-expanded', 'false');
+        }
+    }
+    var hasActiveFilter = <?php echo json_encode($recordStatus !== 'active'); ?>;
+    setFilterVisible(hasActiveFilter);
+    $('#roleFilterToggle').on('click', function () {
+        var card = document.getElementById('roleFilterCard');
+        setFilterVisible(!(card && !card.hasAttribute('hidden')));
+    });
+
+    function closeSettingsMenu() {
+        var w = document.getElementById('roleSettingsMenu');
+        if (!w) return;
+        var m = w.querySelector('.crm-tool-menu');
+        var b = document.getElementById('roleSettingsBtn');
+        if (m) m.setAttribute('hidden', 'hidden');
+        if (b) b.setAttribute('aria-expanded', 'false');
+        w.classList.remove('is-open');
+    }
+    function toggleSettingsMenu() {
+        var w = document.getElementById('roleSettingsMenu');
+        if (!w) return;
+        var m = w.querySelector('.crm-tool-menu');
+        var b = document.getElementById('roleSettingsBtn');
+        if (!m || !b) return;
+        if (!m.hasAttribute('hidden')) { closeSettingsMenu(); }
+        else { m.removeAttribute('hidden'); b.setAttribute('aria-expanded', 'true'); w.classList.add('is-open'); }
+    }
+    function exportRoleExcel() {
+        closeSettingsMenu();
+        var headers = ['Sr', 'Role', 'Code', 'Users', 'Status'];
+        var rows = [];
+        $('table.data-table tbody tr').each(function () {
+            var cells = $(this).find('td');
+            if (cells.length < 5) return;
+            var line = [];
+            for (var c = 0; c < 5; c++) { line.push($.trim($(cells[c]).text())); }
+            rows.push(line);
+        });
+        function csvEscape(v) {
+            var s = String(v == null ? '' : v);
+            if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+            return s;
+        }
+        var lines = [headers.map(csvEscape).join(',')];
+        rows.forEach(function (r) { lines.push(r.map(csvEscape).join(',')); });
+        var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var a = document.createElement('a');
+        var dt = new Date();
+        a.href = URL.createObjectURL(blob);
+        a.download = 'roles-export-' + dt.getFullYear() + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0') + '.csv';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+        if (window.toastr) toastr.success('Excel export downloaded.');
+    }
+    function printRoleList() {
+        closeSettingsMenu();
+        var headers = ['Sr', 'Role', 'Code', 'Users', 'Status'];
+        var bodyRows = [];
+        $('table.data-table tbody tr').each(function () {
+            var cells = $(this).find('td');
+            if (cells.length < 5) return;
+            var tds = '';
+            for (var c = 0; c < 5; c++) { tds += '<td>' + $('<div/>').text($.trim($(cells[c]).text())).html() + '</td>'; }
+            bodyRows.push('<tr>' + tds + '</tr>');
+        });
+        var win = window.open('', '_blank');
+        if (!win) { if (window.toastr) toastr.error('Please allow pop-ups to print.'); return; }
+        win.document.write(
+            '<!DOCTYPE html><html><head><title>Roles & Access</title>' +
+            '<style>body{font-family:Calibri,Arial,sans-serif;padding:16px;color:#0f172a}' +
+            'h1{font-size:18px;margin:0 0 12px}table{width:100%;border-collapse:collapse;font-size:12px}' +
+            'th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}' +
+            '@media print{body{padding:0}}</style></head><body>' +
+            '<h1>Roles & Access</h1><table><thead><tr>' +
+            headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') +
+            '</tr></thead><tbody>' + bodyRows.join('') + '</tbody></table></body></html>'
+        );
+        win.document.close(); win.focus();
+        setTimeout(function () { win.print(); }, 250);
+    }
+    $(function () {
+        $('#roleSettingsBtn').on('click', function (e) { e.preventDefault(); e.stopPropagation(); toggleSettingsMenu(); });
+        $('#roleExportExcel').on('click', function (e) { e.preventDefault(); exportRoleExcel(); });
+        $('#rolePrintBtn').on('click', function (e) { e.preventDefault(); printRoleList(); });
+        $(document).on('click', function (e) {
+            var w = document.getElementById('roleSettingsMenu');
+            if (w && !w.contains(e.target)) closeSettingsMenu();
+        });
+    });
+})();
 </script>
 <?php
 require_once __DIR__ . '/../includes/footer.php'; ?>

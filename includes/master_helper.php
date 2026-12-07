@@ -198,6 +198,80 @@ function ensureInquiryPipelineDefaults($conn = null): void
 }
 
 /**
+ * Seed Transport By / Transporter Detail defaults if empty.
+ */
+function ensureTransportMasterDefaults($conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (dbTableExists($conn, 'master_transport_by')) {
+        $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_transport_by');
+        $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+        if ($has === 0) {
+            $defaults = [
+                ['By Road', 1],
+                ['By Rail', 2],
+                ['By Air', 3],
+                ['Courier', 4],
+                ['Self', 5],
+            ];
+            foreach ($defaults as [$name, $sort]) {
+                $nameEsc = $conn->real_escape_string($name);
+                $conn->query(
+                    "INSERT INTO master_transport_by (name, sort_order, status)
+                     VALUES ('{$nameEsc}', " . (int) $sort . ", 'active')"
+                );
+            }
+        }
+    }
+    if (dbTableExists($conn, 'master_transporter_details')) {
+        $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_transporter_details');
+        $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+        if ($has === 0) {
+            $nameEsc = $conn->real_escape_string('Own Transport');
+            $conn->query(
+                "INSERT INTO master_transporter_details (name, sort_order, status)
+                 VALUES ('{$nameEsc}', 1, 'active')"
+            );
+        }
+    }
+}
+
+/**
+ * Seed one default Terms & Conditions template if the table is empty.
+ */
+function ensureTermsConditionsDefaults($conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (!dbTableExists($conn, 'master_terms_conditions')) {
+        return;
+    }
+    $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_terms_conditions');
+    $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+    if ($has > 0) {
+        return;
+    }
+    $name = 'Standard Terms & Conditions';
+    $content = '<ol>'
+        . '<li>Payment: 50% advance with order confirmation and balance before dispatch.</li>'
+        . '<li>Delivery: As per agreed schedule from the date of advance receipt.</li>'
+        . '<li>Prices: Quoted prices are exclusive of GST unless stated otherwise.</li>'
+        . '<li>Warranty: As per manufacturer / company policy for the supplied products.</li>'
+        . '<li>Cancellation: Orders once confirmed cannot be cancelled without written approval.</li>'
+        . '<li>Jurisdiction: All disputes are subject to local jurisdiction only.</li>'
+        . '</ol>';
+    $nameEsc = $conn->real_escape_string($name);
+    $contentEsc = $conn->real_escape_string($content);
+    $conn->query(
+        "INSERT INTO master_terms_conditions (name, content, sort_order, status)
+         VALUES ('{$nameEsc}', '{$contentEsc}', 1, 'active')"
+    );
+}
+
+/**
  * Seed default Follow-Up Reasons once if the table is completely empty.
  */
 function ensureFollowUpReasonDefaults($conn = null)
@@ -332,7 +406,9 @@ function resolveMasterTableName($keyOrTable)
         'departments' => 1, 'designations' => 1, 'countries' => 1, 'states' => 1,
         'cities' => 1, 'areas' => 1, 'inquiry_statuses' => 1, 'follow_up_statuses' => 1,
         'follow_up_reasons' => 1, 'follow_up_through' => 1,
-        'inquiry_sources' => 1, 'customer_types' => 1, 'product_categories' => 1,
+        'inquiry_sources' => 1, 'customer_types' => 1,
+        'terms_conditions' => 1, 'transport_by' => 1, 'transporter_details' => 1,
+        'product_categories' => 1,
         'product_subcategories' => 1, 'products' => 1, 'product_variants' => 1,
     ];
     if (isset($bare[$keyOrTable])) {
@@ -551,6 +627,11 @@ function collectMasterPostData(array $config, array $post)
                 $raw = end($arr);
             }
             $data[$name] = ((string) $raw === '1' || (int) $raw === 1) ? 1 : 0;
+        } elseif ($type === 'ckeditor') {
+            if (!function_exists('sanitizeQuotationHtml')) {
+                require_once __DIR__ . '/quotation_helper.php';
+            }
+            $data[$name] = sanitizeQuotationHtml((string) $raw);
         } elseif ($type === 'number' || ($type === 'select' && $isFk) || (!empty($field['bind']) && $field['bind'] === 'int')) {
             if ($raw === '' || $raw === null) {
                 $data[$name] = isset($field['default']) ? (int) $field['default'] : 0;
@@ -576,6 +657,13 @@ function validateMasterData(array $config, array $data)
     foreach ($config['fields'] as $field) {
         if (!empty($field['required'])) {
             $v = $data[$field['name']] ?? '';
+            if (($field['type'] ?? '') === 'ckeditor') {
+                $plain = trim(html_entity_decode(strip_tags((string) $v), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($plain === '') {
+                    return $field['label'] . ' is required.';
+                }
+                continue;
+            }
             if ($v === '' || $v === null || $v === 0 || $v === '0') {
                 return $field['label'] . ' is required.';
             }
@@ -688,6 +776,17 @@ function saveMasterRow(array $config, array $data, $id = 0)
     ensureMasterTables($conn);
 
     $table = preg_replace('/[^a-z0-9_]/', '', $config['table']);
+    if ($table === 'master_products' && array_key_exists('product_tax_id', $data)) {
+        $taxId = (int) $data['product_tax_id'];
+        $taxRate = 0.0;
+        if ($taxId > 0) {
+            $tRes = $conn->query("SELECT rate FROM master_product_tax WHERE id = {$taxId} AND status = 'active' LIMIT 1");
+            if ($tRes && ($tRow = $tRes->fetch_assoc())) {
+                $taxRate = (float) ($tRow['rate'] ?? 0);
+            }
+        }
+        $data['gst_rate'] = $taxRate;
+    }
     $cols = array_keys($data);
     $id = (int) $id;
 
@@ -749,6 +848,88 @@ function saveMasterRow(array $config, array $data, $id = 0)
         enforceSingleStatusDefault($table, $newId);
     }
     return ['ok' => $ok, 'id' => $newId, 'error' => $error];
+}
+
+/**
+ * Save inline Product Variants grid rows submitted from the Product add/edit form.
+ */
+function saveProductVariantsGrid($conn, $productId, array $post)
+{
+    $productId = (int) $productId;
+    if ($productId <= 0 || !dbTableExists($conn, 'master_product_variants')) {
+        return;
+    }
+    $ids    = is_array($post['variant_id'] ?? null) ? $post['variant_id'] : [];
+    $names  = is_array($post['variant_name'] ?? null) ? $post['variant_name'] : [];
+    $codes  = is_array($post['variant_code'] ?? null) ? $post['variant_code'] : [];
+    $prices = is_array($post['variant_price'] ?? null) ? $post['variant_price'] : [];
+    $sorts  = is_array($post['variant_sort'] ?? null) ? $post['variant_sort'] : [];
+
+    $uid = auditUserId();
+    $keptIds = [];
+    $rowsToSave = [];
+
+    foreach ($names as $i => $rawName) {
+        $name = trim((string) $rawName);
+        if ($name === '') {
+            continue;
+        }
+        $vid   = isset($ids[$i]) ? (int) $ids[$i] : 0;
+        $code  = isset($codes[$i]) ? trim((string) $codes[$i]) : '';
+        $price = isset($prices[$i]) ? (float) $prices[$i] : 0.0;
+        if ($price < 0) {
+            $price = 0.0;
+        }
+        $sort = isset($sorts[$i]) ? (int) $sorts[$i] : ($i + 1);
+        if ($vid > 0) {
+            $keptIds[] = $vid;
+        }
+        $rowsToSave[] = [
+            'id'    => $vid,
+            'name'  => $name,
+            'code'  => $code,
+            'price' => $price,
+            'sort'  => $sort,
+        ];
+    }
+
+    // Soft-delete removed variants
+    if ($keptIds !== []) {
+        $inList = implode(',', array_map('intval', $keptIds));
+        $conn->query(
+            "UPDATE master_product_variants
+             SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $uid . "
+             WHERE product_id = {$productId} AND status = 'active' AND id NOT IN ({$inList})"
+        );
+    } else {
+        $conn->query(
+            "UPDATE master_product_variants
+             SET status = 'inactive', deleted_at = NOW(), deleted_by = " . (int) $uid . "
+             WHERE product_id = {$productId} AND status = 'active'"
+        );
+    }
+
+    foreach ($rowsToSave as $r) {
+        $nameEsc = $conn->real_escape_string($r['name']);
+        $codeEsc = $conn->real_escape_string($r['code']);
+        $priceSql = number_format((float) $r['price'], 2, '.', '');
+        $sortSql = (int) $r['sort'];
+        if ($r['id'] > 0) {
+            $conn->query(
+                "UPDATE master_product_variants
+                 SET name = '{$nameEsc}', code = '{$codeEsc}', price = {$priceSql},
+                     sort_order = {$sortSql}, status = 'active', deleted_at = NULL, deleted_by = 0,
+                     updated_by = " . (int) $uid . "
+                 WHERE id = " . (int) $r['id'] . " AND product_id = {$productId}"
+            );
+        } else {
+            $conn->query(
+                "INSERT INTO master_product_variants
+                 (product_id, name, code, price, sort_order, status, created_by, updated_by)
+                 VALUES ({$productId}, '{$nameEsc}', '{$codeEsc}', {$priceSql}, {$sortSql}, 'active', " . (int) $uid . ", " . (int) $uid . ")"
+            );
+        }
+    }
 }
 
 function isMasterDateTimeField(array $config, $fieldName)

@@ -168,6 +168,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <i class="fa-solid fa-lock"></i>
                     <input type="password" id="password" name="password" placeholder="Enter password" required
                            autocomplete="current-password">
+                    <button type="button" class="login-pwd-toggle" id="loginPwdToggle"
+                            title="Show password" aria-label="Show password" aria-pressed="false">
+                        <i class="fa-solid fa-eye"></i>
+                    </button>
                 </div>
             </div>
 

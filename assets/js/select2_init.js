@@ -59,7 +59,8 @@
         var hasBlank = $el.find('option[value=""]').length > 0;
         var inLength = $el.closest('.dataTables_length').length > 0;
         var isMulti = !!$el.prop('multiple');
-        $el.select2({
+        var allowTags = $el.hasClass('js-quo-tags') || $el.hasClass('js-select2-tags');
+        var opts = {
             width: inLength ? 'style' : '100%',
             placeholder: placeholderOf($el) || (isMulti ? 'Select…' : 'Search & select'),
             allowClear: hasBlank && !isMulti,
@@ -70,7 +71,18 @@
                 noResults: function () { return 'No matching option'; },
                 searching: function () { return 'Searching…'; }
             }
-        });
+        };
+        // Allow typing a custom value (used on Quotation transport fields)
+        if (allowTags && !isMulti) {
+            opts.tags = true;
+            opts.createTag = function (params) {
+                var term = $.trim(params.term || '');
+                if (term === '') return null;
+                return { id: term, text: term, newTag: true };
+            };
+            opts.language.noResults = function () { return 'Type to add new…'; };
+        }
+        $el.select2(opts);
     }
 
     function initAllSelects(root) {

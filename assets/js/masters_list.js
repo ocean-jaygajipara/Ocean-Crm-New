@@ -223,6 +223,158 @@
         table.ajax.reload();
     });
 
+    // Filter toggle
+    function setFilterVisible(show) {
+        var card = document.getElementById('masterFilterCard');
+        var btn = document.getElementById('masterFilterToggle');
+        if (!card || !btn) return;
+        if (show) {
+            card.removeAttribute('hidden');
+            btn.classList.add('is-active');
+            btn.setAttribute('aria-expanded', 'true');
+        } else {
+            card.setAttribute('hidden', 'hidden');
+            btn.classList.remove('is-active');
+            btn.setAttribute('aria-expanded', 'false');
+        }
+    }
+    setFilterVisible(false);
+    jQuery('#masterFilterToggle').on('click', function () {
+        var card = document.getElementById('masterFilterCard');
+        setFilterVisible(!(card && !card.hasAttribute('hidden')));
+    });
+
+    // Settings menu (gear)
+    function closeSettingsMenu() {
+        var wrap = document.getElementById('masterSettingsMenu');
+        if (!wrap) return;
+        var menu = wrap.querySelector('.crm-tool-menu');
+        var btn = document.getElementById('masterSettingsBtn');
+        if (menu) menu.setAttribute('hidden', 'hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        wrap.classList.remove('is-open');
+    }
+    function toggleSettingsMenu() {
+        var wrap = document.getElementById('masterSettingsMenu');
+        if (!wrap) return;
+        var menu = wrap.querySelector('.crm-tool-menu');
+        var btn = document.getElementById('masterSettingsBtn');
+        if (!menu || !btn) return;
+        if (!menu.hasAttribute('hidden')) {
+            closeSettingsMenu();
+        } else {
+            menu.removeAttribute('hidden');
+            btn.setAttribute('aria-expanded', 'true');
+            wrap.classList.add('is-open');
+        }
+    }
+
+    function cellPlainText(html) {
+        var tmp = document.createElement('div');
+        tmp.innerHTML = html == null ? '' : String(html);
+        return String(tmp.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function exportMasterExcel() {
+        closeSettingsMenu();
+        var colKeys = window.MASTER_COL_KEYS || [];
+        var thEls = jQuery('#mastersTable thead th');
+        var headers = [];
+        var dataCols = [];
+        for (var ci = 0; ci < thEls.length; ci++) {
+            var key = colKeys[ci] || '';
+            if (key === 'action') continue;
+            headers.push(jQuery(thEls[ci]).text().trim());
+            dataCols.push(ci);
+        }
+        var rows = [];
+        table.rows({ search: 'applied' }).every(function (rowIdx) {
+            var d = this.data() || [];
+            var line = [];
+            for (var i = 0; i < dataCols.length; i++) {
+                line.push(cellPlainText(d[dataCols[i]]));
+            }
+            line[0] = String(rowIdx + 1);
+            rows.push(line);
+        });
+        function csvEscape(v) {
+            var s = String(v == null ? '' : v);
+            if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+            return s;
+        }
+        var lines = [headers.map(csvEscape).join(',')];
+        rows.forEach(function (r) { lines.push(r.map(csvEscape).join(',')); });
+        var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var a = document.createElement('a');
+        var d = new Date();
+        a.href = URL.createObjectURL(blob);
+        a.download = (label || 'master').toLowerCase().replace(/\s+/g, '-') + '-export-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+        if (window.toastr) toastr.success('Excel export downloaded.');
+    }
+
+    function printMasterList() {
+        closeSettingsMenu();
+        var colKeys = window.MASTER_COL_KEYS || [];
+        var thEls = jQuery('#mastersTable thead th');
+        var headers = [];
+        var dataCols = [];
+        for (var ci = 0; ci < thEls.length; ci++) {
+            var key = colKeys[ci] || '';
+            if (key === 'action') continue;
+            headers.push(jQuery(thEls[ci]).text().trim());
+            dataCols.push(ci);
+        }
+        var bodyRows = [];
+        table.rows({ search: 'applied' }).every(function (rowIdx) {
+            var d = this.data() || [];
+            var tds = '';
+            for (var i = 0; i < dataCols.length; i++) {
+                var txt = i === 0 ? String(rowIdx + 1) : cellPlainText(d[dataCols[i]]);
+                tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
+            }
+            bodyRows.push('<tr>' + tds + '</tr>');
+        });
+        var win = window.open('', '_blank');
+        if (!win) {
+            if (window.toastr) toastr.error('Please allow pop-ups to print.');
+            return;
+        }
+        win.document.write(
+            '<!DOCTYPE html><html><head><title>' + (label || 'Master') + ' List</title>' +
+            '<style>body{font-family:Calibri,Arial,sans-serif;padding:16px;color:#0f172a}' +
+            'h1{font-size:18px;margin:0 0 12px}' +
+            'table{width:100%;border-collapse:collapse;font-size:12px}' +
+            'th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}' +
+            'th{background:#f1f5f9}' +
+            '@media print{body{padding:0}}</style></head><body>' +
+            '<h1>' + jQuery('<div/>').text(label || 'Master').html() + ' List</h1>' +
+            '<table><thead><tr>' +
+            headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') +
+            '</tr></thead><tbody>' + bodyRows.join('') + '</tbody></table>' +
+            '</body></html>'
+        );
+        win.document.close();
+        win.focus();
+        setTimeout(function () { win.print(); }, 250);
+    }
+
+    jQuery('#masterSettingsBtn').on('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSettingsMenu();
+    });
+    jQuery('#masterExportExcel').on('click', function (e) {
+        e.preventDefault();
+        exportMasterExcel();
+    });
+    jQuery('#masterPrintBtn').on('click', function (e) {
+        e.preventDefault();
+        printMasterList();
+    });
+
     // Enter on search also applies
     jQuery('#flt_q').on('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -270,6 +422,11 @@
     }
 
     document.addEventListener('click', function (e) {
+        var settingsWrap = document.getElementById('masterSettingsMenu');
+        if (settingsWrap && !settingsWrap.contains(e.target)) {
+            closeSettingsMenu();
+        }
+
         var delBtn = e.target.closest('#mastersTable .btn-delete[data-ajax="1"]');
         if (delBtn) {
             e.preventDefault();

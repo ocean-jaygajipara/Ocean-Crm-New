@@ -413,7 +413,7 @@ $assignUsers = getInquiryUserOptions();
                 <select id="fuRespAction" name="follow_up_action" class="form-control">
                     <option value="">Follow-up Action</option>
                     <option value="Next Follow-up">Next Follow-up</option>
-                    <option value="Close">Close</option>
+                    <option value="End Follow up">End Follow up</option>
                 </select>
             </div>
             <div class="form-group" id="fuRespStatusWrap" hidden>

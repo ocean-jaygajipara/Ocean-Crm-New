@@ -79,7 +79,7 @@ function syncSessionAccessFromDb()
     }
     $conn = getDBConnection();
     $res = $conn->query(
-        'SELECT id, role_id, employee_id, department_id FROM users WHERE id = ' . (int) $uid . " AND status = 'active' LIMIT 1"
+        'SELECT id, role_id, employee_id, department_id, full_name, phone FROM users WHERE id = ' . (int) $uid . " AND status = 'active' LIMIT 1"
     );
     $user = ($res && ($row = $res->fetch_assoc())) ? $row : null;
     if (!$user) {
@@ -96,6 +96,8 @@ function syncSessionAccessFromDb()
     $_SESSION['employee_id'] = $empId;
     $_SESSION['department_id'] = $user['department_id'] ?? null;
     $_SESSION['role'] = deriveUserType($user);
+    $_SESSION['full_name'] = (string) ($user['full_name'] ?? $_SESSION['full_name'] ?? 'User');
+    $_SESSION['phone'] = (string) ($user['phone'] ?? '');
 
     $roleName = '';
     $roleCode = '';

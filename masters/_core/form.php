@@ -18,10 +18,21 @@ if ($id > 0) {
     requireAccess('masters', 'add');
 }
 
+$hasCkEditor = false;
+foreach ($master['fields'] as $f) {
+    if (($f['type'] ?? '') === 'ckeditor') {
+        $hasCkEditor = true;
+        break;
+    }
+}
+
 $pageTitle = ($row ? 'Edit ' : 'Add ') . $master['singular'];
 $extraCss = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css',
 ];
+if ($hasCkEditor) {
+    $extraCss[] = 'https://cdn.jsdelivr.net/npm/ckeditor5@49.2.0/dist/browser/ckeditor5.css';
+}
 $useSidebar = true;
 $sidebarMode = 'masters';
 $sidebarActive = $master['key'];
@@ -34,6 +45,9 @@ if (!function_exists('masterFieldValue')) {
         $name = $field['name'];
         if ($row && array_key_exists($name, $row) && $row[$name] !== null) {
             return $row[$name];
+        }
+        if (!$row && isset($_GET[$name]) && $_GET[$name] !== '') {
+            return $_GET[$name];
         }
         return $field['default'] ?? '';
     }
@@ -68,9 +82,17 @@ if (!function_exists('masterFieldValue')) {
                 <div class="form-grid form-grid-3">
                     <?php foreach ($master['fields'] as $field): ?>
                         <?php
+                        $val = masterFieldValue($row, $field);
+                        if (($field['type'] ?? '') === 'hidden'):
+                        ?>
+                            <input type="hidden"
+                                   id="fld_<?php echo htmlspecialchars($field['name']); ?>"
+                                   name="<?php echo htmlspecialchars($field['name']); ?>"
+                                   value="<?php echo htmlspecialchars((string) $val); ?>">
+                        <?php continue; endif; ?>
+                        <?php
                         $span = (int) ($field['span'] ?? 1);
                         $spanClass = $span === 3 ? 'full' : ($span === 2 ? 'span-2' : '');
-                        $val = masterFieldValue($row, $field);
                         $req = !empty($field['required']) ? 'required' : '';
                         ?>
                         <div class="form-group <?php echo $spanClass; ?>">
@@ -82,6 +104,16 @@ if (!function_exists('masterFieldValue')) {
                             <?php if ($field['type'] === 'textarea'): ?>
                                 <textarea name="<?php echo htmlspecialchars($field['name']); ?>"
                                           class="form-control" rows="3" <?php echo $req; ?>><?php echo htmlspecialchars((string) $val); ?></textarea>
+
+                            <?php elseif ($field['type'] === 'ckeditor'): ?>
+                                <textarea id="fld_<?php echo htmlspecialchars($field['name']); ?>"
+                                          name="<?php echo htmlspecialchars($field['name']); ?>"
+                                          class="form-control js-ckeditor"
+                                          rows="8"
+                                          data-required="<?php echo !empty($field['required']) ? '1' : '0'; ?>"
+                                          placeholder="<?php echo htmlspecialchars($field['label']); ?>"><?php
+                                    echo str_ireplace('</textarea>', '&lt;/textarea&gt;', (string) $val);
+                                ?></textarea>
 
                             <?php elseif ($field['type'] === 'select'): ?>
                                 <?php
@@ -157,6 +189,79 @@ if (!function_exists('masterFieldValue')) {
                 </div>
             </div>
 
+            <?php if ($master['key'] === 'products'):
+                $productVariants = [];
+                if ($id > 0) {
+                    $connProdVar = getDBConnection();
+                    $pvRes = $connProdVar->query(
+                        "SELECT id, name, code, price, sort_order
+                         FROM master_product_variants
+                         WHERE product_id = " . (int) $id . " AND status = 'active'
+                         ORDER BY sort_order ASC, id ASC"
+                    );
+                    if ($pvRes) {
+                        $productVariants = $pvRes->fetch_all(MYSQLI_ASSOC);
+                    }
+                }
+            ?>
+            <div class="form-section" style="margin-top:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+                    <h3 style="margin:0;"><i class="fa-solid fa-cubes"></i> Product Variants</h3>
+                    <button type="button" class="btn-secondary btn-sm" id="prodAddVariantBtn">
+                        <i class="fa-solid fa-plus"></i> Add Variant
+                    </button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table prod-variants-grid" id="prodVariantsGrid">
+                        <thead>
+                            <tr>
+                                <th style="min-width:200px;">Variant Name</th>
+                                <th style="min-width:140px;">Code</th>
+                                <th style="width:150px;">Price (₹)</th>
+                                <th style="width:100px;">Sort</th>
+                                <th style="width:68px;text-align:center;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="prodVariantsBody">
+                            <tr id="prodVariantsEmptyRow" <?php echo !empty($productVariants) ? 'hidden' : ''; ?>>
+                                <td colspan="5" style="text-align:center;color:#64748b;padding:14px;">
+                                    No variants added yet. Click <strong>Add Variant</strong> to add one.
+                                </td>
+                            </tr>
+                            <?php foreach ($productVariants as $pv): ?>
+                            <tr class="prod-var-row">
+                                <td>
+                                    <input type="hidden" name="variant_id[]" value="<?php echo (int) $pv['id']; ?>">
+                                    <input type="text" name="variant_name[]" class="form-control" maxlength="150"
+                                           placeholder="e.g. 100 MM, 500ml"
+                                           value="<?php echo htmlspecialchars((string) ($pv['name'] ?? '')); ?>">
+                                </td>
+                                <td>
+                                    <input type="text" name="variant_code[]" class="form-control" maxlength="40"
+                                           placeholder="e.g. VAR-001"
+                                           value="<?php echo htmlspecialchars((string) ($pv['code'] ?? '')); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01"
+                                           value="<?php echo htmlspecialchars(number_format((float) ($pv['price'] ?? 0), 2, '.', '')); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_sort[]" class="form-control" step="1"
+                                           value="<?php echo (int) ($pv['sort_order'] ?? 0); ?>">
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <?php endif; ?>
+
             <div class="sticky-actions form-actions">
                 <button type="submit" class="btn-primary" id="masterAjaxSubmit">
                     <i class="fa-solid fa-floppy-disk"></i>
@@ -183,14 +288,115 @@ foreach ($master['fields'] as $field) {
         $formSelected[$fname] = (int) masterFieldValue($row, $field);
     }
 }
+$productTaxRates = [];
+if ($master['key'] === 'products') {
+    foreach (getActiveMasterRows('product_tax', 'sort_order ASC, id ASC') as $pt) {
+        $productTaxRates[(string) (int) $pt['id']] = (float) ($pt['rate'] ?? 0);
+    }
+}
 ?>
 <script>
 window.MASTER_FORM_CASCADE = <?php echo json_encode($formCascade); ?>;
 window.MASTER_FORM_SELECTED = <?php echo json_encode($formSelected); ?>;
+window.PRODUCT_TAX_RATES = <?php echo json_encode($productTaxRates); ?>;
+document.addEventListener('DOMContentLoaded', function () {
+    var taxSel = document.getElementById('fld_product_tax_id');
+    var gstInp = document.getElementById('fld_gst_rate');
+    if (!taxSel || !gstInp) return;
+    function syncGstRate() {
+        var tid = String(taxSel.value || '');
+        var rates = window.PRODUCT_TAX_RATES || {};
+        gstInp.value = Object.prototype.hasOwnProperty.call(rates, tid) ? String(rates[tid]) : '0';
+    }
+    if (window.jQuery) {
+        jQuery(taxSel).on('change', syncGstRate);
+    } else {
+        taxSel.addEventListener('change', syncGstRate);
+    }
+    syncGstRate();
+});
 </script>
+<?php if ($master['key'] === 'products'): ?>
+<template id="prodVariantRowTpl">
+    <tr class="prod-var-row">
+        <td>
+            <input type="hidden" name="variant_id[]" value="0">
+            <input type="text" name="variant_name[]" class="form-control" maxlength="150" placeholder="e.g. 100 MM, 500ml" value="">
+        </td>
+        <td>
+            <input type="text" name="variant_code[]" class="form-control" maxlength="40" placeholder="e.g. VAR-001" value="">
+        </td>
+        <td>
+            <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01" value="0.00">
+        </td>
+        <td>
+            <input type="number" name="variant_sort[]" class="form-control" step="1" value="1">
+        </td>
+        <td class="text-center">
+            <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
+                <i class="fa-solid fa-trash"></i>
+            </button>
+        </td>
+    </tr>
+</template>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var addBtn = document.getElementById('prodAddVariantBtn');
+    var body = document.getElementById('prodVariantsBody');
+    var tpl = document.getElementById('prodVariantRowTpl');
+    var emptyRow = document.getElementById('prodVariantsEmptyRow');
+    if (!body || !tpl) return;
+
+    function syncEmpty() {
+        if (!emptyRow) return;
+        emptyRow.hidden = body.querySelectorAll('.prod-var-row').length > 0;
+    }
+
+    if (addBtn) {
+        addBtn.addEventListener('click', function () {
+            var count = body.querySelectorAll('.prod-var-row').length + 1;
+            body.insertAdjacentHTML('beforeend', tpl.innerHTML);
+            var rows = body.querySelectorAll('.prod-var-row');
+            var last = rows[rows.length - 1];
+            if (last) {
+                var sortInp = last.querySelector('input[name="variant_sort[]"]');
+                if (sortInp) sortInp.value = String(count);
+                var nameInp = last.querySelector('input[name="variant_name[]"]');
+                if (nameInp) nameInp.focus();
+            }
+            syncEmpty();
+        });
+    }
+
+    body.addEventListener('click', function (e) {
+        var btn = e.target.closest('.prod-var-remove');
+        if (!btn) return;
+        var row = btn.closest('.prod-var-row');
+        if (row) {
+            row.remove();
+            syncEmpty();
+        }
+    });
+});
+</script>
+<?php endif; ?>
 <?php
 $extraJs = [
     'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
-    'assets/js/masters_form.js',
 ];
+if ($hasCkEditor) {
+    $extraJs[] = 'https://cdn.jsdelivr.net/npm/ckeditor5@49.2.0/dist/browser/ckeditor5.umd.js';
+}
+$extraJs[] = 'assets/js/masters_form.js';
+?>
+<style>
+.master-form .ck-editor { width: 100%; }
+.master-form .ck-editor__editable_inline {
+    min-height: 200px;
+    max-height: 480px;
+    overflow-y: auto;
+}
+.master-form .form-group.full .ck-editor { margin-top: 4px; }
+</style>
+<?php
 require_once __DIR__ . '/../../includes/footer.php';

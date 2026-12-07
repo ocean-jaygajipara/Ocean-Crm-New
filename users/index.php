@@ -75,6 +75,19 @@ if (isset($_GET['msg'])) {
                     aria-controls="userFilterCard">
                 <i class="fa-solid fa-filter"></i>
             </button>
+            <div class="crm-tool-dropdown" id="userSettingsMenu">
+                <button type="button" class="crm-tool-btn" id="userSettingsBtn" title="Settings" aria-expanded="false" aria-haspopup="true">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+                <div class="crm-tool-menu" role="menu" hidden>
+                    <button type="button" class="crm-tool-menu-item" id="userExportExcel" role="menuitem">
+                        <i class="fa-solid fa-file-excel"></i> Export Excel
+                    </button>
+                    <button type="button" class="crm-tool-menu-item" id="userPrintBtn" role="menuitem">
+                        <i class="fa-solid fa-print"></i> Print
+                    </button>
+                </div>
+            </div>
             <a href="<?php echo app_url('users/edit.php'); ?>" class="btn-primary">
                 <i class="fa-solid fa-plus"></i> Add Staff User
             </a>

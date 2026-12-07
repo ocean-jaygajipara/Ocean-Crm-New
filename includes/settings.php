@@ -38,6 +38,8 @@ function getCompanySettings()
         'employee_code_mode'   => 'auto',
         'customer_code_prefix' => 'CUST',
         'customer_code_mode'   => 'auto',
+        'quotation_no_prefix'  => 'QT',
+        'quotation_no_mode'    => 'auto',
         'phone_max_length'         => 15,
         'inquiry_attachment_types' => 'jpg,jpeg,png,webp,pdf',
         'header_details'           => '',
@@ -55,6 +57,7 @@ function getCompanySettings()
         "SELECT company_name, company_logo, login_logo, dashboard_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
+                quotation_no_prefix, quotation_no_mode,
                 phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -92,6 +95,11 @@ function getCompanySettings()
         $settings['customer_code_prefix'] = $custPrefix !== '' ? $custPrefix : 'CUST';
         $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
         $settings['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
+        $quoPrefix = strtoupper(trim((string) ($row['quotation_no_prefix'] ?? 'QT')));
+        $quoPrefix = preg_replace('/[^A-Z0-9_-]/', '', $quoPrefix);
+        $settings['quotation_no_prefix'] = $quoPrefix !== '' ? $quoPrefix : 'QT';
+        $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
+        $settings['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
         $phoneMax = (int) ($row['phone_max_length'] ?? 15);
         if ($phoneMax < 5) {
             $phoneMax = 5;
@@ -228,6 +236,32 @@ function getCustomerCodeMode()
 function isCustomerCodeAuto()
 {
     return getCustomerCodeMode() === 'auto';
+}
+
+/**
+ * Quotation no prefix (e.g. QT → QT-2026-0001)
+ */
+function getQuotationNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['quotation_no_prefix'] ?? 'QT')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'QT';
+}
+
+/**
+ * Quotation no mode: auto | manual
+ */
+function getQuotationNoMode()
+{
+    $settings = getCompanySettings();
+    $mode = strtolower(trim((string) ($settings['quotation_no_mode'] ?? 'auto')));
+    return in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+}
+
+function isQuotationNoAuto()
+{
+    return getQuotationNoMode() === 'auto';
 }
 
 /**

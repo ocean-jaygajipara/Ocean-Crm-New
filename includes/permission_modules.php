@@ -17,6 +17,11 @@ function getPermissionModules()
             'label' => 'Customers',
             'icon'  => 'fa-users',
         ],
+        'quotation' => [
+            'key'   => 'quotation',
+            'label' => 'Quotation',
+            'icon'  => 'fa-file-invoice-dollar',
+        ],
         'masters' => [
             'key'   => 'masters',
             'label' => 'Masters',

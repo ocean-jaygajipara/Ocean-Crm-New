@@ -26,6 +26,11 @@ function getAppPermissionModules()
             'label' => 'Customers',
             'icon'  => 'fa-users',
         ],
+        'quotation' => [
+            'key'   => 'quotation',
+            'label' => 'Quotation',
+            'icon'  => 'fa-file-invoice-dollar',
+        ],
         'product_category' => [
             'key'   => 'product_category',
             'label' => 'Product Category',

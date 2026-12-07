@@ -89,6 +89,11 @@ require_once __DIR__ . '/../includes/header.php';
                 <i class="fa-solid fa-user-check"></i> View Customer
             </a>
             <?php endif; ?>
+            <?php if ($isActive && canAccess('quotation', 'add')): ?>
+            <a href="<?php echo app_url('quotation/add.php?inquiry_id=' . $id); ?>" class="btn-secondary">
+                <i class="fa-solid fa-file-invoice-dollar"></i> Create Quotation
+            </a>
+            <?php endif; ?>
             <?php if ($canEdit): ?>
             <a href="<?php echo app_url('inquiry/edit.php?id=' . $id); ?>" class="btn-primary">
                 <i class="fa-solid fa-pen"></i> Edit
@@ -237,7 +242,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="fu-form-row">
                     <div class="fu-form-field">
-                        <label>Date <span class="required">*</span></label>
+                        <label>Date <span class="req">*</span></label>
                         <input type="date" name="follow_up_date" required value="<?php echo date('Y-m-d'); ?>">
                     </div>
                     <div class="fu-form-field">

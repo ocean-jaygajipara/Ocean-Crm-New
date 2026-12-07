@@ -29,6 +29,8 @@ $current = [
     'employee_code_mode'   => 'auto',
     'customer_code_prefix' => 'CUST',
     'customer_code_mode'   => 'auto',
+    'quotation_no_prefix'  => 'QT',
+    'quotation_no_mode'    => 'auto',
     'phone_max_length'         => 15,
     'inquiry_attachment_types' => ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     'header_details'           => '',
@@ -55,6 +57,11 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['customer_code_prefix'] = $custPfx !== '' ? $custPfx : 'CUST';
     $custMode = strtolower(trim((string) ($row['customer_code_mode'] ?? 'auto')));
     $current['customer_code_mode'] = in_array($custMode, ['auto', 'manual'], true) ? $custMode : 'auto';
+    $quoPfx = strtoupper(trim((string) ($row['quotation_no_prefix'] ?? 'QT')));
+    $quoPfx = preg_replace('/[^A-Z0-9_-]/', '', $quoPfx);
+    $current['quotation_no_prefix'] = $quoPfx !== '' ? $quoPfx : 'QT';
+    $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
+    $current['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
     $phoneMax = (int) ($row['phone_max_length'] ?? 15);
     if ($phoneMax < 5) {
         $phoneMax = 5;
@@ -72,6 +79,7 @@ $res = $conn->query(
     "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
             customer_code_prefix, customer_code_mode,
+            quotation_no_prefix, quotation_no_mode,
             phone_max_length, inquiry_attachment_types, header_details, footer_details
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
@@ -180,6 +188,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($customerCodeMode, ['auto', 'manual'], true)) {
         $customerCodeMode = 'auto';
     }
+    $quotationPrefix = strtoupper(trim((string) ($_POST['quotation_no_prefix'] ?? 'QT')));
+    $quotationPrefix = preg_replace('/[^A-Z0-9_-]/', '', $quotationPrefix);
+    if ($quotationPrefix === '') {
+        $quotationPrefix = 'QT';
+    }
+    $quotationMode = strtolower(trim((string) ($_POST['quotation_no_mode'] ?? 'auto')));
+    if (!in_array($quotationMode, ['auto', 'manual'], true)) {
+        $quotationMode = 'auto';
+    }
     $phoneMaxLength = (int) ($_POST['phone_max_length'] ?? 15);
     if ($phoneMaxLength < 5) {
         $phoneMaxLength = 5;
@@ -204,6 +221,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $current['employee_code_mode'] = $employeeCodeMode;
         $current['customer_code_prefix'] = $customerCodePrefix;
         $current['customer_code_mode'] = $customerCodeMode;
+        $current['quotation_no_prefix'] = $quotationPrefix;
+        $current['quotation_no_mode'] = $quotationMode;
         $current['phone_max_length'] = $phoneMaxLength;
         $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
         $current['header_details'] = $headerDetails;
@@ -244,6 +263,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['employee_code_mode'] = $employeeCodeMode;
             $current['customer_code_prefix'] = $customerCodePrefix;
             $current['customer_code_mode'] = $customerCodeMode;
+            $current['quotation_no_prefix'] = $quotationPrefix;
+            $current['quotation_no_mode'] = $quotationMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
@@ -277,6 +298,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      employee_code_mode = '" . $esc($employeeCodeMode) . "',
                      customer_code_prefix = '" . $esc($customerCodePrefix) . "',
                      customer_code_mode = '" . $esc($customerCodeMode) . "',
+                     quotation_no_prefix = '" . $esc($quotationPrefix) . "',
+                     quotation_no_mode = '" . $esc($quotationMode) . "',
                      phone_max_length = " . (int) $phoneMaxLength . ",
                      inquiry_attachment_types = '" . $esc($inquiryAttachmentTypesCsv) . "',
                      header_details = '" . $esc($headerDetails) . "',
@@ -298,6 +321,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['employee_code_mode'] = $employeeCodeMode;
             $current['customer_code_prefix'] = $customerCodePrefix;
             $current['customer_code_mode'] = $customerCodeMode;
+            $current['quotation_no_prefix'] = $quotationPrefix;
+            $current['quotation_no_mode'] = $quotationMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
             $current['header_details'] = $headerDetails;
@@ -313,6 +338,7 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
         "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
+                quotation_no_prefix, quotation_no_mode,
                 phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -359,7 +385,7 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
 
             <form method="POST" enctype="multipart/form-data" class="settings-form">
                 <div class="form-group">
-                    <label for="company_name">Company Name</label>
+                    <label for="company_name">Company Name <span class="req">*</span></label>
                     <input type="text" id="company_name" name="company_name" class="form-control"
                            value="<?php echo htmlspecialchars($current['company_name'] ?? 'Ocean CRM'); ?>" required>
                 </div>
@@ -458,6 +484,35 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                             <small class="form-help">
                                 <strong>Auto Generate</strong> — system creates Customer Code on Customer form.<br>
                                 <strong>Manual</strong> — user enters Customer Code on add/edit form.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="crm-row" style="margin-bottom:8px;">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="quotation_no_prefix">Quotation No Prefix</label>
+                            <input type="text" id="quotation_no_prefix" name="quotation_no_prefix" class="form-control"
+                                   maxlength="20" style="text-transform:uppercase;"
+                                   value="<?php echo htmlspecialchars($current['quotation_no_prefix'] ?? 'QT'); ?>"
+                                   placeholder="QT">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['quotation_no_prefix'] ?? 'QT') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="quotation_no_mode">Quotation No Mode</label>
+                            <select id="quotation_no_mode" name="quotation_no_mode" class="form-control js-select2">
+                                <?php $quoMode = (string) ($current['quotation_no_mode'] ?? 'auto'); ?>
+                                <option value="auto" <?php echo $quoMode === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
+                                <option value="manual" <?php echo $quoMode === 'manual' ? 'selected' : ''; ?>>Manual</option>
+                            </select>
+                            <small class="form-help">
+                                <strong>Auto Generate</strong> — system creates Quotation No.<br>
+                                <strong>Manual</strong> — user enters Quotation No on add/edit form.
                             </small>
                         </div>
                     </div>
@@ -626,6 +681,7 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
                         <small class="form-help">Appears at the bottom of every document PDF.</small>
                     </div>
                 </div>
+
 
                 <div class="form-actions">
                     <button type="submit" class="btn-primary">

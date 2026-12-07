@@ -109,6 +109,10 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['contact_person'] ?? '')); ?></span>
             </div>
             <div class="crm-view-item">
+                <span class="crm-view-label">GSTIN</span>
+                <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['gstin'] ?? '')); ?></span>
+            </div>
+            <div class="crm-view-item">
                 <span class="crm-view-label">Phone</span>
                 <span class="crm-view-value"><?php echo htmlspecialchars(inqViewVal($row['phone'] ?? '')); ?></span>
             </div>
@@ -139,6 +143,14 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="crm-view-item crm-view-item-full">
                 <span class="crm-view-label">Address</span>
                 <span class="crm-view-value"><?php echo nl2br(htmlspecialchars(inqViewVal($row['address'] ?? ''))); ?></span>
+            </div>
+            <div class="crm-view-item">
+                <span class="crm-view-label">Billing Address</span>
+                <span class="crm-view-value"><?php echo nl2br(htmlspecialchars(inqViewVal($row['billing_address'] ?? ''))); ?></span>
+            </div>
+            <div class="crm-view-item">
+                <span class="crm-view-label">Shipping Address</span>
+                <span class="crm-view-value"><?php echo nl2br(htmlspecialchars(inqViewVal($row['shipping_address'] ?? ''))); ?></span>
             </div>
             <?php if (trim((string) ($row['remarks'] ?? '')) !== ''): ?>
             <div class="crm-view-item crm-view-item-full">

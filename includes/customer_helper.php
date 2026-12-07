@@ -133,6 +133,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $customerName = trim((string) ($data['customer_name'] ?? ''));
     $companyName = trim((string) ($data['company_name'] ?? ''));
     $contactPerson = trim((string) ($data['contact_person'] ?? ''));
+    $gstin = strtoupper(trim((string) ($data['gstin'] ?? '')));
     $email = trim((string) ($data['email'] ?? ''));
     $phone = trim((string) ($data['phone'] ?? ''));
     $whatsapp = trim((string) ($data['whatsapp'] ?? ''));
@@ -141,6 +142,8 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
     $cityId = (int) ($data['city_id'] ?? 0);
     $areaId = (int) ($data['area_id'] ?? 0);
     $address = trim((string) ($data['address'] ?? ''));
+    $billingAddress = trim((string) ($data['billing_address'] ?? ''));
+    $shippingAddress = trim((string) ($data['shipping_address'] ?? ''));
     $remarks = trim((string) ($data['remarks'] ?? ''));
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
 
@@ -203,6 +206,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             . ', customer_name=' . $sq($customerName)
             . ', company_name=' . $sq($companyName)
             . ', contact_person=' . $sq($contactPerson)
+            . ', gstin=' . $sq($gstin)
             . ', email=' . $sq($email)
             . ', phone=' . $sq($phone)
             . ', whatsapp=' . $sq($whatsapp)
@@ -211,6 +215,8 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
             . ', city_id=' . (int) $cityId
             . ', area_id=' . (int) $areaId
             . ', address=' . $sq($address)
+            . ', billing_address=' . $sq($billingAddress)
+            . ', shipping_address=' . $sq($shippingAddress)
             . ', remarks=' . $sq($remarks)
             . ', updated_by=' . (int) $updatedBy
             . ' WHERE id=' . (int) $id . " AND status='active'";
@@ -235,8 +241,9 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         return "'" . $conn->real_escape_string((string) $s) . "'";
     };
     $sql = 'INSERT INTO customers
-         (customer_code, customer_type_id, customer_name, company_name, contact_person,
-          email, phone, whatsapp, country_id, state_id, city_id, area_id, address, remarks,
+         (customer_code, customer_type_id, customer_name, company_name, contact_person, gstin,
+          email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
+          billing_address, shipping_address, remarks,
           inquiry_id, created_by, updated_by, status)
          VALUES ('
         . $sq($customerCode) . ','
@@ -244,6 +251,7 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . $sq($customerName) . ','
         . $sq($companyName) . ','
         . $sq($contactPerson) . ','
+        . $sq($gstin) . ','
         . $sq($email) . ','
         . $sq($phone) . ','
         . $sq($whatsapp) . ','
@@ -252,6 +260,8 @@ function saveCustomer(array $data, $id = 0, $userId = 0)
         . (int) $cityId . ','
         . (int) $areaId . ','
         . $sq($address) . ','
+        . $sq($billingAddress) . ','
+        . $sq($shippingAddress) . ','
         . $sq($remarks) . ','
         . (int) $inquiryId . ','
         . (int) $createdBy . ','

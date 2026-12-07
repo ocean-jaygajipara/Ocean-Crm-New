@@ -74,32 +74,61 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                    class="sidebar-link <?php echo $sidebarActive === 'dashboard' ? 'active' : ''; ?>">
                     <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
                 </a>
-                <?php if (isAdmin() || canAccess('inquiry', 'view')): ?>
-                <a href="<?php echo app_url('inquiry/index.php'); ?>"
-                   class="sidebar-link <?php echo $sidebarActive === 'inquiry' ? 'active' : ''; ?>">
-                    <i class="fa-solid fa-clipboard-question"></i><span>Inquiry</span>
-                </a>
-                <?php endif; ?>
-                <?php if (isAdmin() || canAccess('inquiry', 'view')): ?>
-                <a href="<?php echo app_url('inquiry/followups.php'); ?>"
-                   class="sidebar-link <?php echo $sidebarActive === 'followups' ? 'active' : ''; ?>">
-                    <i class="fa-solid fa-clock-rotate-left"></i><span>Follow-Ups</span>
-                </a>
-                <?php endif; ?>
-                <?php if (isAdmin() || canAccess('customers', 'view')): ?>
-                <a href="<?php echo app_url('customers/index.php'); ?>"
-                   class="sidebar-link <?php echo $sidebarActive === 'customers' ? 'active' : ''; ?>">
-                    <i class="fa-solid fa-users"></i><span>Customers</span>
-                </a>
-                <?php endif; ?>
                 <?php if (isAdmin() || canAccess('masters', 'view')): ?>
                 <a href="<?php echo app_url('masters/index.php'); ?>"
-                   class="sidebar-link <?php echo in_array($sidebarActive, ['hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas', 'inquiry_statuses', 'follow_up_statuses', 'follow_up_reasons', 'inquiry_sources', 'customer_types', 'product_categories', 'product_subcategories', 'products', 'product_variants'], true) ? 'active' : ''; ?>">
+                   class="sidebar-link <?php echo in_array($sidebarActive, ['hub', 'departments', 'designations', 'countries', 'states', 'cities', 'areas', 'inquiry_statuses', 'follow_up_statuses', 'follow_up_reasons', 'inquiry_sources', 'customer_types', 'terms_conditions', 'transport_by', 'transporter_details', 'product_tax', 'product_categories', 'product_subcategories', 'products', 'product_variants'], true) ? 'active' : ''; ?>">
                     <i class="fa-solid fa-database"></i><span>Masters</span>
                 </a>
                 <?php endif; ?>
             </nav>
         </div>
+
+        <?php
+        $showMarketing = isAdmin() || canAccess('inquiry', 'view');
+        $showCustomers = isAdmin() || canAccess('customers', 'view');
+        $showSalesMgmt = isAdmin() || canAccess('quotation', 'view');
+        ?>
+        <?php if ($showMarketing): ?>
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Marketing</div>
+            <nav class="sidebar-nav">
+                <a href="<?php echo app_url('inquiry/index.php'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'inquiry' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-clipboard-question"></i><span>Inquiry</span>
+                </a>
+                <a href="<?php echo app_url('inquiry/followups.php'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'followups' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-clock-rotate-left"></i><span>Follow-Ups</span>
+                </a>
+            </nav>
+        </div>
+        <?php endif; ?>
+
+        <?php if ($showCustomers): ?>
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Customers</div>
+            <nav class="sidebar-nav">
+                <a href="<?php echo app_url('customers/index.php'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'customers' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-users"></i><span>Customers</span>
+                </a>
+            </nav>
+        </div>
+        <?php endif; ?>
+
+        <?php if ($showSalesMgmt): ?>
+        <div class="sidebar-section">
+            <div class="sidebar-section-title">Sales Management</div>
+            <nav class="sidebar-nav">
+                <a href="<?php echo app_url('quotation/index.php'); ?>"
+                   class="sidebar-link <?php echo $sidebarActive === 'quotation' ? 'active' : ''; ?>">
+                    <i class="fa-solid fa-file-invoice-dollar"></i><span>Quotation</span>
+                </a>
+            </nav>
+        </div>
+        <?php endif; ?>
+
+
 
         <?php if (isAdmin() || canAccess('masters', 'view')): ?>
         <?php
@@ -115,7 +144,8 @@ $sidebarCompanyName = function_exists('getCompanyName') ? getCompanyName() : 'Oc
                    class="sidebar-link <?php echo $sidebarActive === 'hub' ? 'active' : ''; ?>">
                     <i class="fa-solid fa-table-cells-large"></i><span>All Masters</span>
                 </a>
-                <?php foreach ($sidebarMasters as $sm): ?>
+                <?php foreach ($sidebarMasters as $sm): if (!empty($sm['hide_in_sidebar'])) { continue; } ?>
+                <?php if ($sm['key'] === 'product_variants') continue; ?>
                 <a href="<?php echo app_url('masters/' . $sm['folder'] . '/index.php'); ?>"
                    class="sidebar-link <?php echo $sidebarActive === $sm['key'] ? 'active' : ''; ?>">
                     <i class="fa-solid <?php echo htmlspecialchars($sm['icon']); ?>"></i>

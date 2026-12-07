@@ -172,7 +172,7 @@ function productApiList(array $input = [])
     $whereSql = implode(' AND ', $where);
 
     $sql = 'SELECT p.id, p.product_category_id, p.product_subcategory_id,
-                   p.name, p.code, p.unit, p.price, p.description, p.status,
+                   p.name, p.code, p.hsn, p.unit, p.price, p.description, p.status,
                    p.created_at, p.updated_at,
                    c.name AS product_category_name,
                    s.name AS product_subcategory_name
@@ -198,6 +198,7 @@ function productApiList(array $input = [])
                 'product_subcategory_name' => (string) ($row['product_subcategory_name'] ?? ''),
                 'name'                     => (string) ($row['name'] ?? ''),
                 'code'                     => (string) ($row['code'] ?? ''),
+                'hsn'                      => (string) ($row['hsn'] ?? ''),
                 'unit'                     => (string) ($row['unit'] ?? ''),
                 'price'                    => (float) ($row['price'] ?? 0),
                 'description'              => (string) ($row['description'] ?? ''),

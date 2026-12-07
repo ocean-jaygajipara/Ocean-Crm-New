@@ -67,6 +67,7 @@ function ensureSalesPersonDefaultPermissions($conn = null)
     saveRolePermissionMatrix($roleId, 0, [
         'inquiry'   => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 1, 'personal_data' => 1, 'all_data' => 0],
         'customers' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
+        'quotation' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
         'masters'   => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
         'users'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
         'roles'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],

@@ -86,7 +86,23 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
         <a href="<?php echo htmlspecialchars($mastersHubUrl); ?>" class="back-link">
             <i class="fa-solid fa-arrow-left"></i> Back to Masters
         </a>
-        <div class="toolbar-actions">
+        <div class="toolbar-actions crm-list-tools">
+            <button type="button" class="crm-tool-btn" id="masterFilterToggle" title="Filters" aria-expanded="false" aria-controls="masterFilterCard">
+                <i class="fa-solid fa-filter"></i>
+            </button>
+            <div class="crm-tool-dropdown" id="masterSettingsMenu">
+                <button type="button" class="crm-tool-btn" id="masterSettingsBtn" title="Settings" aria-expanded="false" aria-haspopup="true">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+                <div class="crm-tool-menu" role="menu" hidden>
+                    <button type="button" class="crm-tool-menu-item" id="masterExportExcel" role="menuitem">
+                        <i class="fa-solid fa-file-excel"></i> Export Excel
+                    </button>
+                    <button type="button" class="crm-tool-menu-item" id="masterPrintBtn" role="menuitem">
+                        <i class="fa-solid fa-print"></i> Print
+                    </button>
+                </div>
+            </div>
             <?php if (!empty($canMasterAdd)): ?>
             <a href="<?php echo htmlspecialchars($masterAddUrl); ?>" class="btn-primary">
                 <i class="fa-solid fa-plus"></i> Add <?php echo htmlspecialchars($master['singular']); ?>
@@ -107,7 +123,7 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
     </div>
 
     <?php if (!empty($filters)): ?>
-    <div class="data-card data-card-pad crm-filter-card">
+    <div class="data-card data-card-pad crm-filter-card" id="masterFilterCard" hidden>
         <form id="masterFilterForm" class="crm-filter-bar" autocomplete="off">
             <div class="crm-row">
                 <?php foreach ($filters as $f): ?>

@@ -29,6 +29,14 @@ if ($id > 0) {
 }
 
 $data = collectMasterPostData($master, $_POST);
+
+// Auto-fill gst_rate from product_tax_id for products master
+if (!empty($data['product_tax_id'])) {
+    $conn = getDBConnection();
+    $taxRow = $conn->query("SELECT rate FROM master_product_tax WHERE id = " . (int) $data['product_tax_id'])->fetch_assoc();
+    $data['gst_rate'] = $taxRow ? (float) $taxRow['rate'] : 0;
+}
+
 $error = validateMasterData($master, $data);
 
 if ($error !== '') {
@@ -46,6 +54,10 @@ if (!$result['ok']) {
         jsonResponse(['ok' => false, 'message' => $msg], 500);
     }
     die(htmlspecialchars($msg) . ' <a href="javascript:history.back()">Go Back</a>');
+}
+
+if (($master['key'] ?? '') === 'products' && function_exists('saveProductVariantsGrid')) {
+    saveProductVariantsGrid(getDBConnection(), (int) ($result['id'] ?? 0), $_POST);
 }
 
 $msgKey = $id > 0 ? 'updated' : 'added';

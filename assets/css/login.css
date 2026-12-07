@@ -979,6 +979,10 @@ html, body { height: 100%; }
     transition: border-color 0.25s, box-shadow 0.25s, transform 0.2s, background 0.2s;
 }
 
+.login-input-wrap:has(.login-pwd-toggle) input {
+    padding-right: 46px;
+}
+
 .login-input-wrap input::placeholder { color: #94a3b8; }
 
 .login-input-wrap:focus-within input {
@@ -989,6 +993,36 @@ html, body { height: 100%; }
 }
 
 .login-input-wrap:focus-within > i:first-child { color: var(--brand); }
+
+.login-pwd-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s, background 0.2s;
+}
+
+.login-pwd-toggle:hover,
+.login-pwd-toggle:focus-visible {
+    color: var(--brand);
+    background: rgba(224, 138, 10, 0.1);
+    outline: none;
+}
+
+.login-pwd-toggle[aria-pressed="true"] {
+    color: var(--brand);
+}
 
 .login-btn {
     margin-top: 4px;

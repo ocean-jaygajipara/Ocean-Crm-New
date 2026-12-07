@@ -88,6 +88,15 @@ if (!isset($countries) || !is_array($countries)) {
 
         <div class="col-md-4">
             <div class="form-group">
+                <label for="gstin">GSTIN</label>
+                <input type="text" id="gstin" name="gstin" class="form-control" maxlength="30"
+                       style="text-transform:uppercase;" placeholder="e.g. 24ABCDE1234F1Z5"
+                       value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
                 <label for="phone">Phone</label>
                 <input type="text" id="phone" name="phone" class="form-control js-cust-phone"
                        maxlength="<?php echo (int) $phoneMaxLen; ?>" inputmode="tel" autocomplete="tel"
@@ -163,7 +172,41 @@ if (!isset($countries) || !is_array($countries)) {
                           placeholder="Street / landmark / full address"><?php echo htmlspecialchars((string) ($row['address'] ?? '')); ?></textarea>
             </div>
         </div>
+    </div>
 
+    <div class="crm-form-section" style="margin-top:14px;">
+        <h3 class="crm-form-section-title"><i class="fa-solid fa-location-dot"></i> Address Details</h3>
+        <?php
+        $billVal = (string) ($row['billing_address'] ?? '');
+        $shipVal = (string) ($row['shipping_address'] ?? '');
+        $sameAsBilling = ($billVal !== '' && $shipVal === $billVal);
+        ?>
+        <div class="crm-row">
+            <div class="col-md-6">
+                <div class="form-group">
+                    <label for="billing_address">Billing Address</label>
+                    <textarea id="billing_address" name="billing_address" class="form-control autosize" rows="2"
+                              placeholder="Billing address"><?php echo htmlspecialchars($billVal); ?></textarea>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="form-group inq-wa-group">
+                    <div class="inq-wa-label-row">
+                        <label for="shipping_address">Shipping Address</label>
+                        <label class="inq-same-phone-check" for="cust_same_as_billing">
+                            <input type="checkbox" id="cust_same_as_billing" <?php echo $sameAsBilling ? 'checked' : ''; ?>>
+                            <span>Same as Billing Address</span>
+                        </label>
+                    </div>
+                    <textarea id="shipping_address" name="shipping_address" class="form-control autosize" rows="2"
+                              placeholder="Shipping address"
+                              <?php echo $sameAsBilling ? 'readonly' : ''; ?>><?php echo htmlspecialchars($shipVal); ?></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="crm-row">
         <div class="col-md-12">
             <div class="form-group">
                 <label for="remarks">Remarks</label>
@@ -188,4 +231,22 @@ if (!isset($countries) || !is_array($countries)) {
         'area_id' => (int) ($row['area_id'] ?? 0),
     ]); ?>;
     window.CUSTOMER_FORM_ERROR = <?php echo json_encode((string) ($formError ?? '')); ?>;
+    document.addEventListener('DOMContentLoaded', function () {
+        var chk = document.getElementById('cust_same_as_billing');
+        var bill = document.getElementById('billing_address');
+        var ship = document.getElementById('shipping_address');
+        if (!chk || !bill || !ship) return;
+        function syncShip() {
+            if (chk.checked) {
+                ship.value = bill.value;
+                ship.readOnly = true;
+            } else {
+                ship.readOnly = false;
+            }
+        }
+        chk.addEventListener('change', syncShip);
+        bill.addEventListener('input', function () {
+            if (chk.checked) ship.value = bill.value;
+        });
+    });
 </script>

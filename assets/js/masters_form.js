@@ -1,5 +1,5 @@
 /**
- * Masters add/edit — AJAX save + parent/child selects
+ * Masters add/edit — AJAX save + parent/child selects + CKEditor
  */
 (function () {
     var form = document.getElementById('masterAjaxForm');
@@ -9,6 +9,71 @@
     var busy = false;
     var cascade = window.MASTER_FORM_CASCADE || {};
     var selected = window.MASTER_FORM_SELECTED || {};
+    var ckEditors = {};
+
+    function initCkEditors() {
+        var CKE = window.CKEDITOR;
+        if (!CKE || !CKE.ClassicEditor) return;
+
+        var plugins = [
+            CKE.Essentials,
+            CKE.Paragraph,
+            CKE.Bold,
+            CKE.Italic,
+            CKE.Underline,
+            CKE.Strikethrough,
+            CKE.Heading,
+            CKE.Link,
+            CKE.List,
+            CKE.BlockQuote,
+            CKE.Table,
+            CKE.TableToolbar,
+            CKE.Alignment,
+            CKE.Font,
+            CKE.Indent,
+            CKE.IndentBlock,
+            CKE.Undo,
+            CKE.RemoveFormat,
+            CKE.SourceEditing
+        ].filter(Boolean);
+
+        var toolbar = [
+            'undo', 'redo', '|',
+            'heading', '|',
+            'bold', 'italic', 'underline', 'strikethrough', '|',
+            'fontSize', 'fontColor', 'fontBackgroundColor', '|',
+            'alignment', '|',
+            'bulletedList', 'numberedList', 'outdent', 'indent', '|',
+            'link', 'blockQuote', 'insertTable', '|',
+            'removeFormat', 'sourceEditing'
+        ];
+
+        var nodes = form.querySelectorAll('.js-ckeditor');
+        Array.prototype.forEach.call(nodes, function (el) {
+            var id = el.id || ('ck_' + Math.random().toString(36).slice(2));
+            CKE.ClassicEditor.create(el, {
+                licenseKey: 'GPL',
+                plugins: plugins,
+                toolbar: { items: toolbar, shouldNotGroupWhenFull: true },
+                placeholder: el.getAttribute('placeholder') || ''
+            }).then(function (editor) {
+                ckEditors[id] = editor;
+            }).catch(function (err) {
+                console.error('CKEditor init failed', err);
+            });
+        });
+    }
+
+    function syncCkEditors() {
+        Object.keys(ckEditors).forEach(function (key) {
+            var editor = ckEditors[key];
+            if (editor && editor.sourceElement) {
+                editor.sourceElement.value = editor.getData();
+            }
+        });
+    }
+
+    initCkEditors();
 
     function fillChildSelect($el, items, parentVal, parentKey, selectedId) {
         if (!$el.length) return;
@@ -74,6 +139,18 @@
     form.addEventListener('submit', function (e) {
         e.preventDefault();
         if (busy) return;
+
+        syncCkEditors();
+
+        var ckMissing = false;
+        Array.prototype.forEach.call(form.querySelectorAll('.js-ckeditor[data-required="1"]'), function (el) {
+            var plain = (el.value || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim();
+            if (!plain) {
+                ckMissing = true;
+                toast('error', (el.getAttribute('placeholder') || 'Content') + ' is required.');
+            }
+        });
+        if (ckMissing) return;
 
         if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
             return;

@@ -3,8 +3,8 @@
  * ============================================================================
  *  OCEAN CRM — CORE CONFIG
  * ============================================================================
- *  Values from project .env (je pass / DB mukso e use thase)
- *  Site URL path = auto from request
+ *  SITE_MODE = 0 → local | 1 → live
+ *  (no .env / env.php — badlo ahiya j)
  * ============================================================================
  */
 
@@ -13,21 +13,48 @@ if (defined('CRM_CORE_LOADED')) {
 }
 define('CRM_CORE_LOADED', true);
 
-require_once __DIR__ . '/env.php';
+/* --------------------------------------------------------------------------
+ * App + site URLs
+ * -------------------------------------------------------------------------- */
+
+define('APP_NAME', 'Ocean CRM');
+
+define('SITE_LOCAL_URL', 'http://localhost/Ocean Crm New/');
+define('SITE_LIVE_URL', 'https://oceancrm.oceanhub.co.in/');
+
+// 0 = local | 1 = live
+define('SITE_MODE', 0);
+
+@date_default_timezone_set('Asia/Kolkata');
 
 /* --------------------------------------------------------------------------
- * .env → IS_LIVE  (0 = local | 1 = live flag only; DB_* always from .env)
+ * Mode-based SITE_URL + DB
  * -------------------------------------------------------------------------- */
+
+if ((int) SITE_MODE === 0) {
+    define('SITE_URL', SITE_LOCAL_URL);
+
+    define('DB_HOST', 'localhost');
+    define('DB_PORT', '3306');
+    define('DB_USER', 'root');
+    define('DB_PASS', '');
+    define('DB_NAME', 'ocean_crm_new');
+    define('DB_PERSISTENT', true);
+} else {
+    define('SITE_URL', SITE_LIVE_URL);
+
+    define('DB_HOST', 'localhost');
+    define('DB_PORT', '3306');
+    define('DB_USER', 'LIVE_DB_USER');
+    define('DB_PASS', 'LIVE_DB_PASS');
+    define('DB_NAME', 'LIVE_DB_NAME');
+    define('DB_PERSISTENT', true);
+}
+
+/* Backward-compatible flags used across CRM */
 if (!defined('IS_LIVE')) {
-    $isLiveRaw = env('IS_LIVE', '0');
-    define('IS_LIVE', in_array(strtolower((string) $isLiveRaw), ['1', 'true', 'yes', 'on'], true) ? 1 : 0);
+    define('IS_LIVE', (int) SITE_MODE === 1 ? 1 : 0);
 }
-
-$tz = (string) env('APP_TIMEZONE', 'Asia/Kolkata');
-if ($tz !== '') {
-    @date_default_timezone_set($tz);
-}
-
 if (!defined('APP_ENV')) {
     define('APP_ENV', IS_LIVE === 1 ? 'production' : 'local');
 }
@@ -47,23 +74,7 @@ if (!function_exists('isLocalEnv')) {
 }
 
 /* --------------------------------------------------------------------------
- * Database — je .env ma mukso e (DB_HOST / DB_USER / DB_PASS / DB_NAME)
- * -------------------------------------------------------------------------- */
-
-if (!defined('DB_HOST')) {
-    define('DB_HOST', (string) env('DB_HOST', 'localhost'));
-    define('DB_PORT', (string) env('DB_PORT', '3306'));
-    define('DB_USER', (string) env('DB_USER', 'root'));
-    define('DB_PASS', (string) env('DB_PASS', ''));
-    define('DB_NAME', (string) env('DB_NAME', 'ocean_crm_new'));
-    define(
-        'DB_PERSISTENT',
-        in_array(strtolower((string) env('DB_PERSISTENT', '1')), ['1', 'true', 'yes', 'on'], true)
-    );
-}
-
-/* --------------------------------------------------------------------------
- * URL helpers — path from current site request
+ * URL helpers — base path from SITE_URL (fallback: request detect)
  * -------------------------------------------------------------------------- */
 
 if (!function_exists('crmNormalizeAppBase')) {
@@ -151,8 +162,17 @@ if (!function_exists('crmEncodeUrlPath')) {
     }
 }
 
+if (!function_exists('crmBaseFromSiteUrl')) {
+    function crmBaseFromSiteUrl($siteUrl)
+    {
+        $path = (string) (parse_url((string) $siteUrl, PHP_URL_PATH) ?? '');
+        return crmNormalizeAppBase($path);
+    }
+}
+
 if (!defined('APP_BASE')) {
-    define('APP_BASE', crmDetectAppBaseFromRequest());
+    $fromSite = crmBaseFromSiteUrl(SITE_URL);
+    define('APP_BASE', $fromSite !== '' ? $fromSite : crmDetectAppBaseFromRequest());
 }
 
 if (!defined('APP_BASE_URL')) {
@@ -160,17 +180,23 @@ if (!defined('APP_BASE_URL')) {
 }
 
 if (!defined('APP_URL')) {
-    $httpHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
-    if ($httpHost !== '') {
-        $isHttps = (
-            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
-            || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
-        );
-        $scheme = $isHttps ? 'https' : 'http';
-        define('APP_URL', rtrim($scheme . '://' . $httpHost . APP_BASE_URL, '/'));
+    // Prefer configured SITE_URL; fall back to request host + base
+    $configured = rtrim((string) SITE_URL, '/');
+    if ($configured !== '') {
+        define('APP_URL', $configured);
     } else {
-        define('APP_URL', rtrim('http://localhost' . APP_BASE_URL, '/'));
+        $httpHost = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        if ($httpHost !== '') {
+            $isHttps = (
+                (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443)
+                || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+            );
+            $scheme = $isHttps ? 'https' : 'http';
+            define('APP_URL', rtrim($scheme . '://' . $httpHost . APP_BASE_URL, '/'));
+        } else {
+            define('APP_URL', rtrim('http://localhost' . APP_BASE_URL, '/'));
+        }
     }
 }
 

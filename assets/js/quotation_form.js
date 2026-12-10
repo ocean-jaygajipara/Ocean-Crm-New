@@ -248,13 +248,10 @@
         recalcTotal();
 
         $picker.val(null).trigger('change.select2');
-        setTimeout(function () { productAddLock = false; }, 0);
+        setTimeout(function () { productAddLock = false; }, 50);
     }
 
-    // Select2 fires select + change — lock prevents double-add
-    jQuery('#quoProductPicker').on('change', function () {
-        addProductFromPicker(jQuery(this));
-    });
+    // Only select2:select — change also fires and was adding the same product twice
     jQuery(document).on('select2:select', '#quoProductPicker', function () {
         addProductFromPicker(jQuery(this));
     });
@@ -365,7 +362,12 @@
 
     initCkEditors();
 
+    var submitLock = false;
     $form.on('submit', function (e) {
+        if (submitLock) {
+            e.preventDefault();
+            return false;
+        }
         var itemRows = jQuery('#quoItemsBody .quo-item-row');
         if (itemRows.length === 0) {
             e.preventDefault();
@@ -382,5 +384,13 @@
                 editor.sourceElement.value = editor.getData();
             }
         });
+        // One quotation only — block double click / double submit
+        submitLock = true;
+        var $btn = $form.find('button[type="submit"]');
+        $btn.prop('disabled', true);
+        if (!$btn.data('orig-html')) {
+            $btn.data('orig-html', $btn.html());
+        }
+        $btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Saving…');
     });
 })();

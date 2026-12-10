@@ -26,6 +26,11 @@ if (!$row || !canAccessQuotationRecord($row)) {
 
 $isActive = dbIsStatusActive($row['status'] ?? 0);
 $canEdit = $isActive && canAccess('quotation', 'edit');
+require_once __DIR__ . '/../includes/sales_order_helper.php';
+require_once __DIR__ . '/../includes/master_helper.php';
+
+$linkedSalesOrders = getSalesOrdersByQuotation($id);
+$linkedSoId = $linkedSalesOrders !== [] ? (int) ($linkedSalesOrders[0]['id'] ?? 0) : 0;
 $items = getQuotationItems($id);
 $inqNo = '';
 $inqId = (int) ($row['inquiry_id'] ?? 0);
@@ -79,6 +84,11 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="<?php echo app_url('quotation/print.php?id=' . $id); ?>" class="btn-secondary" target="_blank">
                 <i class="fa-solid fa-print"></i> Print
             </a>
+            <?php if ($linkedSoId > 0): ?>
+            <a href="<?php echo app_url('sales_order/view.php?id=' . $linkedSoId); ?>" class="btn-secondary">
+                <i class="fa-solid fa-eye"></i> View Sales Order
+            </a>
+            <?php endif; ?>
             <?php if ($canEdit): ?>
             <a href="<?php echo app_url('quotation/edit.php?id=' . $id); ?>" class="btn-primary">
                 <i class="fa-solid fa-pen"></i> Edit
@@ -100,6 +110,11 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="data-card data-card-pad">
         <?php if (!$isActive): ?>
             <div class="crm-view-banner is-deleted">This quotation is deleted.</div>
+        <?php endif; ?>
+        <?php if ($linkedSalesOrders !== []): ?>
+            <div class="crm-view-banner" style="margin-bottom:14px;">
+                This quotation is kept as history. Sales Order item changes do not update this quotation.
+            </div>
         <?php endif; ?>
         <?php
         $qPhone = trim((string) ($row['phone'] ?? ''));
@@ -126,6 +141,24 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="crm-view-item">
                 <span class="crm-view-label">Date</span>
                 <span class="crm-view-value"><?php echo htmlspecialchars(quoViewDate($row['quotation_date'] ?? '')); ?></span>
+            </div>
+            <div class="crm-view-item">
+                <span class="crm-view-label">Status</span>
+                <span class="crm-view-value">
+                    <?php
+                    if (!function_exists('salesStatusBadgeHtml')) {
+                        require_once __DIR__ . '/../includes/master_helper.php';
+                    }
+                    if (!function_exists('crmStatusBadgeHtml')) {
+                        require_once __DIR__ . '/../includes/inquiry_helper.php';
+                    }
+                    $viewStatusId = (int) ($row['sales_status_id'] ?? 0);
+                    if ($viewStatusId <= 0) {
+                        $viewStatusId = getDefaultSalesStatusId('quotation');
+                    }
+                    echo salesStatusBadgeHtml($viewStatusId, 'quotation');
+                    ?>
+                </span>
             </div>
             <?php if ($inqId > 0 && $inqNo !== ''): ?>
             <div class="crm-view-item">
@@ -191,12 +224,6 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="crm-view-item">
                 <span class="crm-view-label">Transporter Detail</span>
                 <span class="crm-view-value"><?php echo nl2br(htmlspecialchars($qTransporterDetail)); ?></span>
-            </div>
-            <?php endif; ?>
-            <?php if ($termsHtml !== ''): ?>
-            <div class="crm-view-item crm-view-item-wide">
-                <span class="crm-view-label">Terms &amp; Conditions</span>
-                <div class="crm-view-value ck-content quo-html-content"><?php echo $termsHtml; ?></div>
             </div>
             <?php endif; ?>
             <?php if ($remarksHtml !== ''): ?>
@@ -273,6 +300,50 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
     </div>
+
+    <?php if ($linkedSalesOrders !== []): ?>
+    <div class="data-card data-card-pad" style="margin-top:16px;">
+        <h2 class="crm-view-section-title"><i class="fa-solid fa-clock-rotate-left"></i> Sales Order History</h2>
+        <p class="crm-view-empty" style="margin-bottom:12px;">
+            Converted sales orders linked to this quotation. Original quotation items above stay unchanged.
+        </p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Sr.</th>
+                        <th>Sales Order No</th>
+                        <th>Date</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($linkedSalesOrders as $i => $so): ?>
+                    <?php
+                        $soActive = dbIsStatusActive($so['status'] ?? 0);
+                        $soDate = (string) ($so['sales_order_date'] ?? '');
+                        $soDateDisp = ($soDate !== '' && strtotime($soDate)) ? date('d-m-Y', strtotime($soDate)) : '—';
+                    ?>
+                    <tr>
+                        <td class="text-center"><?php echo $i + 1; ?></td>
+                        <td><span class="code-badge"><?php echo htmlspecialchars((string) ($so['sales_order_no'] ?? '')); ?></span></td>
+                        <td><?php echo htmlspecialchars($soDateDisp); ?></td>
+                        <td><span class="crm-badge"><?php echo (int) ($so['item_count'] ?? 0); ?></span></td>
+                        <td><strong><?php echo htmlspecialchars(number_format((float) ($so['grand_total'] ?? 0), 2)); ?></strong></td>
+                        <td><?php echo $soActive ? 'Active' : 'Inactive'; ?></td>
+                        <td>
+                            <a class="crm-link" href="<?php echo app_url('sales_order/view.php?id=' . (int) $so['id']); ?>">View</a>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <?php endif; ?>
 </main>
 <?php
 $extraJs = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js'];

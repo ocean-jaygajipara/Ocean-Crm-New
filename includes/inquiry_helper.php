@@ -1365,7 +1365,7 @@ function crmStatusBadgeHtml($statusIdOrName, array $rows, $emptyLabel = '—')
             if ($hex[0] !== '#') {
                 $hex = '#' . $hex;
             }
-            $style = ' style="background:' . htmlspecialchars($hex) . '22;color:' . htmlspecialchars($hex) . ';"';
+            $style = ' style="background:' . htmlspecialchars($hex) . '1F;color:' . htmlspecialchars($hex) . ';border:1px solid ' . htmlspecialchars($hex) . '55;"';
         }
     }
 

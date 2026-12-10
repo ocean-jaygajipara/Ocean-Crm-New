@@ -18,7 +18,10 @@ $pageTitle = 'Roles & Access';
 $useSidebar = true;
 $sidebarMode = 'workspace';
 $sidebarActive = 'roles';
-$extraCss = ['https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css'];
+$extraCss = [
+    'https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css',
+    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css',
+];
 
 require_once __DIR__ . '/../includes/header.php';
 
@@ -63,10 +66,10 @@ if (isset($_GET['msg'])) {
                     </button>
                 </div>
             </div>
-            <a href="<?php echo app_url('users/index.php'); ?>" class="btn-secondary">
+            <a href="<?php echo app_url('team_person/index.php'); ?>" class="btn-secondary">
                 <i class="fa-solid fa-user-gear"></i> Users
             </a>
-            <a href="<?php echo app_url('roles/edit.php'); ?>" class="btn-primary">
+            <a href="<?php echo app_url('roles/add.php'); ?>" class="btn-primary">
                 <i class="fa-solid fa-plus"></i> Add Role
             </a>
         </div>
@@ -99,7 +102,6 @@ if (isset($_GET['msg'])) {
                         </div>
                     </div>
                     <div class="col-md-3 crm-filter-actions">
-                        <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
                         <a href="<?php echo htmlspecialchars(app_url('roles/index.php')); ?>" class="btn-secondary" id="roleFilterReset">
                             <i class="fa-solid fa-rotate-left"></i> Reset
                         </a>
@@ -108,8 +110,8 @@ if (isset($_GET['msg'])) {
             </form>
         </div>
 
-        <div class="table-wrap">
-            <table class="data-table">
+        <div class="table-wrap crm-dt-wrap">
+            <table class="display data-table crm-dt-table" id="rolesTable" style="width:100%">
                 <thead>
                     <tr>
                         <th>Sr</th>
@@ -121,13 +123,7 @@ if (isset($_GET['msg'])) {
                     </tr>
                 </thead>
                 <tbody>
-                <?php if (empty($rows)): ?>
-                    <tr>
-                        <td colspan="6" class="text-muted" style="text-align:center;padding:28px;">
-                            No roles found for this filter.
-                        </td>
-                    </tr>
-                <?php else: ?>
+                <?php if (!empty($rows)): ?>
                     <?php foreach ($rows as $i => $r): ?>
                         <tr>
                             <td><?php echo $i + 1; ?></td>
@@ -289,6 +285,43 @@ window.CRM_TOAST_MAP = {
         setTimeout(function () { win.print(); }, 250);
     }
     $(function () {
+        if ($.fn && $.fn.DataTable && $('#rolesTable').length) {
+            $('#rolesTable').DataTable({
+                paging: true,
+                pageLength: 25,
+                scrollX: false,
+                order: [],
+                columnDefs: [
+                    { orderable: false, searchable: false, targets: [0, 5] },
+                    { className: 'text-center', targets: [0, 3, 4, 5] },
+                    { width: '44px', targets: 0 },
+                    { width: '90px', targets: 5 }
+                ],
+                language: {
+                    search: '',
+                    searchPlaceholder: 'Search roles...',
+                    lengthMenu: '_MENU_ per page',
+                    info: 'Showing _START_–_END_ of _TOTAL_',
+                    zeroRecords: 'No matching roles found',
+                    emptyTable: 'No roles found',
+                    paginate: {
+                        previous: '<i class="fa-solid fa-chevron-left"></i>',
+                        next: '<i class="fa-solid fa-chevron-right"></i>'
+                    }
+                },
+                dom: '<"crm-dt-toolbar"<"crm-dt-left"l><"crm-dt-right"f>>rt<"crm-dt-footer"<"crm-dt-info"i><"crm-dt-pager"p>>',
+                drawCallback: function () {
+                    var api = this.api();
+                    var info = api.page.info();
+                    api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
+                        cell.innerHTML = '<span class="crm-sr">' + (info.start + i + 1) + '</span>';
+                    });
+                    $(api.table().container()).find('.dataTables_filter input')
+                        .attr('placeholder', 'Search roles...')
+                        .addClass('crm-dt-search');
+                }
+            });
+        }
         $('#roleSettingsBtn').on('click', function (e) { e.preventDefault(); e.stopPropagation(); toggleSettingsMenu(); });
         $('#roleExportExcel').on('click', function (e) { e.preventDefault(); exportRoleExcel(); });
         $('#rolePrintBtn').on('click', function (e) { e.preventDefault(); printRoleList(); });
@@ -300,4 +333,8 @@ window.CRM_TOAST_MAP = {
 })();
 </script>
 <?php
+$extraJs = [
+    'https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js',
+];
 require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -22,6 +22,21 @@ function getPermissionModules()
             'label' => 'Quotation',
             'icon'  => 'fa-file-invoice-dollar',
         ],
+        'sales_order' => [
+            'key'   => 'sales_order',
+            'label' => 'Sales Order',
+            'icon'  => 'fa-file-lines',
+        ],
+        'dispatch' => [
+            'key'   => 'dispatch',
+            'label' => 'Dispatch',
+            'icon'  => 'fa-truck-fast',
+        ],
+        'inventory' => [
+            'key'   => 'inventory',
+            'label' => 'Inventory',
+            'icon'  => 'fa-boxes-stacked',
+        ],
         'masters' => [
             'key'   => 'masters',
             'label' => 'Masters',
@@ -42,6 +57,16 @@ function getPermissionModules()
             'label' => 'Third Party Integrations',
             'icon'  => 'fa-plug',
         ],
+        'expense' => [
+            'key'   => 'expense',
+            'label' => 'Expense',
+            'icon'  => 'fa-receipt',
+        ],
+        'leave' => [
+            'key'   => 'leave',
+            'label' => 'Leave Application',
+            'icon'  => 'fa-calendar-check',
+        ],
     ];
 }
 
@@ -52,6 +77,7 @@ function getPermissionActions()
         'add'           => 'Add',
         'edit'          => 'Edit',
         'delete'        => 'Delete',
+        'approve'       => 'Approve',
         'personal_data' => 'Personal Data',
         'all_data'      => 'All Data',
     ];
@@ -65,5 +91,5 @@ function isValidPermissionModule($module)
 
 function isValidPermissionAction($action)
 {
-    return in_array($action, ['view', 'add', 'edit', 'delete', 'personal_data', 'all_data'], true);
+    return in_array($action, ['view', 'add', 'edit', 'delete', 'approve', 'personal_data', 'all_data'], true);
 }

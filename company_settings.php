@@ -22,6 +22,7 @@ $current = [
     'company_name'         => 'Ocean CRM',
     'login_logo'           => null,
     'dashboard_logo'       => null,
+    'sidebar_mini_logo'    => null,
     'letterhead'           => null,
     'inquiry_no_prefix'    => 'INQ',
     'inquiry_no_mode'      => 'auto',
@@ -31,6 +32,8 @@ $current = [
     'customer_code_mode'   => 'auto',
     'quotation_no_prefix'  => 'QT',
     'quotation_no_mode'    => 'auto',
+    'sales_order_no_prefix'  => 'SO',
+    'sales_order_no_mode'    => 'auto',
     'phone_max_length'         => 15,
     'inquiry_attachment_types' => ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
     'header_details'           => '',
@@ -39,9 +42,10 @@ $current = [
 
 $applyCompanyRow = static function (array &$current, array $row) {
     $current['company_name']   = $row['company_name'];
-    $current['login_logo']     = !empty($row['login_logo']) ? $row['login_logo'] : ($row['company_logo'] ?? null);
-    $current['dashboard_logo'] = !empty($row['dashboard_logo']) ? $row['dashboard_logo'] : ($row['company_logo'] ?? null);
-    $current['letterhead']     = !empty($row['letterhead']) ? $row['letterhead'] : null;
+    $current['login_logo']        = !empty($row['login_logo']) ? $row['login_logo'] : ($row['company_logo'] ?? null);
+    $current['dashboard_logo']    = !empty($row['dashboard_logo']) ? $row['dashboard_logo'] : ($row['company_logo'] ?? null);
+    $current['sidebar_mini_logo'] = !empty($row['sidebar_mini_logo']) ? $row['sidebar_mini_logo'] : null;
+    $current['letterhead']        = !empty($row['letterhead']) ? $row['letterhead'] : null;
     $pfx = strtoupper(trim((string) ($row['inquiry_no_prefix'] ?? 'INQ')));
     $pfx = preg_replace('/[^A-Z0-9_-]/', '', $pfx);
     $current['inquiry_no_prefix'] = $pfx !== '' ? $pfx : 'INQ';
@@ -62,6 +66,11 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['quotation_no_prefix'] = $quoPfx !== '' ? $quoPfx : 'QT';
     $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
     $current['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
+    $soPfx = strtoupper(trim((string) ($row['sales_order_no_prefix'] ?? 'SO')));
+    $soPfx = preg_replace('/[^A-Z0-9_-]/', '', $soPfx);
+    $current['sales_order_no_prefix'] = $soPfx !== '' ? $soPfx : 'SO';
+    $soMode = strtolower(trim((string) ($row['sales_order_no_mode'] ?? 'auto')));
+    $current['sales_order_no_mode'] = in_array($soMode, ['auto', 'manual'], true) ? $soMode : 'auto';
     $phoneMax = (int) ($row['phone_max_length'] ?? 15);
     if ($phoneMax < 5) {
         $phoneMax = 5;
@@ -76,10 +85,11 @@ $applyCompanyRow = static function (array &$current, array $row) {
 };
 
 $res = $conn->query(
-    "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
+    "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
             customer_code_prefix, customer_code_mode,
             quotation_no_prefix, quotation_no_mode,
+            sales_order_no_prefix, sales_order_no_mode,
             phone_max_length, inquiry_attachment_types, header_details, footer_details
      FROM company_settings WHERE id = 1 LIMIT 1"
 );
@@ -91,10 +101,11 @@ $message = '';
 $messageType = '';
 
 /**
- * Handle one image upload field (logo / letterhead)
+ * Handle one upload field (logo / letterhead)
  * $protectPath = other path that must not be deleted if shared
+ * $allowedExts = optional override (letterhead can include doc/docx)
  */
-function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectPath = null)
+function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectPath = null, array $allowedExts = null)
 {
     if (!isset($_FILES[$fileKey]) || $_FILES[$fileKey]['error'] === UPLOAD_ERR_NO_FILE) {
         return $currentPath;
@@ -107,17 +118,19 @@ function handleLogoUpload($fileKey, $currentPath, $prefix, &$errorMsg, $protectP
         return $currentPath;
     }
 
-    $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+    $allowed = $allowedExts !== null
+        ? $allowedExts
+        : ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    $maxSize = 2 * 1024 * 1024;
+    $maxSize = 5 * 1024 * 1024;
 
     if (!in_array($ext, $allowed, true)) {
-        $errorMsg = 'Only JPG, PNG, GIF, WEBP, SVG files allowed.';
+        $errorMsg = 'Only ' . strtoupper(implode(', ', $allowed)) . ' files allowed.';
         return $currentPath;
     }
 
     if ($file['size'] > $maxSize) {
-        $errorMsg = 'File size must be under 2 MB.';
+        $errorMsg = 'File size must be under 5 MB.';
         return $currentPath;
     }
 
@@ -197,6 +210,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($quotationMode, ['auto', 'manual'], true)) {
         $quotationMode = 'auto';
     }
+    $salesOrderPrefix = strtoupper(trim((string) ($_POST['sales_order_no_prefix'] ?? 'SO')));
+    $salesOrderPrefix = preg_replace('/[^A-Z0-9_-]/', '', $salesOrderPrefix);
+    if ($salesOrderPrefix === '') {
+        $salesOrderPrefix = 'SO';
+    }
+    $salesOrderMode = strtolower(trim((string) ($_POST['sales_order_no_mode'] ?? 'auto')));
+    if (!in_array($salesOrderMode, ['auto', 'manual'], true)) {
+        $salesOrderMode = 'auto';
+    }
     $phoneMaxLength = (int) ($_POST['phone_max_length'] ?? 15);
     if ($phoneMaxLength < 5) {
         $phoneMaxLength = 5;
@@ -210,6 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $footerDetails = trim($_POST['footer_details'] ?? '');
     $removeLogin = isset($_POST['remove_login_logo']);
     $removeDash  = isset($_POST['remove_dashboard_logo']);
+    $removeMini  = isset($_POST['remove_sidebar_mini_logo']);
     $removeLetterhead = isset($_POST['remove_letterhead']);
 
     if ($companyName === '') {
@@ -223,6 +246,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $current['customer_code_mode'] = $customerCodeMode;
         $current['quotation_no_prefix'] = $quotationPrefix;
         $current['quotation_no_mode'] = $quotationMode;
+        $current['sales_order_no_prefix'] = $salesOrderPrefix;
+        $current['sales_order_no_mode'] = $salesOrderMode;
         $current['phone_max_length'] = $phoneMaxLength;
         $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
         $current['header_details'] = $headerDetails;
@@ -230,9 +255,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $loginLogo = $current['login_logo'];
         $dashLogo  = $current['dashboard_logo'];
+        $miniLogo  = $current['sidebar_mini_logo'];
         $letterhead = $current['letterhead'];
         $oldLogin  = $loginLogo;
         $oldDash   = $dashLogo;
+        $oldMini   = $miniLogo;
         $oldLetterhead = $letterhead;
         $uploadError = '';
 
@@ -241,6 +268,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($removeDash) {
             $dashLogo = null;
+        }
+        if ($removeMini) {
+            $miniLogo = null;
         }
         if ($removeLetterhead) {
             $letterhead = null;
@@ -251,7 +281,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dashLogo = handleLogoUpload('dashboard_logo', $dashLogo, 'dashboard_logo', $uploadError, $loginLogo ?: $oldLogin);
         }
         if ($uploadError === '') {
-            $letterhead = handleLogoUpload('letterhead', $letterhead, 'letterhead', $uploadError, null);
+            $miniLogo = handleLogoUpload('sidebar_mini_logo', $miniLogo, 'sidebar_mini_logo', $uploadError, null);
+        }
+        if ($uploadError === '') {
+            $letterhead = handleLogoUpload(
+                'letterhead',
+                $letterhead,
+                'letterhead',
+                $uploadError,
+                null,
+                ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'doc', 'docx']
+            );
         }
 
         if ($uploadError !== '') {
@@ -265,15 +305,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['customer_code_mode'] = $customerCodeMode;
             $current['quotation_no_prefix'] = $quotationPrefix;
             $current['quotation_no_mode'] = $quotationMode;
+            $current['sales_order_no_prefix'] = $salesOrderPrefix;
+            $current['sales_order_no_mode'] = $salesOrderMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
         } else {
-            foreach ([$oldLogin, $oldDash, $oldLetterhead] as $oldPath) {
+            foreach ([$oldLogin, $oldDash, $oldMini, $oldLetterhead] as $oldPath) {
                 if (
                     !empty($oldPath)
                     && $oldPath !== $loginLogo
                     && $oldPath !== $dashLogo
+                    && $oldPath !== $miniLogo
                     && $oldPath !== $letterhead
                     && strpos($oldPath, 'assets/uploads/logo/') === 0
                 ) {
@@ -290,6 +333,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  SET company_name = '" . $esc($companyName) . "',
                      login_logo = '" . $esc($loginLogo) . "',
                      dashboard_logo = '" . $esc($dashLogo) . "',
+                     sidebar_mini_logo = '" . $esc($miniLogo) . "',
                      company_logo = '" . $esc($legacy) . "',
                      letterhead = '" . $esc($letterhead) . "',
                      inquiry_no_prefix = '" . $esc($inquiryPrefix) . "',
@@ -300,6 +344,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      customer_code_mode = '" . $esc($customerCodeMode) . "',
                      quotation_no_prefix = '" . $esc($quotationPrefix) . "',
                      quotation_no_mode = '" . $esc($quotationMode) . "',
+                     sales_order_no_prefix = '" . $esc($salesOrderPrefix) . "',
+                     sales_order_no_mode = '" . $esc($salesOrderMode) . "',
                      phone_max_length = " . (int) $phoneMaxLength . ",
                      inquiry_attachment_types = '" . $esc($inquiryAttachmentTypesCsv) . "',
                      header_details = '" . $esc($headerDetails) . "',
@@ -323,6 +369,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['customer_code_mode'] = $customerCodeMode;
             $current['quotation_no_prefix'] = $quotationPrefix;
             $current['quotation_no_mode'] = $quotationMode;
+            $current['sales_order_no_prefix'] = $salesOrderPrefix;
+            $current['sales_order_no_mode'] = $salesOrderMode;
             $current['phone_max_length'] = $phoneMaxLength;
             $current['inquiry_attachment_types'] = $inquiryAttachmentTypesArr;
             $current['header_details'] = $headerDetails;
@@ -335,10 +383,11 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
     $message = 'Company settings saved successfully.';
     $messageType = 'success';
     $res = $conn->query(
-        "SELECT company_name, login_logo, dashboard_logo, company_logo, letterhead,
+        "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
                 quotation_no_prefix, quotation_no_mode,
+                sales_order_no_prefix, sales_order_no_mode,
                 phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -362,8 +411,13 @@ $previewLogin = (!empty($current['login_logo']) && file_exists(__DIR__ . '/' . $
     ? $current['login_logo'] : $defaultLogo;
 $previewDash = (!empty($current['dashboard_logo']) && file_exists(__DIR__ . '/' . $current['dashboard_logo']))
     ? $current['dashboard_logo'] : $defaultLogo;
+$previewMini = (!empty($current['sidebar_mini_logo']) && file_exists(__DIR__ . '/' . $current['sidebar_mini_logo']))
+    ? $current['sidebar_mini_logo'] : $previewDash;
 $hasLetterhead = !empty($current['letterhead']) && file_exists(__DIR__ . '/' . $current['letterhead']);
 $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
+$letterheadExt = $hasLetterhead ? strtolower(pathinfo((string) $previewLetterhead, PATHINFO_EXTENSION)) : '';
+$letterheadIsImage = $hasLetterhead && in_array($letterheadExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
+$letterheadIsDoc = $hasLetterhead && in_array($letterheadExt, ['doc', 'docx'], true);
 ?>
 
 <main class="dashboard-main">
@@ -518,6 +572,35 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                     </div>
                 </div>
 
+                <div class="crm-row" style="margin-bottom:8px;">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="sales_order_no_prefix">Sales Order No Prefix</label>
+                            <input type="text" id="sales_order_no_prefix" name="sales_order_no_prefix" class="form-control"
+                                   maxlength="20" style="text-transform:uppercase;"
+                                   value="<?php echo htmlspecialchars($current['sales_order_no_prefix'] ?? 'SO'); ?>"
+                                   placeholder="SO">
+                            <small class="form-help">
+                                Example (auto): <strong><?php echo htmlspecialchars(($current['sales_order_no_prefix'] ?? 'SO') . '-' . date('Y') . '-0001'); ?></strong>
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label for="sales_order_no_mode">Sales Order No Mode</label>
+                            <select id="sales_order_no_mode" name="sales_order_no_mode" class="form-control js-select2">
+                                <?php $soModeUi = (string) ($current['sales_order_no_mode'] ?? 'auto'); ?>
+                                <option value="auto" <?php echo $soModeUi === 'auto' ? 'selected' : ''; ?>>Auto Generate</option>
+                                <option value="manual" <?php echo $soModeUi === 'manual' ? 'selected' : ''; ?>>Manual</option>
+                            </select>
+                            <small class="form-help">
+                                <strong>Auto Generate</strong> — system creates Sales Order No.<br>
+                                <strong>Manual</strong> — user enters Sales Order No on add/edit form.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
                 <?php
                 $attachmentCatalog = getInquiryAttachmentCatalog();
                 $selectedAttTypes = normalizeInquiryAttachmentTypes($current['inquiry_attachment_types'] ?? []);
@@ -545,25 +628,38 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
                 </div>
 
 <?php
-$renderLogoUploader = static function ($fieldId, $removeName, $labelText, $hasCustomFile, $previewId, $miniPreviewId, $removeLabel) {
+$renderLogoUploader = static function (
+    $fieldId,
+    $removeName,
+    $labelText,
+    $hasCustomFile,
+    $previewId,
+    $miniPreviewId,
+    $removeLabel,
+    $acceptAttr = '.jpg,.jpeg,.png,.gif,.webp,.svg,image/*',
+    $helpText = 'JPG, PNG, GIF, WEBP, SVG · Max 5 MB',
+    $dropStrong = 'Choose or drop image',
+    $allowedList = 'jpg,jpeg,png,gif,webp,svg'
+) {
 ?>
     <div class="form-group" style="margin-bottom:0;">
         <label for="<?php echo htmlspecialchars($fieldId); ?>"><?php echo htmlspecialchars($labelText); ?></label>
         <div class="inq-upload-wrap js-cs-upload"
              data-input-id="<?php echo htmlspecialchars($fieldId); ?>"
              data-mini-preview="<?php echo htmlspecialchars($miniPreviewId); ?>"
-             data-quick-preview="<?php echo htmlspecialchars($previewId); ?>">
+             data-quick-preview="<?php echo htmlspecialchars($previewId); ?>"
+             data-allowed="<?php echo htmlspecialchars($allowedList); ?>">
             <input type="file"
                    id="<?php echo htmlspecialchars($fieldId); ?>"
                    name="<?php echo htmlspecialchars($fieldId); ?>"
                    class="inq-upload-input"
-                   accept=".jpg,.jpeg,.png,.gif,.webp,.svg,image/*">
+                   accept="<?php echo htmlspecialchars($acceptAttr); ?>">
 
             <label for="<?php echo htmlspecialchars($fieldId); ?>" class="inq-upload-drop js-cs-drop">
                 <span class="inq-upload-ico"><i class="fa-solid fa-cloud-arrow-up"></i></span>
                 <span class="inq-upload-text">
-                    <strong>Choose or drop image</strong>
-                    <small>JPG, PNG, GIF, WEBP, SVG &middot; Max 2 MB</small>
+                    <strong><?php echo htmlspecialchars($dropStrong); ?></strong>
+                    <small><?php echo htmlspecialchars($helpText); ?></small>
                 </span>
                 <span class="inq-upload-browse">Browse</span>
             </label>
@@ -600,6 +696,7 @@ $renderLogoUploader = static function ($fieldId, $removeName, $labelText, $hasCu
 };
 $hasCustomLogin = isCustomLogo($current['login_logo'] ?? '');
 $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
+$hasCustomMini = isCustomLogo($current['sidebar_mini_logo'] ?? '');
 ?>
                 <div class="logo-split-grid">
                     <!-- LOGIN LOGO -->
@@ -635,6 +732,23 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
 
                         <?php $renderLogoUploader('dashboard_logo', 'remove_dashboard_logo', 'Upload Dashboard Logo', $hasCustomDash, 'csQuickDash', 'csMiniDash', 'Remove dashboard logo (use default)'); ?>
                     </div>
+
+                    <!-- COLLAPSED SIDEBAR LOGO -->
+                    <div class="logo-split-box">
+                        <div class="logo-split-title">
+                            <i class="fa-solid fa-bars"></i>
+                            <div>
+                                <strong>Collapsed Sidebar Logo</strong>
+                                <span>Shown when sidebar is minimized (icon-only)</span>
+                            </div>
+                        </div>
+
+                        <div class="logo-mini-preview" id="csMiniSidebarLogo">
+                            <img src="<?php echo htmlspecialchars($previewMini); ?>?v=<?php echo time(); ?>" alt="Collapsed Sidebar Logo" data-orig-src="<?php echo htmlspecialchars($previewMini); ?>?v=<?php echo time(); ?>">
+                        </div>
+
+                        <?php $renderLogoUploader('sidebar_mini_logo', 'remove_sidebar_mini_logo', 'Upload Mini Logo', $hasCustomMini, 'csQuickMiniLogo', 'csMiniSidebarLogo', 'Remove collapsed sidebar logo (use dashboard logo)'); ?>
+                    </div>
                 </div>
 
                 <!-- LETTERHEAD -->
@@ -648,14 +762,32 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
                     </div>
 
                     <div class="logo-mini-preview logo-mini-preview--letterhead" id="csMiniLetterhead">
-                        <?php if ($hasLetterhead): ?>
+                        <?php if ($letterheadIsImage): ?>
                             <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>" alt="Letterhead" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                        <?php elseif ($letterheadIsDoc): ?>
+                            <div class="doc-preview-text" style="padding:18px;text-align:center;">
+                                <i class="fa-solid fa-file-word" style="font-size:28px;color:#2563eb;"></i>
+                                <div style="margin-top:8px;font-weight:600;"><?php echo htmlspecialchars(strtoupper($letterheadExt)); ?> letterhead</div>
+                                <a class="crm-link" href="<?php echo htmlspecialchars(app_url($previewLetterhead)); ?>" target="_blank" rel="noopener">Download</a>
+                            </div>
                         <?php else: ?>
                             <div class="doc-preview-text muted js-cs-empty-lh" style="padding:18px;text-align:center;">No letterhead uploaded</div>
                         <?php endif; ?>
                     </div>
 
-                    <?php $renderLogoUploader('letterhead', 'remove_letterhead', 'Upload Letterhead', $hasLetterhead, 'csQuickLetterhead', 'csMiniLetterhead', 'Remove letterhead'); ?>
+                    <?php $renderLogoUploader(
+                        'letterhead',
+                        'remove_letterhead',
+                        'Upload Letterhead',
+                        $hasLetterhead,
+                        'csQuickLetterhead',
+                        'csMiniLetterhead',
+                        'Remove letterhead',
+                        '.jpg,.jpeg,.png,.gif,.webp,.svg,.doc,.docx,image/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                        'JPG, PNG, GIF, WEBP, SVG, DOC, DOCX · Max 5 MB',
+                        'Choose or drop file',
+                        'jpg,jpeg,png,gif,webp,svg,doc,docx'
+                    ); ?>
                 </div>
 
                 <div class="doc-brand-block">
@@ -714,9 +846,15 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
 
             <p class="preview-label" style="margin-top:14px;">Letterhead</p>
             <div class="logo-preview-box logo-preview-box--letterhead" id="csQuickLetterhead">
-                <?php if ($hasLetterhead): ?>
+                <?php if ($letterheadIsImage): ?>
                     <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>"
                          alt="Letterhead" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>">
+                <?php elseif ($letterheadIsDoc): ?>
+                    <div class="doc-preview-text" style="padding:20px;text-align:center;">
+                        <i class="fa-solid fa-file-word" style="font-size:32px;color:#2563eb;"></i>
+                        <div style="margin-top:8px;font-weight:600;"><?php echo htmlspecialchars(basename((string) $previewLetterhead)); ?></div>
+                        <a class="crm-link" href="<?php echo htmlspecialchars(app_url($previewLetterhead)); ?>" target="_blank" rel="noopener">Download file</a>
+                    </div>
                 <?php else: ?>
                     <div class="doc-preview-text muted js-cs-empty-lh" style="padding:20px;text-align:center;">Not uploaded</div>
                 <?php endif; ?>
@@ -751,8 +889,8 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
 
 <script>
 (function () {
-    var allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
-    var maxBytes = 2 * 1024 * 1024;
+    var defaultAllowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+    var maxBytes = 5 * 1024 * 1024;
 
     function fmtSize(bytes) {
         if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
@@ -773,6 +911,10 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
         var removeChk = wrap.parentElement ? wrap.parentElement.querySelector('.js-cs-remove-chk') : null;
         if (!input || !drop || !preview || !thumb || !nameEl || !subEl || !clearBtn) return;
 
+        var allowedAttr = (wrap.getAttribute('data-allowed') || '').toString().trim();
+        var allowed = allowedAttr
+            ? allowedAttr.split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean)
+            : defaultAllowed.slice();
         var objUrl = '';
 
         function updateBoxImg(box, url, isQuick) {
@@ -824,15 +966,16 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
             var ext = (file.name.split('.').pop() || '').toLowerCase();
             if (allowed.indexOf(ext) === -1) {
                 input.value = '';
-                if (window.toastr) toastr.error('Only JPG, PNG, GIF, WEBP, SVG files allowed.');
-                else alert('Only JPG, PNG, GIF, WEBP, SVG files allowed.');
+                var allowMsg = 'Only ' + allowed.map(function (x) { return x.toUpperCase(); }).join(', ') + ' files allowed.';
+                if (window.toastr) toastr.error(allowMsg);
+                else alert(allowMsg);
                 resetView();
                 return;
             }
             if (file.size > maxBytes) {
                 input.value = '';
-                if (window.toastr) toastr.error('File size must be under 2 MB.');
-                else alert('File size must be under 2 MB.');
+                if (window.toastr) toastr.error('File size must be under 5 MB.');
+                else alert('File size must be under 5 MB.');
                 resetView();
                 return;
             }
@@ -840,9 +983,12 @@ $hasCustomDash = isCustomLogo($current['dashboard_logo'] ?? '');
             if (objUrl && window.URL && window.URL.revokeObjectURL) {
                 window.URL.revokeObjectURL(objUrl);
             }
-            objUrl = (window.URL && window.URL.createObjectURL) ? window.URL.createObjectURL(file) : '';
+            var isDoc = (ext === 'doc' || ext === 'docx');
+            objUrl = (!isDoc && window.URL && window.URL.createObjectURL) ? window.URL.createObjectURL(file) : '';
             thumb.innerHTML = '';
-            if (objUrl) {
+            if (isDoc) {
+                thumb.innerHTML = '<i class="fa-solid fa-file-word" style="color:#2563eb;"></i>';
+            } else if (objUrl) {
                 var img = document.createElement('img');
                 img.src = objUrl;
                 img.alt = file.name;

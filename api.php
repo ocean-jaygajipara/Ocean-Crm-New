@@ -1055,6 +1055,200 @@ function apiHandleInquiryRestore(array $input)
     apiJson(true, 'Inquiry restored successfully.');
 }
 
+/** POST /api/attendance/mark — App check-in / check-out / mark attendance. */
+function apiHandleAttendanceMark(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/attendance_helper.php';
+    $res = markTeamAttendance((int) ($authUser['id'] ?? 0), $input, 'app');
+    if (empty($res['ok'])) {
+        apiJson(false, (string) ($res['error'] ?? 'Failed to mark attendance.'), null, 422);
+    }
+
+    apiJson(true, 'Attendance marked successfully.', $res['row'] ?? null);
+}
+
+/** GET|POST /api/attendance/list — Fetch attendance list for logged-in user (or all for admin). */
+function apiHandleAttendanceList(array $input)
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+
+    require_once __DIR__ . '/includes/attendance_helper.php';
+    $conn = getDBConnection();
+    ensureAttendanceTables($conn);
+
+    $uid = (int) ($authUser['id'] ?? 0);
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    $where = ["a.status = 'active'"];
+    if (!$isAdm) {
+        $where[] = 'a.user_id = ' . $uid;
+    }
+    $date = trim((string) apiParam($input, 'attendance_date', apiParam($input, 'date', '')));
+    if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        $where[] = "a.attendance_date = '" . $conn->real_escape_string($date) . "'";
+    }
+    $dateFrom = trim((string) apiParam($input, 'date_from', ''));
+    if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+        $where[] = "a.attendance_date >= '" . $conn->real_escape_string($dateFrom) . "'";
+    }
+    $dateTo = trim((string) apiParam($input, 'date_to', ''));
+    if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+        $where[] = "a.attendance_date <= '" . $conn->real_escape_string($dateTo) . "'";
+    }
+
+    $sql = "SELECT a.id, a.user_id, a.attendance_date, a.attendance_status,
+                   a.check_in_at, a.check_out_at,
+                   a.check_in_lat, a.check_in_lng, a.check_in_address,
+                   a.check_out_lat, a.check_out_lng, a.check_out_address,
+                   a.remarks, a.platform, a.created_at,
+                   COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(u.username), ''), CONCAT('#', a.user_id)) AS employee_name
+            FROM team_attendance a
+            LEFT JOIN users u ON u.id = a.user_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY a.attendance_date DESC, a.id DESC
+            LIMIT 200";
+    $res = $conn->query($sql);
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+
+    apiJson(true, 'Attendance list fetched successfully.', [
+        'total_count' => count($items),
+        'items'       => $items,
+    ]);
+}
+
+/** GET|POST /api/expense_category/list */
+function apiHandleExpenseCategoryList()
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $conn = getDBConnection();
+    ensureExpenseLeaveTables($conn);
+    $res = $conn->query("SELECT id, name, code, sort_order FROM master_expense_categories WHERE status = 'active' ORDER BY sort_order ASC, name ASC");
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    apiJson(true, 'Expense category list fetched successfully.', ['total_count' => count($items), 'items' => $items]);
+}
+
+/** GET|POST /api/expense_subcategory/list */
+function apiHandleExpenseSubcategoryList(array $input)
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $conn = getDBConnection();
+    ensureExpenseLeaveTables($conn);
+    $catId = (int) apiParam($input, 'expense_category_id', 0);
+    $where = ["status = 'active'"];
+    if ($catId > 0) {
+        $where[] = 'expense_category_id = ' . $catId;
+    }
+    $res = $conn->query('SELECT id, expense_category_id, name, code, sort_order FROM master_expense_subcategories WHERE ' . implode(' AND ', $where) . ' ORDER BY sort_order ASC, name ASC');
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    apiJson(true, 'Expense subcategory list fetched successfully.', ['total_count' => count($items), 'items' => $items]);
+}
+
+/** POST /api/expense/add */
+function apiHandleExpenseAdd(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $res = saveExpenseRecord((int) ($authUser['id'] ?? 0), $input, 'app');
+    if (empty($res['ok'])) {
+        apiJson(false, (string) ($res['error'] ?? 'Failed to save expense.'), null, 422);
+    }
+    apiJson(true, 'Expense submitted successfully.', $res['row'] ?? null);
+}
+
+/** GET|POST /api/expense/list */
+function apiHandleExpenseList(array $input)
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $conn = getDBConnection();
+    ensureExpenseLeaveTables($conn);
+
+    $uid = (int) ($authUser['id'] ?? 0);
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    $where = ["e.status = 'active'"];
+    if (!$isAdm) {
+        $where[] = 'e.user_id = ' . $uid;
+    }
+    $sql = "SELECT e.*, ec.name AS category_name, es.name AS subcategory_name
+            FROM expenses e
+            LEFT JOIN master_expense_categories ec ON ec.id = e.expense_category_id
+            LEFT JOIN master_expense_subcategories es ON es.id = e.expense_subcategory_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY e.expense_date DESC, e.id DESC LIMIT 200";
+    $res = $conn->query($sql);
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    apiJson(true, 'Expense list fetched successfully.', ['total_count' => count($items), 'items' => $items]);
+}
+
+/** GET|POST /api/leave_type/list */
+function apiHandleLeaveTypeList()
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $conn = getDBConnection();
+    ensureExpenseLeaveTables($conn);
+    $res = $conn->query("SELECT id, name, code, sort_order FROM master_leave_types WHERE status = 'active' ORDER BY sort_order ASC, name ASC");
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    apiJson(true, 'Leave type list fetched successfully.', ['total_count' => count($items), 'items' => $items]);
+}
+
+/** POST /api/leave/apply */
+function apiHandleLeaveApply(array $input)
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        apiJson(false, 'Method not allowed. Use POST.', null, 405);
+    }
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $res = saveLeaveApplicationRecord((int) ($authUser['id'] ?? 0), $input, 'app');
+    if (empty($res['ok'])) {
+        apiJson(false, (string) ($res['error'] ?? 'Failed to apply leave.'), null, 422);
+    }
+    apiJson(true, 'Leave application submitted successfully.', $res['row'] ?? null);
+}
+
+/** GET|POST /api/leave/list */
+function apiHandleLeaveList(array $input)
+{
+    $authUser = apiAuthUser(true);
+    apiBootstrapSession($authUser);
+    require_once __DIR__ . '/includes/expense_leave_helper.php';
+    $conn = getDBConnection();
+    ensureExpenseLeaveTables($conn);
+
+    $uid = (int) ($authUser['id'] ?? 0);
+    $isAdm = function_exists('isAdmin') && isAdmin();
+    $where = ["l.status = 'active'"];
+    if (!$isAdm) {
+        $where[] = 'l.user_id = ' . $uid;
+    }
+    $sql = "SELECT l.*, lt.name AS leave_type_name
+            FROM leave_applications l
+            LEFT JOIN master_leave_types lt ON lt.id = l.leave_type_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY l.from_date DESC, l.id DESC LIMIT 200";
+    $res = $conn->query($sql);
+    $items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    apiJson(true, 'Leave application list fetched successfully.', ['total_count' => count($items), 'items' => $items]);
+}
+
 /* ==========================================================================
  * 6. Central Router Dispatch
  * ========================================================================== */
@@ -1138,6 +1332,51 @@ switch ($action) {
     case 'inquiry_restore':
     case 'inquiry/restore':
         apiHandleInquiryRestore($input);
+        break;
+
+    case 'attendance_mark':
+    case 'attendance/mark':
+        apiHandleAttendanceMark($input);
+        break;
+
+    case 'attendance_list':
+    case 'attendance/list':
+        apiHandleAttendanceList($input);
+        break;
+
+    case 'expense_category_list':
+    case 'expense_category/list':
+        apiHandleExpenseCategoryList();
+        break;
+
+    case 'expense_subcategory_list':
+    case 'expense_subcategory/list':
+        apiHandleExpenseSubcategoryList($input);
+        break;
+
+    case 'expense_add':
+    case 'expense/add':
+        apiHandleExpenseAdd($input);
+        break;
+
+    case 'expense_list':
+    case 'expense/list':
+        apiHandleExpenseList($input);
+        break;
+
+    case 'leave_type_list':
+    case 'leave_type/list':
+        apiHandleLeaveTypeList();
+        break;
+
+    case 'leave_apply':
+    case 'leave/apply':
+        apiHandleLeaveApply($input);
+        break;
+
+    case 'leave_list':
+    case 'leave/list':
+        apiHandleLeaveList($input);
         break;
 
     default:

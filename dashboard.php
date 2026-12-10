@@ -20,7 +20,8 @@ $canRoles = isAdmin() || canAccess('roles', 'view');
 if (!function_exists('getMastersConfig')) {
     require_once __DIR__ . '/includes/masters_config.php';
 }
-$masterShortcuts = $canMasters ? getMastersConfig() : [];
+$masterShortcuts = $canMasters ? getMastersConfigByGroup('general') : [];
+$productShortcuts = $canMasters ? getMastersConfigByGroup('products') : [];
 
 $stats = [
     'total'       => 0,
@@ -221,7 +222,7 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
                 </div>
             </a>
             <?php if (isAdmin()): ?>
-            <a class="dash-kpi-card is-slate" href="<?php echo app_url('users/index.php'); ?>">
+            <a class="dash-kpi-card is-slate" href="<?php echo app_url('team_person/index.php'); ?>">
                 <div class="dash-kpi-icon"><i class="fa-solid fa-users"></i></div>
                 <div class="dash-kpi-body">
                     <span class="dash-kpi-lab">Active Users</span>
@@ -308,18 +309,22 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
                 </a>
                 <?php endif; ?>
                 <?php if ($canMasters): ?>
+                <a class="dash-shortcut" href="<?php echo app_url('products/index.php'); ?>">
+                    <i class="fa-solid fa-cubes"></i>
+                    <span>All Products</span>
+                </a>
                 <a class="dash-shortcut" href="<?php echo app_url('masters/index.php'); ?>">
                     <i class="fa-solid fa-table-cells-large"></i>
                     <span>All Masters</span>
                 </a>
                 <?php endif; ?>
                 <?php if (isAdmin() || $canUsers): ?>
-                <a class="dash-shortcut" href="<?php echo app_url('users/index.php'); ?>">
+                <a class="dash-shortcut" href="<?php echo app_url('team_person/index.php'); ?>">
                     <i class="fa-solid fa-users-gear"></i>
                     <span>Users</span>
                 </a>
                 <?php if (isAdmin()): ?>
-                <a class="dash-shortcut" href="<?php echo app_url('users/edit.php'); ?>">
+                <a class="dash-shortcut" href="<?php echo app_url('team_person/add.php'); ?>">
                     <i class="fa-solid fa-user-plus"></i>
                     <span>Add User</span>
                 </a>
@@ -348,6 +353,26 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
             </div>
         </div>
 
+        <?php if ($canMasters && !empty($productShortcuts)): ?>
+        <div class="dash-shortcut-block" style="margin-top:16px;">
+            <h3 class="dash-shortcut-title">Products</h3>
+            <div class="dash-shortcut-grid">
+                <?php foreach ($productShortcuts as $sm): ?>
+                <a class="dash-shortcut" href="<?php echo app_url('masters/' . $sm['folder'] . '/index.php'); ?>">
+                    <i class="fa-solid <?php echo htmlspecialchars($sm['icon']); ?>"></i>
+                    <span><?php echo htmlspecialchars($sm['singular']); ?></span>
+                </a>
+                <?php endforeach; ?>
+                <?php if ($canMastersAdd): ?>
+                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/products/add.php'); ?>">
+                    <i class="fa-solid fa-box-open"></i>
+                    <span>Add Product</span>
+                </a>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <?php if ($canMasters && !empty($masterShortcuts)): ?>
         <div class="dash-shortcut-block" style="margin-top:16px;">
             <h3 class="dash-shortcut-title">Masters</h3>
@@ -359,15 +384,11 @@ $statusMap = $canInquiryView ? getInquiryStatusRows() : [];
                 </a>
                 <?php endforeach; ?>
                 <?php if ($canMastersAdd): ?>
-                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/products/edit.php'); ?>">
-                    <i class="fa-solid fa-box-open"></i>
-                    <span>Add Product</span>
-                </a>
-                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/inquiry_sources/edit.php'); ?>">
+                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/inquiry_sources/add.php'); ?>">
                     <i class="fa-solid fa-plus"></i>
                     <span>Add Source</span>
                 </a>
-                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/customer_types/edit.php'); ?>">
+                <a class="dash-shortcut is-add" href="<?php echo app_url('masters/customer_types/add.php'); ?>">
                     <i class="fa-solid fa-user-tag"></i>
                     <span>Add Customer Type</span>
                 </a>

@@ -198,6 +198,267 @@ function ensureInquiryPipelineDefaults($conn = null): void
 }
 
 /**
+ * Seed Sales Status defaults (Quotation / Sales Order / Dispatch) if empty.
+ */
+function ensureSalesStatusDefaults($conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (!dbTableExists($conn, 'master_sales_statuses')) {
+        return;
+    }
+
+    $defaults = [
+        // Quotation — solid colors (readable as badge text)
+        ['quotation', 'Pending', '#7C3AED', 1],
+        ['quotation', 'Approval', '#D97706', 2],
+        ['quotation', 'Order Generated', '#0891B2', 3],
+        // Sales Order
+        ['sales_order', 'Pending', '#7C3AED', 1],
+        ['sales_order', 'Approve', '#2563EB', 2],
+        ['sales_order', 'Create Dispatch', '#059669', 3],
+        ['sales_order', 'Partially Dispatch', '#9333EA', 4],
+        ['sales_order', 'Full Dispatch', '#65A30D', 5],
+        // Dispatch
+        ['dispatch', 'Pending', '#7C3AED', 1],
+        ['dispatch', 'In Transit', '#0284C7', 2],
+        ['dispatch', 'Delivered', '#16A34A', 3],
+    ];
+    foreach ($defaults as [$module, $name, $color, $sort]) {
+        $moduleEsc = $conn->real_escape_string($module);
+        $nameEsc = $conn->real_escape_string($name);
+        $colorEsc = $conn->real_escape_string($color);
+        $exists = $conn->query(
+            "SELECT id FROM master_sales_statuses
+             WHERE module_type = '{$moduleEsc}' AND name = '{$nameEsc}'
+             LIMIT 1"
+        );
+        if ($exists && $exists->fetch_assoc()) {
+            continue;
+        }
+        $conn->query(
+            "INSERT INTO master_sales_statuses (module_type, name, color, sort_order, status)
+             VALUES ('{$moduleEsc}', '{$nameEsc}', '{$colorEsc}', " . (int) $sort . ", 'active')"
+        );
+    }
+}
+
+/**
+ * Active sales status rows for a module (quotation / sales_order / dispatch).
+ * @return array<int, array{id:int,name:string,color:string,module_type:string}>
+ */
+function getSalesStatusRows($moduleType = 'quotation')
+{
+    static $cache = [];
+    $moduleType = trim((string) $moduleType);
+    if ($moduleType === '') {
+        $moduleType = 'quotation';
+    }
+    if (isset($cache[$moduleType])) {
+        return $cache[$moduleType];
+    }
+    $conn = getDBConnection();
+    ensureMasterTables($conn);
+    if (function_exists('ensureSalesStatusDefaults')) {
+        ensureSalesStatusDefaults($conn);
+    }
+    $out = [];
+    if (!dbTableExists($conn, 'master_sales_statuses')) {
+        return $cache[$moduleType] = $out;
+    }
+    $modEsc = $conn->real_escape_string($moduleType);
+    $res = $conn->query(
+        "SELECT id, name, color, module_type
+         FROM master_sales_statuses
+         WHERE status = 'active' AND module_type = '{$modEsc}'
+         ORDER BY sort_order ASC, name ASC, id ASC"
+    );
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $out[$id] = [
+                'id'          => $id,
+                'name'        => (string) ($row['name'] ?? ''),
+                'color'       => (string) ($row['color'] ?? ''),
+                'module_type' => (string) ($row['module_type'] ?? $moduleType),
+            ];
+        }
+    }
+    return $cache[$moduleType] = $out;
+}
+
+/**
+ * Default sales status id for module (Pending if present, else first).
+ */
+function getDefaultSalesStatusId($moduleType = 'quotation')
+{
+    $rows = getSalesStatusRows($moduleType);
+    if ($rows === []) {
+        return 0;
+    }
+    foreach ($rows as $id => $row) {
+        if (strcasecmp((string) ($row['name'] ?? ''), 'Pending') === 0) {
+            return (int) $id;
+        }
+    }
+    $first = reset($rows);
+    return (int) ($first['id'] ?? 0);
+}
+
+/**
+ * Sales status id by exact name within module.
+ */
+function getSalesStatusIdByName($moduleType, $name)
+{
+    $name = trim((string) $name);
+    if ($name === '') {
+        return 0;
+    }
+    foreach (getSalesStatusRows($moduleType) as $id => $row) {
+        if (strcasecmp((string) ($row['name'] ?? ''), $name) === 0) {
+            return (int) $id;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Ordered sales status list (sort_order).
+ * @return list<array{id:int,name:string,color:string,module_type:string}>
+ */
+function getSalesStatusList($moduleType = 'quotation')
+{
+    return array_values(getSalesStatusRows($moduleType));
+}
+
+/**
+ * Next status after current (by master sort order). Null if none / already last.
+ * @return array{id:int,name:string,color:string,module_type:string}|null
+ */
+function getNextSalesStatus($moduleType, $currentStatusId)
+{
+    $list = getSalesStatusList($moduleType);
+    if ($list === []) {
+        return null;
+    }
+    $currentStatusId = (int) $currentStatusId;
+    $idx = -1;
+    foreach ($list as $i => $row) {
+        if ((int) ($row['id'] ?? 0) === $currentStatusId) {
+            $idx = $i;
+            break;
+        }
+    }
+    if ($idx < 0) {
+        // Unknown / empty → first status is the starting point; next action = first
+        return $list[0];
+    }
+    if (($idx + 1) >= count($list)) {
+        return null;
+    }
+    return $list[$idx + 1];
+}
+
+/**
+ * Whether this status step opens Sales Order form (Order Generate*).
+ */
+function isSalesStatusOrderGenerateStep(array $statusRow, $moduleType = 'quotation')
+{
+    $name = strtolower(trim((string) ($statusRow['name'] ?? '')));
+    if ($name !== '' && strpos($name, 'order generate') !== false) {
+        return true;
+    }
+    // Quotation last step is Order Generated — only treat "order generate" name as convert
+    return false;
+}
+
+/**
+ * Whether this Sales Order status step opens Dispatch form (Create Dispatch*).
+ */
+function isSalesStatusCreateDispatchStep(array $statusRow, $moduleType = 'sales_order')
+{
+    $name = strtolower(trim((string) ($statusRow['name'] ?? '')));
+    if ($name !== '' && strpos($name, 'create dispatch') !== false) {
+        return true;
+    }
+    if ($name !== '' && $name === 'dispatch') {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Status names where another partial dispatch is allowed (remaining qty).
+ */
+function isSalesStatusPartialDispatchOpen($statusIdOrRow, $moduleType = 'sales_order')
+{
+    if (is_array($statusIdOrRow)) {
+        $name = strtolower(trim((string) ($statusIdOrRow['name'] ?? '')));
+    } else {
+        $rows = getSalesStatusRows($moduleType);
+        $id = (int) $statusIdOrRow;
+        $name = strtolower(trim((string) ($rows[$id]['name'] ?? '')));
+    }
+    if ($name === '') {
+        return false;
+    }
+    if (strpos($name, 'partial') !== false) {
+        return true;
+    }
+    if (strpos($name, 'create dispatch') !== false) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Full Dispatch status — no more Create Dispatch.
+ */
+function isSalesStatusFullDispatch($statusIdOrRow, $moduleType = 'sales_order')
+{
+    if (is_array($statusIdOrRow)) {
+        $name = strtolower(trim((string) ($statusIdOrRow['name'] ?? '')));
+    } else {
+        $rows = getSalesStatusRows($moduleType);
+        $id = (int) $statusIdOrRow;
+        $name = strtolower(trim((string) ($rows[$id]['name'] ?? '')));
+    }
+    return $name !== '' && strpos($name, 'full dispatch') !== false;
+}
+
+/**
+ * Colored badge HTML for sales status.
+ */
+function salesStatusBadgeHtml($statusId, $moduleType = 'quotation')
+{
+    $rows = getSalesStatusRows($moduleType);
+    if (function_exists('crmStatusBadgeHtml')) {
+        return crmStatusBadgeHtml($statusId, $rows, '—');
+    }
+    $statusId = (int) $statusId;
+    if ($statusId <= 0 || !isset($rows[$statusId])) {
+        return '<span class="crm-cell-empty">—</span>';
+    }
+    $name = (string) ($rows[$statusId]['name'] ?? '');
+    $color = (string) ($rows[$statusId]['color'] ?? '');
+    $style = '';
+    if ($color !== '') {
+        $hex = preg_replace('/[^#0-9a-fA-F]/', '', $color);
+        if ($hex !== '') {
+            if ($hex[0] !== '#') {
+                $hex = '#' . $hex;
+            }
+            $style = ' style="background:' . htmlspecialchars($hex) . '1F;color:' . htmlspecialchars($hex) . ';border:1px solid ' . htmlspecialchars($hex) . '55;"';
+        }
+    }
+    return '<span class="inq-status-badge"' . $style . '>' . htmlspecialchars($name) . '</span>';
+}
+
+/**
  * Seed Transport By / Transporter Detail defaults if empty.
  */
 function ensureTransportMasterDefaults($conn = null)
@@ -236,6 +497,30 @@ function ensureTransportMasterDefaults($conn = null)
             );
         }
     }
+}
+
+/**
+ * Seed default Main Warehouse if empty.
+ */
+function ensureWarehouseDefaults($conn = null)
+{
+    if ($conn === null) {
+        $conn = getDBConnection();
+    }
+    if (!dbTableExists($conn, 'master_warehouses')) {
+        return;
+    }
+    $cnt = $conn->query('SELECT COUNT(*) AS c FROM master_warehouses');
+    $has = $cnt ? (int) ($cnt->fetch_assoc()['c'] ?? 0) : 0;
+    if ($has > 0) {
+        return;
+    }
+    $nameEsc = $conn->real_escape_string('Main Warehouse');
+    $codeEsc = $conn->real_escape_string('MAIN');
+    $conn->query(
+        "INSERT INTO master_warehouses (name, code, sort_order, status)
+         VALUES ('{$nameEsc}', '{$codeEsc}', 1, 'active')"
+    );
 }
 
 /**
@@ -407,9 +692,13 @@ function resolveMasterTableName($keyOrTable)
         'cities' => 1, 'areas' => 1, 'inquiry_statuses' => 1, 'follow_up_statuses' => 1,
         'follow_up_reasons' => 1, 'follow_up_through' => 1,
         'inquiry_sources' => 1, 'customer_types' => 1,
-        'terms_conditions' => 1, 'transport_by' => 1, 'transporter_details' => 1,
+        'terms_conditions' => 1, 'sales_statuses' => 1,
+        'transport_by' => 1, 'transporter_details' => 1,
         'product_categories' => 1,
         'product_subcategories' => 1, 'products' => 1, 'product_variants' => 1,
+        'product_tax' => 1, 'units' => 1,
+        'expense_categories' => 1, 'expense_subcategories' => 1, 'leave_types' => 1,
+        'warehouses' => 1,
     ];
     if (isset($bare[$keyOrTable])) {
         return 'master_' . $keyOrTable;
@@ -656,6 +945,18 @@ function validateMasterData(array $config, array $data)
 {
     foreach ($config['fields'] as $field) {
         if (!empty($field['required'])) {
+            if (!empty($field['show_when']) && is_array($field['show_when'])) {
+                $visible = true;
+                foreach ($field['show_when'] as $depField => $depVal) {
+                    $actual = (string) ($data[$depField] ?? '');
+                    $expected = is_array($depVal) ? $depVal : [$depVal];
+                    if (!in_array($actual, $expected, true)) {
+                        $visible = false;
+                        break;
+                    }
+                }
+                if (!$visible) continue;
+            }
             $v = $data[$field['name']] ?? '';
             if (($field['type'] ?? '') === 'ckeditor') {
                 $plain = trim(html_entity_decode(strip_tags((string) $v), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
@@ -764,8 +1065,20 @@ function resolveMasterFieldOptions(array $field)
     }
     if (!empty($field['options_from'])) {
         $from = $field['options_from'];
-        $table = is_array($from) ? ($from['table'] ?? '') : $from;
-        return getMasterSelectOptions($table);
+        if (is_array($from)) {
+            $table = $from['table'] ?? '';
+            $nameField = $from['name_field'] ?? 'name';
+            $orderBy = $from['order_by'] ?? ($nameField . ' ASC');
+            $table = resolveMasterTableName($table);
+            if ($table === '') return [];
+            $rows = getActiveMasterRows($table, $orderBy);
+            $opts = [];
+            foreach ($rows as $r) {
+                $opts[(int) $r['id']] = (string) ($r[$nameField] ?? ('#' . $r['id']));
+            }
+            return $opts;
+        }
+        return getMasterSelectOptions($from);
     }
     return [];
 }
@@ -786,6 +1099,17 @@ function saveMasterRow(array $config, array $data, $id = 0)
             }
         }
         $data['gst_rate'] = $taxRate;
+    }
+    if ($table === 'master_products' && array_key_exists('unit_id', $data)) {
+        $unitId = (int) $data['unit_id'];
+        $unitName = '';
+        if ($unitId > 0) {
+            $uRes = $conn->query("SELECT name FROM master_units WHERE id = {$unitId} AND status = 'active' LIMIT 1");
+            if ($uRes && ($uRow = $uRes->fetch_assoc())) {
+                $unitName = trim((string) ($uRow['name'] ?? ''));
+            }
+        }
+        $data['unit'] = $unitName;
     }
     $cols = array_keys($data);
     $id = (int) $id;
@@ -851,6 +1175,35 @@ function saveMasterRow(array $config, array $data, $id = 0)
 }
 
 /**
+ * Validate inline Product Variants grid rows before saving Product.
+ */
+function validateProductVariantsGrid(array $post)
+{
+    $names  = is_array($post['variant_name'] ?? null) ? $post['variant_name'] : [];
+    $codes  = is_array($post['variant_code'] ?? null) ? $post['variant_code'] : [];
+    $prices = is_array($post['variant_price'] ?? null) ? $post['variant_price'] : [];
+    $rowCount = max(count($names), count($codes), count($prices));
+    for ($i = 0; $i < $rowCount; $i++) {
+        $name  = isset($names[$i]) ? trim((string) $names[$i]) : '';
+        $code  = isset($codes[$i]) ? trim((string) $codes[$i]) : '';
+        $priceRaw = isset($prices[$i]) ? trim((string) $prices[$i]) : '';
+        if ($name === '' && $code === '' && $priceRaw === '') {
+            continue;
+        }
+        if ($name === '') {
+            return 'Variant Name is required for variant row #' . ($i + 1) . '.';
+        }
+        if ($code === '') {
+            return 'Product Code is required for variant "' . $name . '".';
+        }
+        if ($priceRaw === '' || (float) $priceRaw <= 0) {
+            return 'Price is required (greater than 0) for variant "' . $name . '".';
+        }
+    }
+    return '';
+}
+
+/**
  * Save inline Product Variants grid rows submitted from the Product add/edit form.
  */
 function saveProductVariantsGrid($conn, $productId, array $post)
@@ -859,11 +1212,15 @@ function saveProductVariantsGrid($conn, $productId, array $post)
     if ($productId <= 0 || !dbTableExists($conn, 'master_product_variants')) {
         return;
     }
-    $ids    = is_array($post['variant_id'] ?? null) ? $post['variant_id'] : [];
-    $names  = is_array($post['variant_name'] ?? null) ? $post['variant_name'] : [];
-    $codes  = is_array($post['variant_code'] ?? null) ? $post['variant_code'] : [];
-    $prices = is_array($post['variant_price'] ?? null) ? $post['variant_price'] : [];
-    $sorts  = is_array($post['variant_sort'] ?? null) ? $post['variant_sort'] : [];
+    $ids     = is_array($post['variant_id'] ?? null) ? $post['variant_id'] : [];
+    $names   = is_array($post['variant_name'] ?? null) ? $post['variant_name'] : [];
+    $codes   = is_array($post['variant_code'] ?? null) ? $post['variant_code'] : [];
+    $descs   = is_array($post['variant_description'] ?? null) ? $post['variant_description'] : [];
+    $weights = is_array($post['variant_weight'] ?? null) ? $post['variant_weight'] : [];
+    $prices  = is_array($post['variant_price'] ?? null) ? $post['variant_price'] : [];
+    $mins    = is_array($post['variant_min_stock'] ?? null) ? $post['variant_min_stock'] : [];
+    $maxs    = is_array($post['variant_max_stock'] ?? null) ? $post['variant_max_stock'] : [];
+    $sorts   = is_array($post['variant_sort'] ?? null) ? $post['variant_sort'] : [];
 
     $uid = auditUserId();
     $keptIds = [];
@@ -874,22 +1231,39 @@ function saveProductVariantsGrid($conn, $productId, array $post)
         if ($name === '') {
             continue;
         }
-        $vid   = isset($ids[$i]) ? (int) $ids[$i] : 0;
-        $code  = isset($codes[$i]) ? trim((string) $codes[$i]) : '';
+        $vid    = isset($ids[$i]) ? (int) $ids[$i] : 0;
+        $code   = isset($codes[$i]) ? trim((string) $codes[$i]) : '';
+        $desc   = isset($descs[$i]) ? trim((string) $descs[$i]) : '';
+        $weight = isset($weights[$i]) ? (float) $weights[$i] : 0.0;
+        if ($weight < 0) {
+            $weight = 0.0;
+        }
         $price = isset($prices[$i]) ? (float) $prices[$i] : 0.0;
         if ($price < 0) {
             $price = 0.0;
+        }
+        $minQty = isset($mins[$i]) ? (float) $mins[$i] : 0.0;
+        if ($minQty < 0) {
+            $minQty = 0.0;
+        }
+        $maxQty = isset($maxs[$i]) ? (float) $maxs[$i] : 0.0;
+        if ($maxQty < 0) {
+            $maxQty = 0.0;
         }
         $sort = isset($sorts[$i]) ? (int) $sorts[$i] : ($i + 1);
         if ($vid > 0) {
             $keptIds[] = $vid;
         }
         $rowsToSave[] = [
-            'id'    => $vid,
-            'name'  => $name,
-            'code'  => $code,
-            'price' => $price,
-            'sort'  => $sort,
+            'id'     => $vid,
+            'name'   => $name,
+            'code'   => $code,
+            'desc'   => $desc,
+            'weight' => $weight,
+            'price'  => $price,
+            'min'    => $minQty,
+            'max'    => $maxQty,
+            'sort'   => $sort,
         ];
     }
 
@@ -910,14 +1284,20 @@ function saveProductVariantsGrid($conn, $productId, array $post)
     }
 
     foreach ($rowsToSave as $r) {
-        $nameEsc = $conn->real_escape_string($r['name']);
-        $codeEsc = $conn->real_escape_string($r['code']);
-        $priceSql = number_format((float) $r['price'], 2, '.', '');
-        $sortSql = (int) $r['sort'];
+        $nameEsc   = $conn->real_escape_string($r['name']);
+        $codeEsc   = $conn->real_escape_string($r['code']);
+        $descEsc   = $conn->real_escape_string($r['desc']);
+        $weightSql = number_format((float) $r['weight'], 2, '.', '');
+        $priceSql  = number_format((float) $r['price'], 2, '.', '');
+        $minSql    = number_format((float) $r['min'], 2, '.', '');
+        $maxSql    = number_format((float) $r['max'], 2, '.', '');
+        $sortSql   = (int) $r['sort'];
         if ($r['id'] > 0) {
             $conn->query(
                 "UPDATE master_product_variants
-                 SET name = '{$nameEsc}', code = '{$codeEsc}', price = {$priceSql},
+                 SET name = '{$nameEsc}', code = '{$codeEsc}', description = '{$descEsc}',
+                     product_weight = {$weightSql}, price = {$priceSql},
+                     min_stock_qty = {$minSql}, max_stock_qty = {$maxSql},
                      sort_order = {$sortSql}, status = 'active', deleted_at = NULL, deleted_by = 0,
                      updated_by = " . (int) $uid . "
                  WHERE id = " . (int) $r['id'] . " AND product_id = {$productId}"
@@ -925,8 +1305,8 @@ function saveProductVariantsGrid($conn, $productId, array $post)
         } else {
             $conn->query(
                 "INSERT INTO master_product_variants
-                 (product_id, name, code, price, sort_order, status, created_by, updated_by)
-                 VALUES ({$productId}, '{$nameEsc}', '{$codeEsc}', {$priceSql}, {$sortSql}, 'active', " . (int) $uid . ", " . (int) $uid . ")"
+                 (product_id, name, code, description, product_weight, price, min_stock_qty, max_stock_qty, sort_order, status, created_by, updated_by)
+                 VALUES ({$productId}, '{$nameEsc}', '{$codeEsc}', '{$descEsc}', {$weightSql}, {$priceSql}, {$minSql}, {$maxSql}, {$sortSql}, 'active', " . (int) $uid . ", " . (int) $uid . ")"
             );
         }
     }
@@ -980,6 +1360,18 @@ function formatMasterCell($key, $value, array $col = [])
 
     if ($value === null || $value === '') {
         return '<span class="crm-cell-empty">—</span>';
+    }
+
+    if ($key === 'module_type') {
+        $map = [
+            'quotation'   => 'Quotation',
+            'sales_order' => 'Sales Order',
+            'dispatch'    => 'Dispatch',
+        ];
+        $raw = strtolower(trim((string) $value));
+        $label = $map[$raw] ?? (string) $value;
+        $cls = 'is-' . preg_replace('/[^a-z0-9_-]/', '', $raw);
+        return '<span class="crm-type-badge ' . htmlspecialchars($cls) . '">' . htmlspecialchars($label) . '</span>';
     }
 
     if ($key === 'color' || $key === 'icon_color') {
@@ -1123,7 +1515,23 @@ function masterAjaxListJson(array $config)
         if ($q !== '') {
             $where[] = "(t.name LIKE '{$likeEsc}' OR IFNULL(t.code, '') LIKE '{$likeEsc}')";
         }
-    } elseif ($key === 'product_categories') {
+    } elseif ($key === 'product_categories' || $key === 'expense_categories') {
+        if ($q !== '') {
+            $where[] = "t.name LIKE '{$likeEsc}'";
+        }
+    } elseif ($key === 'expense_subcategories') {
+        $expenseCategoryId = (int) ($_POST['expense_category_id'] ?? 0);
+        if ($expenseCategoryId > 0) {
+            $where[] = 't.expense_category_id = ' . (int) $expenseCategoryId;
+        }
+        if ($q !== '') {
+            $where[] = "t.name LIKE '{$likeEsc}'";
+        }
+    } elseif ($key === 'sales_statuses') {
+        $moduleType = preg_replace('/[^a-z0-9_]/', '', strtolower(trim((string) ($_POST['module_type'] ?? ''))));
+        if ($moduleType !== '') {
+            $where[] = "t.module_type = '" . $conn->real_escape_string($moduleType) . "'";
+        }
         if ($q !== '') {
             $where[] = "t.name LIKE '{$likeEsc}'";
         }
@@ -1146,8 +1554,14 @@ function masterAjaxListJson(array $config)
         $where[] = '1=1';
     }
     // Single-table SELECT — FK labels resolved via getMasterNameMap (no JOIN)
-    $sql = "SELECT t.* FROM `{$table}` t WHERE " . implode(' AND ', $where)
-         . " ORDER BY t.`{$orderCol}` ASC, t.id ASC";
+    if ($key === 'sales_statuses') {
+        $sql = "SELECT t.* FROM `{$table}` t WHERE " . implode(' AND ', $where)
+             . ' ORDER BY FIELD(t.module_type, \'quotation\', \'sales_order\', \'dispatch\'),'
+             . ' t.sort_order ASC, t.name ASC, t.id ASC';
+    } else {
+        $sql = "SELECT t.* FROM `{$table}` t WHERE " . implode(' AND ', $where)
+             . " ORDER BY t.`{$orderCol}` ASC, t.id ASC";
+    }
 
     $result = $conn->query($sql);
 

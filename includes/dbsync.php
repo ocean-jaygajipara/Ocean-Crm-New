@@ -18,7 +18,7 @@ function auditUserId()
  */
 function getDbSchemaVersion()
 {
-    return 44; // product_tax master + product_tax_id on products
+    return 51; // role_permissions.can_approve
 }
 
 /**
@@ -271,6 +271,7 @@ function getDbSchemaSql()
                 company_logo VARCHAR(255) DEFAULT NULL,
                 login_logo VARCHAR(255) DEFAULT NULL,
                 dashboard_logo VARCHAR(255) DEFAULT NULL,
+                sidebar_mini_logo VARCHAR(255) DEFAULT NULL,
                 letterhead VARCHAR(255) DEFAULT NULL,
                 inquiry_no_prefix VARCHAR(40) NOT NULL DEFAULT 'INQ',
                 inquiry_no_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
@@ -280,6 +281,8 @@ function getDbSchemaSql()
                 customer_code_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
                 quotation_no_prefix VARCHAR(40) NOT NULL DEFAULT 'QT',
                 quotation_no_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
+                sales_order_no_prefix VARCHAR(40) NOT NULL DEFAULT 'SO',
+                sales_order_no_mode VARCHAR(20) NOT NULL DEFAULT 'auto',
                 phone_max_length INT NOT NULL DEFAULT 15,
                 inquiry_attachment_types VARCHAR(255) NOT NULL DEFAULT 'jpg,jpeg,png,webp,pdf',
                 header_details TEXT DEFAULT NULL,
@@ -361,6 +364,7 @@ function getDbSchemaSql()
                 can_add TINYINT(1) NOT NULL DEFAULT 0,
                 can_edit TINYINT(1) NOT NULL DEFAULT 0,
                 can_delete TINYINT(1) NOT NULL DEFAULT 0,
+                can_approve TINYINT(1) NOT NULL DEFAULT 0,
                 can_personal_data TINYINT(1) NOT NULL DEFAULT 1,
                 can_all_data TINYINT(1) NOT NULL DEFAULT 0,
                 created_by INT NOT NULL DEFAULT 0,
@@ -543,6 +547,7 @@ function getDbSchemaSql()
                 code VARCHAR(40) DEFAULT NULL,
                 hsn VARCHAR(40) DEFAULT NULL,
                 unit VARCHAR(40) DEFAULT NULL,
+                unit_id INT NOT NULL DEFAULT 0,
                 price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 gst_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
                 product_tax_id INT NOT NULL DEFAULT 0,
@@ -566,7 +571,11 @@ function getDbSchemaSql()
                 product_id INT NOT NULL DEFAULT 0,
                 name VARCHAR(150) NOT NULL,
                 code VARCHAR(40) DEFAULT NULL,
+                description TEXT DEFAULT NULL,
+                product_weight DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                min_stock_qty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                max_stock_qty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 sort_order INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
@@ -577,6 +586,71 @@ function getDbSchemaSql()
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_variants_status (status),
                 INDEX idx_product_variants_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_warehouses' =>
+            "CREATE TABLE IF NOT EXISTS master_warehouses (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(150) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_warehouses_status (status),
+                INDEX idx_warehouses_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'product_stock' =>
+            "CREATE TABLE IF NOT EXISTS product_stock (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                warehouse_id INT NOT NULL DEFAULT 0,
+                product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
+                qty DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                min_stock DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                max_stock DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_product_stock_wh_prod_var (warehouse_id, product_id, variant_id),
+                INDEX idx_product_stock_status (status),
+                INDEX idx_product_stock_warehouse (warehouse_id),
+                INDEX idx_product_stock_product (product_id),
+                INDEX idx_product_stock_variant (variant_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'product_stock_history' =>
+            "CREATE TABLE IF NOT EXISTS product_stock_history (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                warehouse_id INT NOT NULL DEFAULT 0,
+                product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
+                quantity DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                credit DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                debit DECIMAL(14,3) NOT NULL DEFAULT 0.000,
+                entry_date DATE NOT NULL,
+                remark TEXT DEFAULT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_psh_status (status),
+                INDEX idx_psh_warehouse (warehouse_id),
+                INDEX idx_psh_product (product_id),
+                INDEX idx_psh_variant (variant_id),
+                INDEX idx_psh_entry_date (entry_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_inquiry_statuses' =>
@@ -705,6 +779,25 @@ function getDbSchemaSql()
                 INDEX idx_terms_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'master_sales_statuses' =>
+            "CREATE TABLE IF NOT EXISTS master_sales_statuses (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                module_type VARCHAR(40) NOT NULL DEFAULT 'quotation',
+                name VARCHAR(100) NOT NULL,
+                color VARCHAR(20) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_sales_status_module (module_type),
+                INDEX idx_sales_status_status (status),
+                INDEX idx_sales_status_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'master_product_tax' =>
             "CREATE TABLE IF NOT EXISTS master_product_tax (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -720,6 +813,23 @@ function getDbSchemaSql()
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_product_tax_status (status),
                 INDEX idx_product_tax_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_units' =>
+            "CREATE TABLE IF NOT EXISTS master_units (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_units_status (status),
+                INDEX idx_units_sort (sort_order)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'master_transport_by' =>
@@ -924,6 +1034,7 @@ function getDbSchemaSql()
                 transport_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 freight_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 grand_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                sales_status_id INT NOT NULL DEFAULT 0,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 created_by INT NOT NULL DEFAULT 0,
                 created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -933,6 +1044,7 @@ function getDbSchemaSql()
                 deleted_by INT NOT NULL DEFAULT 0,
                 UNIQUE KEY uq_quotation_no (quotation_no),
                 INDEX idx_quotation_status (status),
+                INDEX idx_quotation_sales_status (sales_status_id),
                 INDEX idx_quotation_inquiry (inquiry_id),
                 INDEX idx_quotation_customer (customer_id),
                 INDEX idx_quotation_created_by (created_by),
@@ -962,6 +1074,294 @@ function getDbSchemaSql()
                 deleted_by INT NOT NULL DEFAULT 0,
                 INDEX idx_quotation_items_quot (quotation_id),
                 INDEX idx_quotation_items_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'sales_order' =>
+            "CREATE TABLE IF NOT EXISTS sales_order (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                sales_order_no VARCHAR(40) NOT NULL,
+                sales_order_date DATE NOT NULL,
+                inquiry_id INT NOT NULL DEFAULT 0,
+                quotation_id INT NOT NULL DEFAULT 0,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(150) NOT NULL,
+                company_name VARCHAR(150) DEFAULT NULL,
+                gstin VARCHAR(30) DEFAULT NULL,
+                apply_gst TINYINT(1) NOT NULL DEFAULT 1,
+                email VARCHAR(150) DEFAULT NULL,
+                phone VARCHAR(40) DEFAULT NULL,
+                whatsapp VARCHAR(40) DEFAULT NULL,
+                country_id INT NOT NULL DEFAULT 0,
+                state_id INT NOT NULL DEFAULT 0,
+                city_id INT NOT NULL DEFAULT 0,
+                area_id INT NOT NULL DEFAULT 0,
+                address VARCHAR(255) DEFAULT NULL,
+                billing_address TEXT DEFAULT NULL,
+                shipping_address TEXT DEFAULT NULL,
+                transport_by VARCHAR(150) DEFAULT NULL,
+                transporter_detail TEXT DEFAULT NULL,
+                terms_conditions TEXT DEFAULT NULL,
+                remarks TEXT DEFAULT NULL,
+                subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                tax_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                transport_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                freight_charges DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                grand_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                sales_status_id INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_sales_order_no (sales_order_no),
+                INDEX idx_sales_order_status (status),
+                INDEX idx_sales_order_sales_status (sales_status_id),
+                INDEX idx_sales_order_inquiry (inquiry_id),
+                INDEX idx_sales_order_quotation (quotation_id),
+                INDEX idx_sales_order_customer (customer_id),
+                INDEX idx_sales_order_created_by (created_by),
+                INDEX idx_sales_order_date (sales_order_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'sales_order_items' =>
+            "CREATE TABLE IF NOT EXISTS sales_order_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                sales_order_id INT NOT NULL,
+                product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) DEFAULT NULL,
+                hsn VARCHAR(40) DEFAULT NULL,
+                unit VARCHAR(40) DEFAULT NULL,
+                qty DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+                rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                gst_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+                tax_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                sort_order INT NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_sales_order_items_so (sales_order_id),
+                INDEX idx_sales_order_items_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'dispatch' =>
+            "CREATE TABLE IF NOT EXISTS dispatch (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                dispatch_no VARCHAR(40) NOT NULL,
+                dispatch_date DATE NOT NULL,
+                expected_dispatch_date DATE DEFAULT NULL,
+                sales_order_id INT NOT NULL DEFAULT 0,
+                inquiry_id INT NOT NULL DEFAULT 0,
+                quotation_id INT NOT NULL DEFAULT 0,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(150) NOT NULL DEFAULT '',
+                company_name VARCHAR(150) DEFAULT NULL,
+                gstin VARCHAR(30) DEFAULT NULL,
+                email VARCHAR(150) DEFAULT NULL,
+                phone VARCHAR(40) DEFAULT NULL,
+                whatsapp VARCHAR(40) DEFAULT NULL,
+                country_id INT NOT NULL DEFAULT 0,
+                state_id INT NOT NULL DEFAULT 0,
+                city_id INT NOT NULL DEFAULT 0,
+                area_id INT NOT NULL DEFAULT 0,
+                address VARCHAR(255) DEFAULT NULL,
+                billing_address TEXT DEFAULT NULL,
+                shipping_address TEXT DEFAULT NULL,
+                transport_by VARCHAR(150) DEFAULT NULL,
+                transporter_detail TEXT DEFAULT NULL,
+                warehouse_id INT NOT NULL DEFAULT 0,
+                remarks TEXT DEFAULT NULL,
+                sales_status_id INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_dispatch_no (dispatch_no),
+                INDEX idx_dispatch_status (status),
+                INDEX idx_dispatch_sales_status (sales_status_id),
+                INDEX idx_dispatch_so (sales_order_id),
+                INDEX idx_dispatch_customer (customer_id),
+                INDEX idx_dispatch_warehouse (warehouse_id),
+                INDEX idx_dispatch_date (dispatch_date),
+                INDEX idx_dispatch_created_by (created_by)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'dispatch_items' =>
+            "CREATE TABLE IF NOT EXISTS dispatch_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                dispatch_id INT NOT NULL,
+                sales_order_item_id INT NOT NULL DEFAULT 0,
+                product_id INT NOT NULL DEFAULT 0,
+                variant_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) DEFAULT NULL,
+                hsn VARCHAR(40) DEFAULT NULL,
+                unit VARCHAR(40) DEFAULT NULL,
+                qty DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+                rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                sort_order INT NOT NULL DEFAULT 0,
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_dispatch_items_dispatch (dispatch_id),
+                INDEX idx_dispatch_items_so_item (sales_order_item_id),
+                INDEX idx_dispatch_items_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'team_attendance' =>
+            "CREATE TABLE IF NOT EXISTS team_attendance (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                attendance_date DATE NOT NULL,
+                attendance_status VARCHAR(30) NOT NULL DEFAULT 'present',
+                check_in_at DATETIME DEFAULT NULL,
+                check_out_at DATETIME DEFAULT NULL,
+                check_in_lat DECIMAL(10,7) DEFAULT NULL,
+                check_in_lng DECIMAL(10,7) DEFAULT NULL,
+                check_in_address VARCHAR(255) DEFAULT NULL,
+                check_out_lat DECIMAL(10,7) DEFAULT NULL,
+                check_out_lng DECIMAL(10,7) DEFAULT NULL,
+                check_out_address VARCHAR(255) DEFAULT NULL,
+                remarks VARCHAR(500) DEFAULT NULL,
+                platform VARCHAR(20) NOT NULL DEFAULT 'app',
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                UNIQUE KEY uq_attendance_user_date (user_id, attendance_date),
+                INDEX idx_attendance_date (attendance_date),
+                INDEX idx_attendance_user (user_id),
+                INDEX idx_attendance_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_expense_categories' =>
+            "CREATE TABLE IF NOT EXISTS master_expense_categories (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(150) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_exp_cat_status (status),
+                INDEX idx_exp_cat_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_expense_subcategories' =>
+            "CREATE TABLE IF NOT EXISTS master_expense_subcategories (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                expense_category_id INT NOT NULL DEFAULT 0,
+                name VARCHAR(150) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_exp_sub_status (status),
+                INDEX idx_exp_sub_cat (expense_category_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'expenses' =>
+            "CREATE TABLE IF NOT EXISTS expenses (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                expense_date DATE NOT NULL,
+                expense_category_id INT NOT NULL DEFAULT 0,
+                expense_subcategory_id INT NOT NULL DEFAULT 0,
+                title VARCHAR(200) DEFAULT NULL,
+                amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                description TEXT DEFAULT NULL,
+                attachment VARCHAR(255) DEFAULT NULL,
+                approval_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                approved_by INT NOT NULL DEFAULT 0,
+                approved_at DATETIME DEFAULT NULL,
+                approval_remarks VARCHAR(500) DEFAULT NULL,
+                platform VARCHAR(20) NOT NULL DEFAULT 'app',
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_exp_user (user_id),
+                INDEX idx_exp_date (expense_date),
+                INDEX idx_exp_approval (approval_status),
+                INDEX idx_exp_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'master_leave_types' =>
+            "CREATE TABLE IF NOT EXISTS master_leave_types (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(150) NOT NULL,
+                code VARCHAR(40) DEFAULT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                platform VARCHAR(20) NOT NULL DEFAULT 'web',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_leave_type_status (status),
+                INDEX idx_leave_type_sort (sort_order)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+        'leave_applications' =>
+            "CREATE TABLE IF NOT EXISTS leave_applications (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                leave_type_id INT NOT NULL DEFAULT 0,
+                leave_day_type VARCHAR(20) NOT NULL DEFAULT 'full_day',
+                from_date DATE NOT NULL,
+                from_time VARCHAR(10) DEFAULT NULL,
+                to_date DATE NOT NULL,
+                to_time VARCHAR(10) DEFAULT NULL,
+                total_days DECIMAL(6,1) NOT NULL DEFAULT 1.0,
+                reason TEXT DEFAULT NULL,
+                attachment VARCHAR(255) DEFAULT NULL,
+                approval_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                approved_by INT NOT NULL DEFAULT 0,
+                approved_at DATETIME DEFAULT NULL,
+                approval_remarks VARCHAR(500) DEFAULT NULL,
+                platform VARCHAR(20) NOT NULL DEFAULT 'app',
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_leave_user (user_id),
+                INDEX idx_leave_dates (from_date, to_date),
+                INDEX idx_leave_approval (approval_status),
+                INDEX idx_leave_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
         'notifications' =>
@@ -1115,10 +1515,12 @@ function getDbLegacyRenameMap()
         'terms_conditions'       => 'master_terms_conditions',
         'transport_by'           => 'master_transport_by',
         'transporter_details'    => 'master_transporter_details',
+        'sales_statuses'         => 'master_sales_statuses',
         'product_categories'     => 'master_product_categories',
         'product_subcategories'  => 'master_product_subcategories',
         'products'               => 'master_products',
         'product_variants'       => 'master_product_variants',
+        'warehouses'             => 'master_warehouses',
     ];
 }
 
@@ -1231,9 +1633,23 @@ function dbIsSchemaCurrent(mysqli $conn)
         || !dbTableExists($conn, 'inquiry_follow_ups')
         || !dbTableExists($conn, 'quotation')
         || !dbTableExists($conn, 'quotation_items')
+        || !dbTableExists($conn, 'sales_order')
+        || !dbTableExists($conn, 'sales_order_items')
         || !dbTableExists($conn, 'master_terms_conditions')
         || !dbTableExists($conn, 'master_transport_by')
         || !dbTableExists($conn, 'master_transporter_details')
+        || !dbTableExists($conn, 'master_sales_statuses')
+        || !dbTableExists($conn, 'master_warehouses')
+        || !dbTableExists($conn, 'product_stock')
+        || !dbTableExists($conn, 'product_stock_history')
+        || !dbTableExists($conn, 'dispatch')
+        || !dbTableExists($conn, 'dispatch_items')
+        || !dbTableExists($conn, 'team_attendance')
+        || !dbTableExists($conn, 'master_expense_categories')
+        || !dbTableExists($conn, 'master_expense_subcategories')
+        || !dbTableExists($conn, 'expenses')
+        || !dbTableExists($conn, 'master_leave_types')
+        || !dbTableExists($conn, 'leave_applications')
         || !dbTableExists($conn, 'company_settings')
         || !dbTableExists($conn, 'app_configurations')
     ) {
@@ -1248,12 +1664,25 @@ function dbIsSchemaCurrent(mysqli $conn)
         return false;
     }
     $fuCols = dbTableColumns($conn, 'inquiry_follow_ups');
-    return in_array('follow_up_reason_id', $fuCols, true)
+    if (!(
+        in_array('follow_up_reason_id', $fuCols, true)
         && in_array('follow_up_through', $fuCols, true)
         && in_array('follow_up_details', $fuCols, true)
         && in_array('inquiry_status_id', $fuCols, true)
         && in_array('response', $fuCols, true)
-        && in_array('follow_up_action', $fuCols, true);
+        && in_array('follow_up_action', $fuCols, true)
+    )) {
+        return false;
+    }
+    $quoCols = dbTableColumns($conn, 'quotation');
+    $soCols = dbTableColumns($conn, 'sales_order');
+    $leaveCols = dbTableColumns($conn, 'leave_applications');
+    $rpCols = dbTableColumns($conn, 'role_permissions');
+    return in_array('sales_status_id', $quoCols, true)
+        && in_array('sales_status_id', $soCols, true)
+        && in_array('leave_day_type', $leaveCols, true)
+        && in_array('attachment', $leaveCols, true)
+        && in_array('can_approve', $rpCols, true);
 }
 
 /**
@@ -1374,6 +1803,8 @@ function syncDatabase($conn = null, $withSeed = true)
         'customer_code_mode'   => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'quotation_no_prefix'  => "VARCHAR(40) NOT NULL DEFAULT 'QT'",
         'quotation_no_mode'    => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
+        'sales_order_no_prefix'  => "VARCHAR(40) NOT NULL DEFAULT 'SO'",
+        'sales_order_no_mode'    => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'phone_max_length'         => 'INT NOT NULL DEFAULT 15',
         'inquiry_attachment_types' => "VARCHAR(255) NOT NULL DEFAULT 'jpg,jpeg,png,webp,pdf'",
         'header_details'           => 'TEXT DEFAULT NULL',
@@ -1458,15 +1889,18 @@ function syncDatabase($conn = null, $withSeed = true)
 
     // Soft-delete status on business tables
     $softDeleteTables = [
-        'users', 'roles', 'inquiries', 'inquiry_follow_ups', 'customers', 'quotation',
+        'users', 'roles', 'inquiries', 'inquiry_follow_ups', 'customers', 'quotation', 'sales_order',
         'master_countries', 'master_states', 'master_cities', 'master_areas',
         'master_departments', 'master_designations',
         'master_inquiry_statuses', 'master_follow_up_statuses', 'master_follow_up_reasons', 'master_follow_up_through',
         'master_inquiry_sources', 'master_customer_types',
         'master_terms_conditions',
         'master_transport_by', 'master_transporter_details',
+        'master_sales_statuses',
         'master_product_tax',
         'master_product_categories', 'master_product_subcategories', 'master_products', 'master_product_variants',
+        'master_warehouses', 'product_stock', 'product_stock_history',
+        'dispatch', 'dispatch_items',
     ];
     foreach ($softDeleteTables as $sdTable) {
         dbAddColumnIfMissing($conn, $sdTable, 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'", $log);
@@ -1601,6 +2035,15 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'master_products', 'hsn', 'VARCHAR(40) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_products', 'gst_rate', "DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER price", $log);
     dbAddColumnIfMissing($conn, 'master_products', 'product_tax_id', "INT NOT NULL DEFAULT 0 AFTER gst_rate", $log);
+    dbAddColumnIfMissing($conn, 'master_products', 'unit_id', "INT NOT NULL DEFAULT 0 AFTER unit", $log);
+    dbAddColumnIfMissing($conn, 'master_product_variants', 'description', 'TEXT DEFAULT NULL AFTER code', $log);
+    dbAddColumnIfMissing($conn, 'master_product_variants', 'product_weight', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER description', $log);
+    dbAddColumnIfMissing($conn, 'master_product_variants', 'min_stock_qty', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER price', $log);
+    dbAddColumnIfMissing($conn, 'master_product_variants', 'max_stock_qty', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER min_stock_qty', $log);
+    dbAddColumnIfMissing($conn, 'company_settings', 'sidebar_mini_logo', 'VARCHAR(255) DEFAULT NULL AFTER dashboard_logo', $log);
+    if (function_exists('dbDropColumnIfExists')) {
+        dbDropColumnIfExists($conn, 'master_leave_types', 'default_days', $log);
+    }
     dbAddColumnIfMissing($conn, 'quotation_items', 'hsn', 'VARCHAR(40) DEFAULT NULL AFTER product_name', $log);
     dbAddColumnIfMissing($conn, 'quotation_items', 'unit', 'VARCHAR(40) DEFAULT NULL AFTER hsn', $log);
     dbAddColumnIfMissing($conn, 'quotation_items', 'variant_id', 'INT NOT NULL DEFAULT 0 AFTER product_id', $log);
@@ -1638,6 +2081,8 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'quotation', 'tax_total', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER subtotal", $log);
     dbAddColumnIfMissing($conn, 'quotation', 'transport_charges', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER tax_total", $log);
     dbAddColumnIfMissing($conn, 'quotation', 'freight_charges', "DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER transport_charges", $log);
+    dbAddColumnIfMissing($conn, 'quotation', 'sales_status_id', 'INT NOT NULL DEFAULT 0 AFTER grand_total', $log);
+    dbAddColumnIfMissing($conn, 'sales_order', 'sales_status_id', 'INT NOT NULL DEFAULT 0 AFTER grand_total', $log);
     dbDropColumnIfExists($conn, 'company_settings', 'tax_type', $log);
     // Removed Quotation Remarks Master
     if (dbTableExists($conn, 'master_quotation_remarks')) {
@@ -1653,12 +2098,17 @@ function syncDatabase($conn = null, $withSeed = true)
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response', 'TEXT DEFAULT NULL AFTER notes', $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'follow_up_action', "VARCHAR(40) DEFAULT NULL AFTER response", $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_at', 'DATETIME DEFAULT NULL AFTER follow_up_action', $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'leave_day_type', "VARCHAR(20) NOT NULL DEFAULT 'full_day' AFTER leave_type_id", $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'from_time', "VARCHAR(10) DEFAULT NULL AFTER from_date", $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'to_time', "VARCHAR(10) DEFAULT NULL AFTER to_date", $log);
+    dbAddColumnIfMissing($conn, 'leave_applications', 'attachment', "VARCHAR(255) DEFAULT NULL AFTER reason", $log);
     dbAddColumnIfMissing($conn, 'inquiry_follow_ups', 'response_by', 'INT NOT NULL DEFAULT 0 AFTER response_at', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'color', 'VARCHAR(20) DEFAULT NULL AFTER code', $log);
     dbAddColumnIfMissing($conn, 'master_inquiry_sources', 'is_default', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER color', $log);
 
-    // role_permissions: personal_data + all_data scope columns
-    dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_delete', $log);
+    // role_permissions: approve + personal_data + all_data scope columns
+    dbAddColumnIfMissing($conn, 'role_permissions', 'can_approve', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_delete', $log);
+    dbAddColumnIfMissing($conn, 'role_permissions', 'can_personal_data', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER can_approve', $log);
     dbAddColumnIfMissing($conn, 'role_permissions', 'can_all_data', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER can_personal_data', $log);
 
     // api_tokens: device_info → device_details + device_token (FCM / push)
@@ -1722,6 +2172,14 @@ function syncDatabase($conn = null, $withSeed = true)
         ensureTransportMasterDefaults($conn);
         $log[] = ['type' => 'ok', 'msg' => 'Transport masters defaults ensured'];
     }
+    if (function_exists('ensureSalesStatusDefaults')) {
+        ensureSalesStatusDefaults($conn);
+        $log[] = ['type' => 'ok', 'msg' => 'Sales Status defaults ensured'];
+    }
+    if (function_exists('ensureWarehouseDefaults')) {
+        ensureWarehouseDefaults($conn);
+        $log[] = ['type' => 'ok', 'msg' => 'Warehouse defaults ensured'];
+    }
     // Product Tax defaults
     $ptCheck = $conn->query("SELECT COUNT(*) as cnt FROM master_product_tax");
     if ($ptCheck && (int) $ptCheck->fetch_assoc()['cnt'] === 0) {
@@ -1732,6 +2190,18 @@ function syncDatabase($conn = null, $withSeed = true)
             $conn->query("INSERT INTO master_product_tax (name, rate, sort_order) VALUES ('" . $conn->real_escape_string($pt[0]) . "', " . $pt[1] . ", " . $si . ")");
         }
         $log[] = ['type' => 'ok', 'msg' => 'Product Tax defaults seeded'];
+    }
+    // Units defaults
+    $unitCheck = $conn->query("SELECT COUNT(*) as cnt FROM master_units");
+    if ($unitCheck && (int) $unitCheck->fetch_assoc()['cnt'] === 0) {
+        $unitDefaults = [
+            ['Nos', 'NOS'], ['Pcs', 'PCS'], ['Set', 'SET'], ['Kg', 'KG'],
+            ['Gm', 'GM'], ['Ltr', 'LTR'], ['Mtr', 'MTR'], ['Box', 'BOX'], ['Pair', 'PAIR'],
+        ];
+        foreach ($unitDefaults as $ui => $ud) {
+            $conn->query("INSERT INTO master_units (name, code, sort_order) VALUES ('" . $conn->real_escape_string($ud[0]) . "', '" . $conn->real_escape_string($ud[1]) . "', " . $ui . ")");
+        }
+        $log[] = ['type' => 'ok', 'msg' => 'Unit defaults seeded'];
     }
     if (function_exists('ensureInquiryPipelineDefaults')) {
         ensureInquiryPipelineDefaults($conn);

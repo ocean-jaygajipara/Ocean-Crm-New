@@ -207,7 +207,6 @@ $assignUsers = getInquiryUserOptions();
                 </div>
                 <?php endif; ?>
                 <div class="col-md-3 crm-filter-actions">
-                    <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
                     <button type="button" class="btn-secondary" id="inquiryFilterReset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
                 </div>
             </div>

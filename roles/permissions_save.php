@@ -29,6 +29,7 @@ foreach (getPermissionModules() as $key => $mod) {
         'add'           => !empty($row['add']) ? 1 : 0,
         'edit'          => !empty($row['edit']) ? 1 : 0,
         'delete'        => !empty($row['delete']) ? 1 : 0,
+        'approve'       => !empty($row['approve']) ? 1 : 0,
         'personal_data' => !empty($row['personal_data']) ? 1 : 0,
         'all_data'      => !empty($row['all_data']) ? 1 : 0,
     ];

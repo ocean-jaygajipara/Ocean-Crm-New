@@ -47,23 +47,10 @@ foreach ($filters as $f) {
 }
 $filters = array_merge($searchFilters, $otherFilters);
 
-if (!empty($canMasterDelete)) {
-    $filters[] = [
-        'name'    => 'record_status',
-        'label'   => 'Status',
-        'type'    => 'select',
-        'options' => [
-            'all'      => 'All',
-            'active'   => 'Active',
-            'inactive' => 'Inactive',
-        ],
-        'default' => 'active',
-    ];
-}
-
 // Product cascade only (location filters load via AJAX)
 $filterCascade = [
     'product_subcategories' => [],
+    'expense_subcategories' => [],
     'products' => [],
 ];
 foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
@@ -71,6 +58,13 @@ foreach (getActiveMasterRows('product_subcategories', 'name ASC') as $r) {
         'id' => (int) $r['id'],
         'name' => (string) $r['name'],
         'product_category_id' => (int) ($r['product_category_id'] ?? 0),
+    ];
+}
+foreach (getActiveMasterRows('expense_subcategories', 'name ASC') as $r) {
+    $filterCascade['expense_subcategories'][] = [
+        'id' => (int) $r['id'],
+        'name' => (string) $r['name'],
+        'expense_category_id' => (int) ($r['expense_category_id'] ?? 0),
     ];
 }
 foreach (getActiveMasterRows('products', 'name ASC') as $r) {
@@ -84,7 +78,7 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
 <main class="dashboard-main">
     <div class="page-toolbar flex-between">
         <a href="<?php echo htmlspecialchars($mastersHubUrl); ?>" class="back-link">
-            <i class="fa-solid fa-arrow-left"></i> Back to Masters
+            <i class="fa-solid fa-arrow-left"></i> Back to <?php echo htmlspecialchars($mastersHubLabel ?? 'Masters'); ?>
         </a>
         <div class="toolbar-actions crm-list-tools">
             <button type="button" class="crm-tool-btn" id="masterFilterToggle" title="Filters" aria-expanded="false" aria-controls="masterFilterCard">
@@ -175,9 +169,6 @@ foreach (getActiveMasterRows('products', 'name ASC') as $r) {
                     </div>
                 <?php endforeach; ?>
                 <div class="col-md-3 crm-filter-actions">
-                    <button type="submit" class="btn-primary" id="masterFilterApply">
-                        <i class="fa-solid fa-filter"></i> Apply
-                    </button>
                     <button type="button" class="btn-secondary" id="masterFilterReset">
                         <i class="fa-solid fa-rotate-left"></i> Reset
                     </button>

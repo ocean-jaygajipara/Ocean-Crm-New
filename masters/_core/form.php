@@ -95,7 +95,15 @@ if (!function_exists('masterFieldValue')) {
                         $spanClass = $span === 3 ? 'full' : ($span === 2 ? 'span-2' : '');
                         $req = !empty($field['required']) ? 'required' : '';
                         ?>
-                        <div class="form-group <?php echo $spanClass; ?>">
+                        <?php
+                        $showWhen = $field['show_when'] ?? null;
+                        $showWhenAttr = '';
+                        if ($showWhen && is_array($showWhen)) {
+                            $showWhenAttr = ' data-show-when="' . htmlspecialchars(json_encode($showWhen)) . '"';
+                            $showWhenAttr .= ' style="display:none;"';
+                        }
+                        ?>
+                        <div class="form-group <?php echo $spanClass; ?>"<?php echo $showWhenAttr; ?>>
                             <label>
                                 <?php echo htmlspecialchars($field['label']); ?>
                                 <?php if (!empty($field['required'])): ?><span class="req">*</span><?php endif; ?>
@@ -194,7 +202,7 @@ if (!function_exists('masterFieldValue')) {
                 if ($id > 0) {
                     $connProdVar = getDBConnection();
                     $pvRes = $connProdVar->query(
-                        "SELECT id, name, code, price, sort_order
+                        "SELECT id, name, code, description, product_weight, price, min_stock_qty, max_stock_qty
                          FROM master_product_variants
                          WHERE product_id = " . (int) $id . " AND status = 'active'
                          ORDER BY sort_order ASC, id ASC"
@@ -215,16 +223,18 @@ if (!function_exists('masterFieldValue')) {
                     <table class="data-table prod-variants-grid" id="prodVariantsGrid">
                         <thead>
                             <tr>
-                                <th style="min-width:200px;">Variant Name</th>
-                                <th style="min-width:140px;">Code</th>
-                                <th style="width:150px;">Price (₹)</th>
-                                <th style="width:100px;">Sort</th>
+                                <th style="min-width:160px;">Variant Name <span class="req">*</span></th>
+                                <th style="min-width:130px;">Product Code <span class="req">*</span></th>
+                                <th style="min-width:170px;">Description</th>
+                                <th style="min-width:135px;">Price <span class="req">*</span></th>
+                                <th style="width:110px;">Min Stock Qty</th>
+                                <th style="width:110px;">Max Stock Qty</th>
                                 <th style="width:68px;text-align:center;">Action</th>
                             </tr>
                         </thead>
                         <tbody id="prodVariantsBody">
                             <tr id="prodVariantsEmptyRow" <?php echo !empty($productVariants) ? 'hidden' : ''; ?>>
-                                <td colspan="5" style="text-align:center;color:#64748b;padding:14px;">
+                                <td colspan="7" style="text-align:center;color:#64748b;padding:14px;">
                                     No variants added yet. Click <strong>Add Variant</strong> to add one.
                                 </td>
                             </tr>
@@ -232,22 +242,32 @@ if (!function_exists('masterFieldValue')) {
                             <tr class="prod-var-row">
                                 <td>
                                     <input type="hidden" name="variant_id[]" value="<?php echo (int) $pv['id']; ?>">
-                                    <input type="text" name="variant_name[]" class="form-control" maxlength="150"
-                                           placeholder="e.g. 100 MM, 500ml"
+                                    <input type="text" name="variant_name[]" class="form-control" maxlength="150" required
+                                           data-label="Variant Name" placeholder="e.g. 100 MM"
                                            value="<?php echo htmlspecialchars((string) ($pv['name'] ?? '')); ?>">
                                 </td>
                                 <td>
-                                    <input type="text" name="variant_code[]" class="form-control" maxlength="40"
-                                           placeholder="e.g. VAR-001"
+                                    <input type="text" name="variant_code[]" class="form-control" maxlength="40" required
+                                           data-label="Product Code" placeholder="e.g. LT-1"
                                            value="<?php echo htmlspecialchars((string) ($pv['code'] ?? '')); ?>">
                                 </td>
                                 <td>
-                                    <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01"
+                                    <input type="text" name="variant_description[]" class="form-control" maxlength="500"
+                                           placeholder="Description"
+                                           value="<?php echo htmlspecialchars((string) ($pv['description'] ?? '')); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_price[]" class="form-control" min="0.01" step="0.01" required
+                                           data-label="Price" placeholder="0.00"
                                            value="<?php echo htmlspecialchars(number_format((float) ($pv['price'] ?? 0), 2, '.', '')); ?>">
                                 </td>
                                 <td>
-                                    <input type="number" name="variant_sort[]" class="form-control" step="1"
-                                           value="<?php echo (int) ($pv['sort_order'] ?? 0); ?>">
+                                    <input type="number" name="variant_min_stock[]" class="form-control" min="0" step="0.01"
+                                           value="<?php echo htmlspecialchars(rtrim(rtrim(number_format((float) ($pv['min_stock_qty'] ?? 0), 2, '.', ''), '0'), '.') ?: '0'); ?>">
+                                </td>
+                                <td>
+                                    <input type="number" name="variant_max_stock[]" class="form-control" min="0" step="0.01"
+                                           value="<?php echo htmlspecialchars(rtrim(rtrim(number_format((float) ($pv['max_stock_qty'] ?? 0), 2, '.', ''), '0'), '.') ?: '0'); ?>">
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
@@ -321,16 +341,22 @@ document.addEventListener('DOMContentLoaded', function () {
     <tr class="prod-var-row">
         <td>
             <input type="hidden" name="variant_id[]" value="0">
-            <input type="text" name="variant_name[]" class="form-control" maxlength="150" placeholder="e.g. 100 MM, 500ml" value="">
+            <input type="text" name="variant_name[]" class="form-control" maxlength="150" required data-label="Variant Name" placeholder="e.g. 100 MM" value="">
         </td>
         <td>
-            <input type="text" name="variant_code[]" class="form-control" maxlength="40" placeholder="e.g. VAR-001" value="">
+            <input type="text" name="variant_code[]" class="form-control" maxlength="40" required data-label="Product Code" placeholder="e.g. LT-1" value="">
         </td>
         <td>
-            <input type="number" name="variant_price[]" class="form-control" min="0" step="0.01" value="0.00">
+            <input type="text" name="variant_description[]" class="form-control" maxlength="500" placeholder="Description" value="">
         </td>
         <td>
-            <input type="number" name="variant_sort[]" class="form-control" step="1" value="1">
+            <input type="number" name="variant_price[]" class="form-control" min="0.01" step="0.01" required data-label="Price" placeholder="0.00" value="">
+        </td>
+        <td>
+            <input type="number" name="variant_min_stock[]" class="form-control" min="0" step="0.01" value="0">
+        </td>
+        <td>
+            <input type="number" name="variant_max_stock[]" class="form-control" min="0" step="0.01" value="0">
         </td>
         <td class="text-center">
             <button type="button" class="btn-sm btn-danger prod-var-remove" title="Remove">
@@ -354,13 +380,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (addBtn) {
         addBtn.addEventListener('click', function () {
-            var count = body.querySelectorAll('.prod-var-row').length + 1;
             body.insertAdjacentHTML('beforeend', tpl.innerHTML);
             var rows = body.querySelectorAll('.prod-var-row');
             var last = rows[rows.length - 1];
             if (last) {
-                var sortInp = last.querySelector('input[name="variant_sort[]"]');
-                if (sortInp) sortInp.value = String(count);
                 var nameInp = last.querySelector('input[name="variant_name[]"]');
                 if (nameInp) nameInp.focus();
             }
@@ -389,6 +412,54 @@ if ($hasCkEditor) {
 }
 $extraJs[] = 'assets/js/masters_form.js';
 ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var groups = document.querySelectorAll('[data-show-when]');
+    if (!groups.length) return;
+    var deps = {};
+    groups.forEach(function (el) {
+        var rules = JSON.parse(el.getAttribute('data-show-when'));
+        Object.keys(rules).forEach(function (fieldName) {
+            if (!deps[fieldName]) deps[fieldName] = [];
+            deps[fieldName].push({ el: el, value: rules[fieldName] });
+        });
+    });
+    function applyVisibility(fieldName) {
+        var sel = document.querySelector('[name="' + fieldName + '"]');
+        if (!sel) return;
+        var curVal = sel.value;
+        (deps[fieldName] || []).forEach(function (rule) {
+            var match = Array.isArray(rule.value) ? rule.value.indexOf(curVal) !== -1 : curVal === rule.value;
+            rule.el.style.display = match ? '' : 'none';
+            var inputs = rule.el.querySelectorAll('input, select, textarea');
+            inputs.forEach(function (inp) {
+                if (match) {
+                    if (inp.dataset.wasRequired === '1') inp.required = true;
+                } else {
+                    inp.dataset.wasRequired = inp.required ? '1' : '0';
+                    inp.required = false;
+                }
+            });
+        });
+    }
+    Object.keys(deps).forEach(function (fieldName) {
+        var sel = document.querySelector('[name="' + fieldName + '"]');
+        if (!sel) return;
+        // Store initial required state
+        deps[fieldName].forEach(function (rule) {
+            rule.el.querySelectorAll('input, select, textarea').forEach(function (inp) {
+                inp.dataset.wasRequired = inp.required ? '1' : '0';
+            });
+        });
+        applyVisibility(fieldName);
+        if (window.jQuery) {
+            jQuery(sel).on('change', function () { applyVisibility(fieldName); });
+        } else {
+            sel.addEventListener('change', function () { applyVisibility(fieldName); });
+        }
+    });
+});
+</script>
 <style>
 .master-form .ck-editor { width: 100%; }
 .master-form .ck-editor__editable_inline {

@@ -21,8 +21,8 @@
     }
 
     function getFieldLabel(form, el) {
-        var labelText = '';
-        if (el.id) {
+        var labelText = (el.getAttribute('data-label') || '').trim();
+        if (!labelText && el.id) {
             var lbl = form.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
             if (lbl) {
                 var clone = lbl.cloneNode(true);
@@ -39,8 +39,23 @@
                 labelText = (gClone.textContent || '').trim();
             }
         }
+        if (!labelText && el.closest) {
+            var td = el.closest('td');
+            var tr = td ? td.closest('tr') : null;
+            var tbl = tr ? tr.closest('table') : null;
+            if (td && tr && tbl) {
+                var colIdx = Array.prototype.indexOf.call(tr.children, td);
+                var ths = tbl.querySelectorAll('thead th');
+                if (colIdx >= 0 && ths[colIdx]) {
+                    var thClone = ths[colIdx].cloneNode(true);
+                    thClone.querySelectorAll('small, .req').forEach(function (n) { n.remove(); });
+                    labelText = (thClone.textContent || '').trim();
+                }
+            }
+        }
         if (!labelText) {
-            labelText = (el.getAttribute('data-label') || el.getAttribute('placeholder') || el.getAttribute('name') || 'This field')
+            labelText = (el.getAttribute('aria-label') || el.getAttribute('name') || 'This field')
+                .replace(/\[\]$/, '')
                 .replace(/_/g, ' ');
         }
         labelText = labelText.replace(/\s*\*\s*$/, '').trim();
@@ -136,6 +151,11 @@
         if (target.classList && target.classList.contains('select2-search__field')) {
             return;
         }
+        if (form.classList.contains('crm-filter-bar')) {
+            e.preventDefault();
+            triggerFilterSubmit(form, 0);
+            return false;
+        }
 
         e.preventDefault();
         return false;
@@ -155,10 +175,78 @@
         }
     }, true);
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initForms);
-    } else {
+    // 3) Auto-filter for .crm-filter-bar (no Apply button needed)
+    var filterTimers = new WeakMap();
+    function triggerFilterSubmit(form, delayMs) {
+        if (!form) return;
+        var prev = filterTimers.get(form);
+        if (prev) clearTimeout(prev);
+        filterTimers.set(form, setTimeout(function () {
+            filterTimers.delete(form);
+            if (window.jQuery) {
+                jQuery(form).trigger('submit');
+            } else if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        }, delayMs || 0));
+    }
+
+    function isGetFilterForm(form) {
+        return (form.getAttribute('method') || '').toLowerCase() === 'get';
+    }
+
+    function initAutoFilters() {
+        if (window.jQuery) {
+            jQuery(document).on('change', 'form.crm-filter-bar select, form.crm-filter-bar input[type="date"], form.crm-filter-bar input[type="checkbox"], form.crm-filter-bar input[type="radio"]', function () {
+                if (this.classList && this.classList.contains('select2-search__field')) return;
+                var form = this.closest ? this.closest('form.crm-filter-bar') : null;
+                if (form) triggerFilterSubmit(form, 60);
+            });
+            jQuery(document).on('input', 'form.crm-filter-bar input[type="text"], form.crm-filter-bar input[type="search"], form.crm-filter-bar input:not([type])', function () {
+                if (this.classList && this.classList.contains('select2-search__field')) return;
+                var form = this.closest ? this.closest('form.crm-filter-bar') : null;
+                if (!form || isGetFilterForm(form)) return;
+                triggerFilterSubmit(form, 400);
+            });
+        } else {
+            document.addEventListener('change', function (e) {
+                var t = e.target;
+                if (!t || !t.closest) return;
+                if (t.classList && t.classList.contains('select2-search__field')) return;
+                var form = t.closest('form.crm-filter-bar');
+                if (!form) return;
+                var tag = (t.tagName || '').toLowerCase();
+                var tp = (t.getAttribute('type') || '').toLowerCase();
+                if (tag === 'select' || tp === 'date' || tp === 'checkbox' || tp === 'radio') {
+                    triggerFilterSubmit(form, 60);
+                }
+            });
+            document.addEventListener('input', function (e) {
+                var t = e.target;
+                if (!t || !t.closest) return;
+                if (t.classList && t.classList.contains('select2-search__field')) return;
+                var form = t.closest('form.crm-filter-bar');
+                if (!form || isGetFilterForm(form)) return;
+                var tag = (t.tagName || '').toLowerCase();
+                var tp = (t.getAttribute('type') || 'text').toLowerCase();
+                if (tag === 'input' && (tp === 'text' || tp === 'search')) {
+                    triggerFilterSubmit(form, 400);
+                }
+            });
+        }
+    }
+
+    function onReady() {
         initForms();
+        initAutoFilters();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', onReady);
+    } else {
+        onReady();
     }
 
     window.CrmFormGuard = {

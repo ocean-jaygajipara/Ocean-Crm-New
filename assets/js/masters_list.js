@@ -20,6 +20,8 @@
         product_category_id: '',
         product_subcategory_id: '',
         product_id: '',
+        expense_category_id: '',
+        module_type: '',
         record_status: 'active',
         q: ''
     };
@@ -57,6 +59,8 @@
         filterState.product_category_id = (jQuery('#flt_product_category_id').val() || '').toString();
         filterState.product_subcategory_id = (jQuery('#flt_product_subcategory_id').val() || '').toString();
         filterState.product_id = (jQuery('#flt_product_id').val() || '').toString();
+        filterState.expense_category_id = (jQuery('#flt_expense_category_id').val() || '').toString();
+        filterState.module_type = (jQuery('#flt_module_type').val() || '').toString();
         filterState.record_status = (jQuery('#flt_record_status').val() || 'active').toString();
         filterState.q = (jQuery('#flt_q').val() || '').toString().trim();
     }
@@ -143,6 +147,8 @@
                 d.product_category_id = filterState.product_category_id || '';
                 d.product_subcategory_id = filterState.product_subcategory_id || '';
                 d.product_id = filterState.product_id || '';
+                d.expense_category_id = filterState.expense_category_id || '';
+                d.module_type = filterState.module_type || '';
                 d.record_status = filterState.record_status || 'active';
                 d.q = filterState.q || '';
             },
@@ -214,9 +220,14 @@
             product_category_id: '',
             product_subcategory_id: '',
             product_id: '',
+            expense_category_id: '',
+            module_type: '',
             record_status: 'active',
             q: ''
         };
+        if (jQuery('#flt_expense_category_id').length) {
+            jQuery('#flt_expense_category_id').val('').trigger('change.select2');
+        }
         if (jQuery('#flt_record_status').length) {
             jQuery('#flt_record_status').val('active').trigger('change');
         }

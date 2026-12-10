@@ -8,11 +8,13 @@
 
     var filterState = {
         record_status: 'active',
+        sales_status_id: '',
         q: ''
     };
 
     function readFilters() {
         filterState.record_status = (jQuery('#flt_record_status').val() || 'active').toString();
+        filterState.sales_status_id = (jQuery('#flt_sales_status_id').val() || '').toString();
         filterState.q = (jQuery('#flt_q').val() || '').toString().trim();
     }
 
@@ -33,10 +35,11 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 10] },
-            { className: 'text-center', targets: [0, 7, 10] },
+            { orderable: false, searchable: false, targets: [0, 6] },
+            { className: 'text-center', targets: [0, 5, 6] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 10 }
+            { width: '120px', targets: 5 },
+            { width: '78px', targets: 6 }
         ],
         language: {
             search: '',
@@ -116,12 +119,12 @@
 
     function exportQuotationExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Customer', 'Total', 'Status'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 10; c++) { line.push(cellPlainText(d[c])); }
+            for (var c = 0; c < 6; c++) { line.push(cellPlainText(d[c])); }
             line[0] = String(rowIdx + 1);
             rows.push(line);
         });
@@ -145,12 +148,12 @@
 
     function printQuotationList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Quotation No', 'Date', 'Inquiry', 'Customer', 'Company', 'Phone', 'Items', 'GST Amt', 'Total'];
+        var headers = ['Sr.', 'Quotation No', 'Date', 'Customer', 'Total', 'Status'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 10; c++) {
+            for (var c = 0; c < 6; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
@@ -290,5 +293,59 @@
         } else if (window.confirm('Restore ' + name + '?')) {
             go();
         }
+    });
+
+    jQuery(document).on('click', '#quotationTable .js-quo-set-status', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!window.QUOTATION_CAN_EDIT || !window.QUOTATION_STATUS_URL) {
+            return;
+        }
+        var btn = this;
+        if (btn.getAttribute('data-current') === '1') {
+            return;
+        }
+        var id = parseInt(btn.getAttribute('data-id') || '0', 10);
+        var statusId = parseInt(btn.getAttribute('data-status-id') || '0', 10);
+        if (!id || !statusId) {
+            return;
+        }
+        btn.disabled = true;
+        var body = new FormData();
+        body.append('id', String(id));
+        body.append('status_id', String(statusId));
+        fetch(window.QUOTATION_STATUS_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            body: body
+        })
+            .then(function (res) {
+                return res.json().then(function (data) {
+                    return { data: data };
+                });
+            })
+            .then(function (pack) {
+                var data = pack.data || {};
+                btn.disabled = false;
+                jQuery('#quotationTable .crm-action-menu').removeClass('is-open')
+                    .find('.crm-action-dropdown').attr('hidden', 'hidden');
+                jQuery('#quotationTable .crm-action-dots').attr('aria-expanded', 'false');
+                if (data.ok) {
+                    if (data.next_url) {
+                        if (window.toastr) toastr.success(data.message || 'Status updated. Opening Sales Order…');
+                        window.location.href = data.next_url;
+                        return;
+                    }
+                    if (window.toastr) toastr.success(data.message || 'Status updated.');
+                    table.ajax.reload(null, false);
+                } else if (window.toastr) {
+                    toastr.error(data.message || 'Status update failed.');
+                }
+            })
+            .catch(function () {
+                btn.disabled = false;
+                if (window.toastr) toastr.error('Network error.');
+            });
     });
 })();

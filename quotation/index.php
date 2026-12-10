@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/quotation_helper.php';
+require_once __DIR__ . '/../includes/master_helper.php';
 
 requireLogin();
 requireAccess('quotation', 'view');
@@ -10,6 +11,7 @@ ensureQuotationTables();
 
 $canAdd = canAccess('quotation', 'add');
 $canDelete = canAccess('quotation', 'delete');
+$salesStatusOpts = getSalesStatusList('quotation');
 
 $pageTitle = 'Quotation';
 $extraCss = [
@@ -82,20 +84,18 @@ if (isset($_GET['msg'])) {
                         <input type="text" id="flt_q" name="q" class="form-control" placeholder="No / Name / Phone / Email">
                     </div>
                 </div>
-                <?php if ($canDelete): ?>
                 <div class="col-md-3">
                     <div class="form-group crm-filter-item">
-                        <label for="flt_record_status">Status</label>
-                        <select id="flt_record_status" name="record_status" class="form-control">
-                            <option value="all">All</option>
-                            <option value="active" selected>Active</option>
-                            <option value="inactive">Inactive</option>
+                        <label for="flt_sales_status_id">Status</label>
+                        <select id="flt_sales_status_id" name="sales_status_id" class="form-control">
+                            <option value="">All Status</option>
+                            <?php foreach ($salesStatusOpts as $st): ?>
+                            <option value="<?php echo (int) ($st['id'] ?? 0); ?>"><?php echo htmlspecialchars((string) ($st['name'] ?? '')); ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                 </div>
-                <?php endif; ?>
                 <div class="col-md-3 crm-filter-actions">
-                    <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
                     <button type="button" class="btn-secondary" id="quotationFilterReset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
                 </div>
             </div>
@@ -110,13 +110,9 @@ if (isset($_GET['msg'])) {
                         <th>Sr.</th>
                         <th>Quotation No</th>
                         <th>Date</th>
-                        <th>Inquiry</th>
                         <th>Customer</th>
-                        <th>Company</th>
-                        <th>Phone</th>
-                        <th>Items</th>
-                        <th>GST Amt</th>
                         <th>Total</th>
+                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -134,6 +130,8 @@ if (isset($_GET['msg'])) {
         restored: 'Quotation restored successfully.'
     };
     window.QUOTATION_AJAX_URL = <?php echo json_encode(app_url('quotation/ajax_list.php')); ?>;
+    window.QUOTATION_STATUS_URL = <?php echo json_encode(app_url('quotation/ajax_status.php')); ?>;
+    window.QUOTATION_CAN_EDIT = <?php echo canAccess('quotation', 'edit') ? 'true' : 'false'; ?>;
 </script>
 <?php
 $extraJs = [

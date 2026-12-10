@@ -136,7 +136,6 @@ $customerTypes = getCustomerTypeOptions();
                 </div>
                 <?php endif; ?>
                 <div class="col-md-3 crm-filter-actions">
-                    <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
                     <button type="button" class="btn-secondary" id="customerFilterReset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
                 </div>
             </div>
@@ -155,6 +154,7 @@ $customerTypes = getCustomerTypeOptions();
                         <th>Company</th>
                         <th>Phone</th>
                         <th>City</th>
+                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>

@@ -38,6 +38,9 @@ if (!empty($data['product_tax_id'])) {
 }
 
 $error = validateMasterData($master, $data);
+if ($error === '' && ($master['key'] ?? '') === 'products' && function_exists('validateProductVariantsGrid')) {
+    $error = validateProductVariantsGrid($_POST);
+}
 
 if ($error !== '') {
     if ($ajax) {

@@ -144,9 +144,10 @@ function getMastersConfig()
             ],
         ],
         'inquiry_statuses' => [
-            'key'          => 'inquiry_statuses',
-            'title'        => 'Inquiry Status Master',
-            'singular'     => 'Inquiry Status',
+            'key'             => 'inquiry_statuses',
+            'title'           => 'Inquiry Status Master',
+            'singular'        => 'Inquiry Status',
+            'hide_in_sidebar' => true,
             'table'        => 'master_inquiry_statuses',
             'folder'       => 'inquiry_statuses',
             'icon'         => 'fa-tags',
@@ -170,9 +171,10 @@ function getMastersConfig()
             ],
         ],
         'follow_up_statuses' => [
-            'key'          => 'follow_up_statuses',
-            'title'        => 'Follow Up Status Master',
-            'singular'     => 'Follow Up Status',
+            'key'             => 'follow_up_statuses',
+            'title'           => 'Follow Up Status Master',
+            'singular'        => 'Follow Up Status',
+            'hide_in_sidebar' => true,
             'table'        => 'master_follow_up_statuses',
             'folder'       => 'follow_up_statuses',
             'icon'         => 'fa-clock-rotate-left',
@@ -196,9 +198,10 @@ function getMastersConfig()
             ],
         ],
         'inquiry_sources' => [
-            'key'          => 'inquiry_sources',
-            'title'        => 'Source of Inquiry Master',
-            'singular'     => 'Source of Inquiry',
+            'key'             => 'inquiry_sources',
+            'title'           => 'Source of Inquiry Master',
+            'singular'        => 'Source of Inquiry',
+            'hide_in_sidebar' => true,
             'table'        => 'master_inquiry_sources',
             'folder'       => 'inquiry_sources',
             'icon'         => 'fa-bullhorn',
@@ -224,9 +227,10 @@ function getMastersConfig()
             ],
         ],
         'follow_up_reasons' => [
-            'key'          => 'follow_up_reasons',
-            'title'        => 'Follow Up Reason Master',
-            'singular'     => 'Follow Up Reason',
+            'key'             => 'follow_up_reasons',
+            'title'           => 'Follow Up Reason Master',
+            'singular'        => 'Follow Up Reason',
+            'hide_in_sidebar' => true,
             'table'        => 'master_follow_up_reasons',
             'folder'       => 'follow_up_reasons',
             'icon'         => 'fa-comment-dots',
@@ -245,9 +249,10 @@ function getMastersConfig()
             ],
         ],
         'customer_types' => [
-            'key'          => 'customer_types',
-            'title'        => 'Customer Type Master',
-            'singular'     => 'Customer Type',
+            'key'             => 'customer_types',
+            'title'           => 'Customer Type Master',
+            'singular'        => 'Customer Type',
+            'hide_in_sidebar' => true,
             'table'        => 'master_customer_types',
             'folder'       => 'customer_types',
             'icon'         => 'fa-user-tag',
@@ -287,6 +292,66 @@ function getMastersConfig()
             ],
             'filters' => [
                 ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Terms title'],
+            ],
+        ],
+        'sales_statuses' => [
+            'key'             => 'sales_statuses',
+            'title'           => 'Sales Status Master',
+            'singular'        => 'Sales Status',
+            'hide_in_sidebar' => true,
+            'table'        => 'master_sales_statuses',
+            'folder'       => 'sales_statuses',
+            'icon'         => 'fa-chart-line',
+            'color'        => '#C2410C',
+            'name_field'   => 'name',
+            'list_columns' => [
+                ['key' => 'module_type', 'label' => 'Module'],
+                ['key' => 'name', 'label' => 'Status Name'],
+                ['key' => 'color', 'label' => 'Color'],
+                ['key' => 'sort_order', 'label' => 'Sort'],
+            ],
+            'fields' => [
+                ['name' => 'module_type', 'label' => 'Module', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options' => [
+                        'quotation'   => 'Quotation',
+                        'sales_order' => 'Sales Order',
+                        'dispatch'    => 'Dispatch',
+                    ]],
+                ['name' => 'name', 'label' => 'Status Name', 'type' => 'text', 'required' => true, 'span' => 1],
+                ['name' => 'color', 'label' => 'Color', 'type' => 'color', 'required' => false, 'span' => 1, 'help' => 'Badge color'],
+                ['name' => 'sort_order', 'label' => 'Sort Order', 'type' => 'number', 'required' => false, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'module_type', 'label' => 'Module', 'type' => 'select',
+                    'options' => [
+                        'quotation'   => 'Quotation',
+                        'sales_order' => 'Sales Order',
+                        'dispatch'    => 'Dispatch',
+                    ]],
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Status name'],
+            ],
+        ],
+        'warehouses' => [
+            'key'          => 'warehouses',
+            'title'        => 'Warehouse Master',
+            'singular'     => 'Warehouse',
+            'table'        => 'master_warehouses',
+            'folder'       => 'warehouses',
+            'icon'         => 'fa-warehouse',
+            'color'        => '#0F766E',
+            'name_field'   => 'name',
+            'list_columns' => [
+                ['key' => 'name', 'label' => 'Warehouse Name'],
+                ['key' => 'code', 'label' => 'Code'],
+                ['key' => 'sort_order', 'label' => 'Sort'],
+            ],
+            'fields' => [
+                ['name' => 'name', 'label' => 'Warehouse Name', 'type' => 'text', 'required' => true, 'span' => 2],
+                ['name' => 'code', 'label' => 'Code', 'type' => 'text', 'required' => false, 'span' => 1],
+                ['name' => 'sort_order', 'label' => 'Sort Order', 'type' => 'number', 'required' => false, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Warehouse name / code'],
             ],
         ],
         'transport_by' => [
@@ -335,6 +400,7 @@ function getMastersConfig()
             'key'          => 'product_categories',
             'title'        => 'Product Category',
             'singular'     => 'Product Category',
+            'module_group' => 'products',
             'table'        => 'master_product_categories',
             'folder'       => 'product_categories',
             'icon'         => 'fa-layer-group',
@@ -356,6 +422,7 @@ function getMastersConfig()
             'key'          => 'product_subcategories',
             'title'        => 'Product Subcategory',
             'singular'     => 'Product Subcategory',
+            'module_group' => 'products',
             'table'        => 'master_product_subcategories',
             'folder'       => 'product_subcategories',
             'icon'         => 'fa-folder-tree',
@@ -381,6 +448,7 @@ function getMastersConfig()
             'key'          => 'product_tax',
             'title'        => 'Product Tax',
             'singular'     => 'Product Tax',
+            'module_group' => 'products',
             'table'        => 'master_product_tax',
             'folder'       => 'product_tax',
             'icon'         => 'fa-percent',
@@ -398,10 +466,35 @@ function getMastersConfig()
                 ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Tax name'],
             ],
         ],
+        'units' => [
+            'key'          => 'units',
+            'title'        => 'Unit',
+            'singular'     => 'Unit',
+            'module_group' => 'products',
+            'table'        => 'master_units',
+            'folder'       => 'units',
+            'icon'         => 'fa-ruler-combined',
+            'color'        => '#0891B2',
+            'name_field'   => 'name',
+            'list_columns' => [
+                ['key' => 'name', 'label' => 'Unit Name'],
+                ['key' => 'code', 'label' => 'Code'],
+                ['key' => 'sort_order', 'label' => 'Sort'],
+            ],
+            'fields' => [
+                ['name' => 'name', 'label' => 'Unit Name', 'type' => 'text', 'required' => true, 'span' => 1, 'help' => 'e.g. Nos, Pcs, Kg, Ltr, Set'],
+                ['name' => 'code', 'label' => 'Code', 'type' => 'text', 'required' => false, 'span' => 1],
+                ['name' => 'sort_order', 'label' => 'Sort Order', 'type' => 'number', 'required' => false, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Unit name / code'],
+            ],
+        ],
         'products' => [
             'key'          => 'products',
             'title'        => 'Product',
             'singular'     => 'Product',
+            'module_group' => 'products',
             'table'        => 'master_products',
             'folder'       => 'products',
             'icon'         => 'fa-cube',
@@ -409,9 +502,6 @@ function getMastersConfig()
             'name_field'   => 'name',
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Product Name'],
-                ['key' => 'hsn', 'label' => 'HSN'],
-                ['key' => 'unit', 'label' => 'Unit'],
-                ['key' => 'gst_rate', 'label' => 'GST %'],
                 ['key' => '_variants', 'label' => 'Variants', 'virtual' => true],
                 ['key' => 'product_category_id', 'label' => 'Category', 'fk_table' => 'product_categories'],
                 ['key' => 'product_subcategory_id', 'label' => 'Subcategory', 'fk_table' => 'product_subcategories'],
@@ -424,8 +514,10 @@ function getMastersConfig()
                     'parent' => 'product_category_id', 'parent_key' => 'product_category_id'],
                 ['name' => 'name', 'label' => 'Product Name', 'type' => 'text', 'required' => true, 'span' => 1],
                 ['name' => 'code', 'label' => 'Code', 'type' => 'text', 'required' => false, 'span' => 1],
-                ['name' => 'hsn', 'label' => 'HSN Code', 'type' => 'text', 'required' => false, 'span' => 1, 'help' => 'e.g. 841480'],
-                ['name' => 'unit', 'label' => 'Unit', 'type' => 'text', 'required' => false, 'span' => 1, 'help' => 'e.g. Pcs, Kg, Ltr, Set'],
+                ['name' => 'hsn', 'label' => 'HSN Code', 'type' => 'text', 'required' => false, 'span' => 1],
+                ['name' => 'unit_id', 'label' => 'Unit', 'type' => 'select', 'required' => false, 'span' => 1,
+                    'options_from' => 'units', 'bind' => 'int'],
+                ['name' => 'unit', 'label' => 'Unit', 'type' => 'hidden', 'default' => ''],
                 ['name' => 'price', 'label' => 'Price (₹)', 'type' => 'number', 'required' => false, 'span' => 1, 'step' => '0.01', 'bind' => 'float'],
                 ['name' => 'product_tax_id', 'label' => 'Product Tax', 'type' => 'select', 'required' => false, 'span' => 1,
                     'options_from' => 'product_tax', 'bind' => 'int'],
@@ -443,7 +535,7 @@ function getMastersConfig()
             'key'             => 'product_variants',
             'title'           => 'Product Variant',
             'singular'        => 'Product Variant',
-            'hide_in_sidebar' => true,
+            'module_group'    => 'products',
             'table'        => 'master_product_variants',
             'folder'       => 'product_variants',
             'icon'         => 'fa-cubes',
@@ -469,6 +561,88 @@ function getMastersConfig()
                 ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Variant name or code'],
             ],
         ],
+        'expense_categories' => [
+            'key'             => 'expense_categories',
+            'title'           => 'Expense Category',
+            'singular'        => 'Expense Category',
+            'hide_in_sidebar' => true,
+            'table'           => 'master_expense_categories',
+            'folder'          => 'expense_categories',
+            'icon'            => 'fa-wallet',
+            'color'           => '#0D9488',
+            'name_field'      => 'name',
+            'list_columns'    => [
+                ['key' => 'name', 'label' => 'Category Name'],
+            ],
+            'fields' => [
+                ['name' => 'name', 'label' => 'Category Name', 'type' => 'text', 'required' => true, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Category name'],
+            ],
+        ],
+        'expense_subcategories' => [
+            'key'             => 'expense_subcategories',
+            'title'           => 'Expense Sub Category',
+            'singular'        => 'Expense Sub Category',
+            'hide_in_sidebar' => true,
+            'table'           => 'master_expense_subcategories',
+            'folder'          => 'expense_subcategories',
+            'icon'            => 'fa-sitemap',
+            'color'           => '#0EA5E9',
+            'name_field'      => 'name',
+            'list_columns'    => [
+                ['key' => 'name', 'label' => 'Sub Category Name'],
+                ['key' => 'expense_category_id', 'label' => 'Expense Category', 'fk_table' => 'expense_categories'],
+                ['key' => 'expense_type', 'label' => 'Expense Type'],
+            ],
+            'fields' => [
+                ['name' => 'name', 'label' => 'Expense SubCategory Name', 'type' => 'text', 'required' => true, 'span' => 1],
+                ['name' => 'expense_category_id', 'label' => 'Expense Category', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options_from' => 'expense_categories', 'bind' => 'int'],
+                ['name' => 'expense_type', 'label' => 'Expense Type', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options' => ['General' => 'General', 'KM' => 'KM', 'Food' => 'Food']],
+                ['name' => 'team_person_id', 'label' => 'Team Person', 'type' => 'select', 'required' => true, 'span' => 1,
+                    'options_from' => ['table' => 'users', 'name_field' => 'full_name', 'order_by' => 'full_name ASC'], 'bind' => 'int'],
+                ['name' => 'min_amount', 'label' => 'Min Amount', 'type' => 'number', 'required' => true, 'span' => 1,
+                    'step' => '0.01', 'bind' => 'float', 'show_when' => ['expense_type' => 'General']],
+                ['name' => 'max_amount', 'label' => 'Max Amount', 'type' => 'number', 'required' => true, 'span' => 1,
+                    'step' => '0.01', 'bind' => 'float', 'show_when' => ['expense_type' => 'General']],
+                ['name' => 'per_km_rate', 'label' => 'Per KM Rate', 'type' => 'number', 'required' => true, 'span' => 1,
+                    'step' => '0.01', 'bind' => 'float', 'show_when' => ['expense_type' => 'KM']],
+                ['name' => 'fix_amount', 'label' => 'Fix Amount', 'type' => 'number', 'required' => true, 'span' => 1,
+                    'step' => '0.01', 'bind' => 'float', 'show_when' => ['expense_type' => 'Food']],
+                ['name' => 'from_time', 'label' => 'From Time', 'type' => 'time', 'required' => true, 'span' => 1,
+                    'show_when' => ['expense_type' => 'Food']],
+                ['name' => 'to_time', 'label' => 'To Time', 'type' => 'time', 'required' => true, 'span' => 1,
+                    'show_when' => ['expense_type' => 'Food']],
+                ['name' => 'is_image_required', 'label' => 'Is Image Required?', 'type' => 'checkbox', 'required' => false, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'expense_category_id', 'label' => 'Expense Category', 'type' => 'select', 'options_from' => 'expense_categories'],
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Sub category name'],
+            ],
+        ],
+        'leave_types' => [
+            'key'             => 'leave_types',
+            'title'           => 'Leave Type',
+            'singular'        => 'Leave Type',
+            'hide_in_sidebar' => true,
+            'table'           => 'master_leave_types',
+            'folder'          => 'leave_types',
+            'icon'            => 'fa-calendar-minus',
+            'color'           => '#7C3AED',
+            'name_field'      => 'name',
+            'list_columns'    => [
+                ['key' => 'name', 'label' => 'Leave Type'],
+            ],
+            'fields' => [
+                ['name' => 'name', 'label' => 'Leave Type Name', 'type' => 'text', 'required' => true, 'span' => 1],
+            ],
+            'filters' => [
+                ['name' => 'q', 'label' => 'Search', 'type' => 'text', 'placeholder' => 'Leave type'],
+            ],
+        ],
     ];
 }
 
@@ -476,4 +650,47 @@ function getMasterConfig($key)
 {
     $all = getMastersConfig();
     return $all[$key] ?? null;
+}
+
+/**
+ * Product catalog master keys (separate from general Masters).
+ * @return list<string>
+ */
+function getProductMasterKeys()
+{
+    return [
+        'product_categories',
+        'product_subcategories',
+        'product_tax',
+        'products',
+        'product_variants',
+    ];
+}
+
+function isProductMaster($key)
+{
+    return in_array((string) $key, getProductMasterKeys(), true);
+}
+
+/**
+ * @param string $group products|general|all
+ * @return array<string,array>
+ */
+function getMastersConfigByGroup($group = 'all')
+{
+    $all = getMastersConfig();
+    $group = strtolower((string) $group);
+    if ($group === 'all') {
+        return $all;
+    }
+    $out = [];
+    foreach ($all as $key => $m) {
+        $mg = (string) ($m['module_group'] ?? 'general');
+        if ($group === 'products' && $mg === 'products') {
+            $out[$key] = $m;
+        } elseif ($group === 'general' && $mg !== 'products') {
+            $out[$key] = $m;
+        }
+    }
+    return $out;
 }

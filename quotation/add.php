@@ -26,12 +26,16 @@ if (!empty($_SESSION['quotation_form_flash']) && is_array($_SESSION['quotation_f
     unset($_SESSION['quotation_form_flash']);
 }
 
+if (!function_exists('getDefaultSalesStatusId')) {
+    require_once __DIR__ . '/../includes/master_helper.php';
+}
 $row = [
     'id' => 0,
     'quotation_no' => '',
     'quotation_date' => date('Y-m-d'),
     'inquiry_id' => (int) ($_GET['inquiry_id'] ?? 0),
     'customer_id' => (int) ($_GET['customer_id'] ?? 0),
+    'sales_status_id' => getDefaultSalesStatusId('quotation'),
     'transport_by' => '',
     'transporter_detail' => '',
     'terms_conditions' => '',

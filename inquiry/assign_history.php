@@ -122,7 +122,6 @@ function inqHistUserName($id, array $users)
                     </div>
                 </div>
                 <div class="col-md-3 crm-filter-actions">
-                    <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Apply</button>
                     <a href="<?php echo app_url('inquiry/assign_history.php'); ?>" class="btn-secondary">
                         <i class="fa-solid fa-rotate-left"></i> Reset
                     </a>

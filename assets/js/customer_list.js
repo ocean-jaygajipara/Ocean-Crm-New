@@ -59,10 +59,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 7] },
-            { className: 'text-center', targets: [0, 7] },
+            { orderable: false, searchable: false, targets: [0, 8] },
+            { className: 'text-center', targets: [0, 7, 8] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 7 }
+            { width: '78px', targets: 8 }
         ],
         language: {
             search: '',
@@ -137,12 +137,12 @@
 
     function exportCustomerExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City', 'Status'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 7; c++) {
+            for (var c = 0; c < 8; c++) {
                 line.push(cellPlainText(d[c]));
             }
             line[0] = String(rowIdx + 1);
@@ -172,12 +172,12 @@
 
     function printCustomerList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City', 'Status'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 7; c++) {
+            for (var c = 0; c < 8; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }

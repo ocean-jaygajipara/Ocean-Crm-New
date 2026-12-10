@@ -603,6 +603,10 @@ function customerAjaxListJson()
                     . '<div class="crm-action-dropdown" role="menu" hidden>' . $menuItems . '</div></div>';
             }
 
+            $statusBadge = $isActive
+                ? '<span class="crm-status-badge is-active">Active</span>'
+                : '<span class="crm-status-badge is-deleted">Inactive</span>';
+
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars((string) $row['customer_code']) . '</span>',
@@ -611,6 +615,7 @@ function customerAjaxListJson()
                 htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
                 htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
                 htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')),
+                $statusBadge,
                 $actions,
             ];
     }

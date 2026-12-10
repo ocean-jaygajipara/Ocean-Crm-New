@@ -58,6 +58,11 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
         'name' => (string) ($tpl['name'] ?? ''),
     ];
 }
+$salesStatusOptions = getSalesStatusRows('quotation');
+$selectedSalesStatusId = (int) ($row['sales_status_id'] ?? 0);
+if ($selectedSalesStatusId <= 0) {
+    $selectedSalesStatusId = getDefaultSalesStatusId('quotation');
+}
 ?>
 <form method="post" action="<?php echo app_url('quotation/save.php'); ?>" class="crm-form" id="quotationForm" autocomplete="off">
     <input type="hidden" name="id" value="<?php echo (int) ($row['id'] ?? 0); ?>">
@@ -116,29 +121,18 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
             <div class="col-md-12" id="quoCustomerPreviewWrap" hidden>
                 <div class="quo-customer-preview" id="quoCustomerPreview"></div>
             </div>
-            <div class="col-md-4">
-                <div class="form-group inq-wa-group">
-                    <?php
-                    $applyGst = true;
-                    if (array_key_exists('apply_gst', $row)) {
-                        $applyGst = ((string) $row['apply_gst'] === '1');
-                    } elseif ($isEdit && !empty($quotationItems) && (float) ($row['tax_total'] ?? 0) <= 0) {
-                        $applyGst = false;
-                    }
-                    ?>
-                    <div class="inq-wa-label-row">
-                        <label for="gstin">GSTIN</label>
-                        <label class="inq-same-phone-check" for="apply_gst">
-                            <input type="hidden" name="apply_gst" value="0">
-                            <input type="checkbox" id="apply_gst" name="apply_gst" value="1" <?php echo $applyGst ? 'checked' : ''; ?>>
-                            <span>Apply GST</span>
-                        </label>
-                    </div>
-                    <input type="text" id="gstin" name="gstin" class="form-control" maxlength="30"
-                           style="text-transform:uppercase;" placeholder="e.g. 24ABCDE1234F1Z5"
-                           value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
-                </div>
-            </div>
+            <?php
+            $applyGst = true;
+            if (array_key_exists('apply_gst', $row)) {
+                $applyGst = ((string) $row['apply_gst'] === '1');
+            } elseif ($isEdit && !empty($quotationItems) && (float) ($row['tax_total'] ?? 0) <= 0) {
+                $applyGst = false;
+            }
+            ?>
+            <input type="hidden" name="sales_status_id" id="sales_status_id" value="<?php echo (int) $selectedSalesStatusId; ?>">
+            <input type="hidden" name="apply_gst" id="apply_gst_hidden" value="0">
+            <input type="checkbox" id="apply_gst" name="apply_gst" value="1" <?php echo $applyGst ? 'checked' : ''; ?> hidden aria-hidden="true">
+            <input type="hidden" id="gstin" name="gstin" value="<?php echo htmlspecialchars((string) ($row['gstin'] ?? '')); ?>">
             <?php
             $curTransportBy = trim((string) ($row['transport_by'] ?? ''));
             $curTransporterDetail = trim((string) ($row['transporter_detail'] ?? ''));
@@ -149,7 +143,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                 return (string) ($o['name'] ?? '');
             }, $transporterDetailOptions);
             ?>
-            <div class="col-md-4">
+            <div class="col-md-6">
                 <div class="form-group">
                     <label for="transport_by">Transport By</label>
                     <select id="transport_by" name="transport_by" class="form-control js-select2 js-quo-tags"
@@ -172,7 +166,7 @@ foreach (getActiveMasterRows('transporter_details', 'sort_order ASC, name ASC') 
                     </select>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6">
                 <div class="form-group">
                     <label for="transporter_detail">Transporter Detail</label>
                     <select id="transporter_detail" name="transporter_detail" class="form-control js-select2 js-quo-tags"

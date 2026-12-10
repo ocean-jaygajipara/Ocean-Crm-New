@@ -446,6 +446,17 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
 
     $inquiryId = (int) ($data['inquiry_id'] ?? 0);
     $customerId = (int) ($data['customer_id'] ?? 0);
+    $salesStatusId = (int) ($data['sales_status_id'] ?? 0);
+    if (!function_exists('getDefaultSalesStatusId')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    $validStatuses = getSalesStatusRows('quotation');
+    if ($salesStatusId > 0 && !isset($validStatuses[$salesStatusId])) {
+        $salesStatusId = 0;
+    }
+    if ($salesStatusId <= 0) {
+        $salesStatusId = getDefaultSalesStatusId('quotation');
+    }
     $transportBy = trim((string) ($data['transport_by'] ?? ''));
     $transporterDetail = trim((string) ($data['transporter_detail'] ?? ''));
     $transportCharges = round((float) ($data['transport_charges'] ?? 0), 2);
@@ -503,7 +514,18 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
 
     $auto = isQuotationNoAuto();
     if ($id <= 0) {
-        if ($auto || $quotationNo === '') {
+        // Use form-shown number when free (blocks double-submit creating 2 quotes);
+        // otherwise generate next.
+        $needGenerate = ($quotationNo === '');
+        if (!$needGenerate) {
+            $chk = $conn->query(
+                "SELECT id FROM quotation WHERE quotation_no = '" . $conn->real_escape_string($quotationNo) . "' LIMIT 1"
+            );
+            if ($chk && $chk->fetch_assoc()) {
+                $needGenerate = true;
+            }
+        }
+        if ($needGenerate && ($auto || $quotationNo === '')) {
             $quotationNo = generateQuotationNo($conn);
         }
     } else {
@@ -570,6 +592,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 freight_charges = " . number_format($freightCharges, 2, '.', '') . ",
                 terms_conditions = '" . $conn->real_escape_string($termsConditions) . "',
                 remarks = '" . $conn->real_escape_string($remarks) . "',
+                sales_status_id = " . $salesStatusId . ",
                 updated_by = " . $actingUserId . "
              WHERE id = " . $id
         );
@@ -583,7 +606,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
               email, phone, whatsapp, country_id, state_id, city_id, area_id, address,
               billing_address, shipping_address, transport_by, transporter_detail,
               transport_charges, freight_charges, terms_conditions, remarks,
-              subtotal, grand_total, status, created_by, updated_by)
+              subtotal, grand_total, sales_status_id, status, created_by, updated_by)
              VALUES (
                 '" . $conn->real_escape_string($quotationNo) . "',
                 '" . $conn->real_escape_string($quotationDate) . "',
@@ -609,7 +632,7 @@ function saveQuotation(array $data, $id = 0, $userId = 0)
                 " . number_format($freightCharges, 2, '.', '') . ",
                 '" . $conn->real_escape_string($termsConditions) . "',
                 '" . $conn->real_escape_string($remarks) . "',
-                0, 0, 'active',
+                0, 0, " . $salesStatusId . ", 'active',
                 " . $actingUserId . ",
                 " . $actingUserId . "
              )"
@@ -641,8 +664,15 @@ function quotationAjaxListJson()
 {
     $conn = getDBConnection();
     ensureQuotationTables($conn);
+    if (!function_exists('getSalesStatusRows')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    if (!function_exists('crmStatusBadgeHtml')) {
+        require_once __DIR__ . '/inquiry_helper.php';
+    }
 
     $q = trim((string) ($_POST['q'] ?? ''));
+    $salesStatusId = (int) ($_POST['sales_status_id'] ?? 0);
     $recordStatus = apiNormalizeRecordStatusFilter($_POST['record_status'] ?? 'active');
     $canDelete = function_exists('canAccess') ? canAccess('quotation', 'delete') : false;
     $canEdit = function_exists('canAccess') ? canAccess('quotation', 'edit') : false;
@@ -650,12 +680,17 @@ function quotationAjaxListJson()
     if (!$canDelete && $recordStatus !== 'active') {
         $recordStatus = 'active';
     }
+    $statusRows = getSalesStatusRows('quotation');
+    $defaultStatusId = getDefaultSalesStatusId('quotation');
 
     $where = [];
     if ($recordStatus === 'active') {
         $where[] = "q.status = 'active'";
     } elseif ($recordStatus === 'inactive') {
         $where[] = "q.status = 'inactive'";
+    }
+    if ($salesStatusId > 0) {
+        $where[] = 'q.sales_status_id = ' . $salesStatusId;
     }
 
     if (!function_exists('isAdmin')) {
@@ -704,6 +739,11 @@ function quotationAjaxListJson()
             $restoreUrl = app_url('quotation/restore.php?id=' . $id);
             $escLabel = htmlspecialchars((string) $label);
 
+            $statusId = (int) ($row['sales_status_id'] ?? 0);
+            if ($statusId <= 0) {
+                $statusId = $defaultStatusId;
+            }
+
             $menuItems = '';
             if ($isActive) {
                 if ($canEdit) {
@@ -715,8 +755,39 @@ function quotationAjaxListJson()
                 $menuItems .= '<a href="' . htmlspecialchars($viewUrl) . '" class="crm-action-item" role="menuitem">'
                     . '<i class="fa-solid fa-eye"></i><span>View</span></a>';
             }
+            // Only next master status (dynamic by sort_order) — not full list
+            if ($isActive && $canEdit) {
+                $nextStatus = getNextSalesStatus('quotation', $statusId);
+                if ($nextStatus) {
+                    $nextId = (int) ($nextStatus['id'] ?? 0);
+                    $nextName = trim((string) ($nextStatus['name'] ?? ''));
+                    $nextColor = (string) ($nextStatus['color'] ?? '');
+                    $dotStyle = $nextColor !== ''
+                        ? ' style="color:' . htmlspecialchars($nextColor) . ';"'
+                        : '';
+                    $menuItems .= '<span class="crm-action-sep" role="separator"></span>';
+                    if (isSalesStatusOrderGenerateStep($nextStatus, 'quotation')) {
+                        $canSoAdd = function_exists('canAccess') && canAccess('sales_order', 'add');
+                        if ($canSoAdd) {
+                            $soUrl = app_url('sales_order/add.php?quotation_id=' . $id);
+                            $menuItems .= '<a href="' . htmlspecialchars($soUrl) . '" class="crm-action-item" role="menuitem">'
+                                . '<i class="fa-solid fa-file-invoice-dollar"' . $dotStyle . '></i>'
+                                . '<span>Order Generate</span></a>';
+                        }
+                    } else {
+                        $labelNext = $nextName !== '' ? ('Change to ' . $nextName) : 'Next Status';
+                        $menuItems .= '<button type="button" class="crm-action-item js-quo-set-status" role="menuitem"'
+                            . ' data-id="' . $id . '"'
+                            . ' data-status-id="' . $nextId . '"'
+                            . ' data-current="0">'
+                            . '<i class="fa-solid fa-arrow-right"' . $dotStyle . '></i>'
+                            . '<span>' . htmlspecialchars($labelNext) . '</span></button>';
+                    }
+                }
+            }
             if ($isActive) {
                 if ($canDelete) {
+                    $menuItems .= '<span class="crm-action-sep" role="separator"></span>';
                     $menuItems .= '<a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-trash"></i><span>Delete</span></a>';
                 }
@@ -746,27 +817,125 @@ function quotationAjaxListJson()
 
             $qDate = (string) ($row['quotation_date'] ?? '');
             $qDateDisp = ($qDate !== '' && strtotime($qDate)) ? date('d-m-Y', strtotime($qDate)) : '—';
-            $inqNo = trim((string) ($row['inquiry_no'] ?? ''));
-            $inqCell = $inqNo !== ''
-                ? '<a class="crm-link" href="' . htmlspecialchars(app_url('inquiry/view.php?id=' . (int) $row['inquiry_id'])) . '">'
-                    . htmlspecialchars($inqNo) . '</a>'
-                : '<span class="crm-cell-empty">—</span>';
+            $statusHtml = salesStatusBadgeHtml($statusId, 'quotation');
 
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 '<span class="code-badge">' . htmlspecialchars((string) $row['quotation_no']) . '</span>',
                 htmlspecialchars($qDateDisp),
-                $inqCell,
                 '<span class="crm-name-cell">' . htmlspecialchars((string) ($row['customer_name'] ?? '')) . '</span>',
-                htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
-                htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
-                '<span class="crm-badge">' . (int) ($row['item_count'] ?? 0) . '</span>',
-                htmlspecialchars(number_format((float) ($row['tax_total'] ?? 0), 2)),
                 '<strong>' . htmlspecialchars(number_format((float) ($row['grand_total'] ?? 0), 2)) . '</strong>',
+                $statusHtml,
                 $actions,
             ];
         }
     }
 
     return ['data' => $data];
+}
+
+/**
+ * Update quotation sales_status_id from Action menu / form.
+ *
+ * @return array{ok:bool,error?:string,status_id?:int,status_name?:string,next_url?:string}
+ */
+function updateQuotationSalesStatus($quotationId, $statusId, $userId = 0)
+{
+    $quotationId = (int) $quotationId;
+    $statusId = (int) $statusId;
+    if ($quotationId <= 0) {
+        return ['ok' => false, 'error' => 'Invalid quotation.'];
+    }
+    if (!function_exists('getSalesStatusRows')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    $rows = getSalesStatusRows('quotation');
+    if ($statusId <= 0 || !isset($rows[$statusId])) {
+        return ['ok' => false, 'error' => 'Invalid status.'];
+    }
+
+    $row = getQuotationRow($quotationId);
+    if (!$row || !dbIsStatusActive($row['status'] ?? 0)) {
+        return ['ok' => false, 'error' => 'Quotation not found or inactive.'];
+    }
+    if (function_exists('canAccessQuotationRecord') && !canAccessQuotationRecord($row)) {
+        return ['ok' => false, 'error' => 'Access denied.'];
+    }
+
+    // Only allow forward step from master order
+    $currentId = (int) ($row['sales_status_id'] ?? 0);
+    if ($currentId <= 0) {
+        $currentId = getDefaultSalesStatusId('quotation');
+    }
+    $next = getNextSalesStatus('quotation', $currentId);
+    if (!$next || (int) ($next['id'] ?? 0) !== $statusId) {
+        return ['ok' => false, 'error' => 'Only the next status is allowed.'];
+    }
+    if (isSalesStatusOrderGenerateStep($next, 'quotation')) {
+        // Order Generate opens SO form — status set when SO is saved
+        $nextUrl = '';
+        if (function_exists('canAccess') && canAccess('sales_order', 'add')) {
+            $nextUrl = app_url('sales_order/add.php?quotation_id=' . $quotationId);
+        }
+        return [
+            'ok'          => true,
+            'status_id'   => $currentId,
+            'status_name' => (string) ($rows[$currentId]['name'] ?? ''),
+            'next_url'    => $nextUrl,
+        ];
+    }
+
+    $conn = getDBConnection();
+    ensureQuotationTables($conn);
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        $userId = auditUserId();
+    }
+    $ok = $conn->query(
+        'UPDATE quotation SET sales_status_id = ' . $statusId
+        . ', updated_by = ' . $userId
+        . ' WHERE id = ' . $quotationId
+    );
+    if (!$ok) {
+        return ['ok' => false, 'error' => 'Failed to update status.'];
+    }
+
+    $statusName = (string) ($rows[$statusId]['name'] ?? '');
+
+    return [
+        'ok'          => true,
+        'status_id'   => $statusId,
+        'status_name' => $statusName,
+        'next_url'    => '',
+    ];
+}
+
+/**
+ * Mark quotation as Order Generated after Sales Order is created from it.
+ */
+function markQuotationOrderGenerated($quotationId, $userId = 0)
+{
+    $quotationId = (int) $quotationId;
+    if ($quotationId <= 0) {
+        return false;
+    }
+    if (!function_exists('getSalesStatusIdByName')) {
+        require_once __DIR__ . '/master_helper.php';
+    }
+    $statusId = getSalesStatusIdByName('quotation', 'Order Generated');
+    if ($statusId <= 0) {
+        return false;
+    }
+    $conn = getDBConnection();
+    ensureQuotationTables($conn);
+    $userId = (int) $userId;
+    if ($userId <= 0) {
+        $userId = auditUserId();
+    }
+    return (bool) $conn->query(
+        'UPDATE quotation SET sales_status_id = ' . $statusId
+        . ', updated_by = ' . $userId
+        . ' WHERE id = ' . $quotationId
+        . " AND status = 'active'"
+    );
 }

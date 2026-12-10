@@ -29,8 +29,9 @@ function getCompanySettings()
     $settings = [
         'company_name'    => 'Ocean CRM',
         'login_logo'      => $defaultLogo,
-        'dashboard_logo'  => $defaultLogo,
-        'company_logo'    => $defaultLogo, // legacy
+        'dashboard_logo'    => $defaultLogo,
+        'sidebar_mini_logo' => '',
+        'company_logo'      => $defaultLogo, // legacy
         'letterhead'         => '',
         'inquiry_no_prefix'  => 'INQ',
         'inquiry_no_mode'    => 'auto',
@@ -40,6 +41,8 @@ function getCompanySettings()
         'customer_code_mode'   => 'auto',
         'quotation_no_prefix'  => 'QT',
         'quotation_no_mode'    => 'auto',
+        'sales_order_no_prefix'  => 'SO',
+        'sales_order_no_mode'    => 'auto',
         'phone_max_length'         => 15,
         'inquiry_attachment_types' => 'jpg,jpeg,png,webp,pdf',
         'header_details'           => '',
@@ -54,10 +57,11 @@ function getCompanySettings()
     ensureCompanySettingsSchema($conn);
 
     $result = $conn->query(
-        "SELECT company_name, company_logo, login_logo, dashboard_logo, letterhead,
+        "SELECT company_name, company_logo, login_logo, dashboard_logo, sidebar_mini_logo, letterhead,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
                 quotation_no_prefix, quotation_no_mode,
+                sales_order_no_prefix, sales_order_no_mode,
                 phone_max_length, inquiry_attachment_types, header_details, footer_details
          FROM company_settings WHERE id = 1 LIMIT 1"
     );
@@ -76,6 +80,9 @@ function getCompanySettings()
         }
         if (!empty($dash) && file_exists(__DIR__ . '/../' . $dash)) {
             $settings['dashboard_logo'] = $dash;
+        }
+        if (!empty($row['sidebar_mini_logo']) && file_exists(__DIR__ . '/../' . $row['sidebar_mini_logo'])) {
+            $settings['sidebar_mini_logo'] = $row['sidebar_mini_logo'];
         }
         if (!empty($row['letterhead']) && file_exists(__DIR__ . '/../' . $row['letterhead'])) {
             $settings['letterhead'] = $row['letterhead'];
@@ -100,6 +107,11 @@ function getCompanySettings()
         $settings['quotation_no_prefix'] = $quoPrefix !== '' ? $quoPrefix : 'QT';
         $quoMode = strtolower(trim((string) ($row['quotation_no_mode'] ?? 'auto')));
         $settings['quotation_no_mode'] = in_array($quoMode, ['auto', 'manual'], true) ? $quoMode : 'auto';
+        $soPrefix = strtoupper(trim((string) ($row['sales_order_no_prefix'] ?? 'SO')));
+        $soPrefix = preg_replace('/[^A-Z0-9_-]/', '', $soPrefix);
+        $settings['sales_order_no_prefix'] = $soPrefix !== '' ? $soPrefix : 'SO';
+        $soMode = strtolower(trim((string) ($row['sales_order_no_mode'] ?? 'auto')));
+        $settings['sales_order_no_mode'] = in_array($soMode, ['auto', 'manual'], true) ? $soMode : 'auto';
         $phoneMax = (int) ($row['phone_max_length'] ?? 15);
         if ($phoneMax < 5) {
             $phoneMax = 5;
@@ -135,6 +147,15 @@ function getDashboardLogo()
 }
 
 /**
+ * Collapsed / mini sidebar icon logo
+ */
+function getSidebarMiniLogo()
+{
+    $settings = getCompanySettings();
+    return !empty($settings['sidebar_mini_logo']) ? $settings['sidebar_mini_logo'] : $settings['dashboard_logo'];
+}
+
+/**
  * Legacy helper (returns dashboard logo)
  */
 function getCompanyLogo()
@@ -152,12 +173,28 @@ function getCompanyName()
 }
 
 /**
- * Letterhead image path (for PDF / print documents)
+ * Letterhead file path (image or DOC/DOCX)
  */
 function getCompanyLetterhead()
 {
     $settings = getCompanySettings();
     return (string) ($settings['letterhead'] ?? '');
+}
+
+/**
+ * Letterhead path only when it is a printable image (not DOC/DOCX).
+ */
+function getCompanyLetterheadImage()
+{
+    $path = getCompanyLetterhead();
+    if ($path === '') {
+        return '';
+    }
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true)) {
+        return '';
+    }
+    return $path;
 }
 
 /**
@@ -262,6 +299,32 @@ function getQuotationNoMode()
 function isQuotationNoAuto()
 {
     return getQuotationNoMode() === 'auto';
+}
+
+/**
+ * Sales Order no prefix (e.g. SO → SO-2026-0001)
+ */
+function getSalesOrderNoPrefix()
+{
+    $settings = getCompanySettings();
+    $prefix = strtoupper(trim((string) ($settings['sales_order_no_prefix'] ?? 'SO')));
+    $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
+    return $prefix !== '' ? $prefix : 'SO';
+}
+
+/**
+ * Sales Order no mode: auto | manual
+ */
+function getSalesOrderNoMode()
+{
+    $settings = getCompanySettings();
+    $mode = strtolower(trim((string) ($settings['sales_order_no_mode'] ?? 'auto')));
+    return in_array($mode, ['auto', 'manual'], true) ? $mode : 'auto';
+}
+
+function isSalesOrderNoAuto()
+{
+    return getSalesOrderNoMode() === 'auto';
 }
 
 /**

@@ -2,6 +2,8 @@
  * Sidebar toggle + accordion submenus + menu search
  */
 (function () {
+    if (window.__crmSidebarInit) return;
+    window.__crmSidebarInit = true;
     var shell = document.getElementById('appShell');
     if (!shell) return;
 
@@ -56,6 +58,15 @@
             setCollapsed(true);
         }
     } catch (e) {}
+
+    // Ensure tooltips exist for icon-only collapsed mode
+    document.querySelectorAll('.app-sidebar a.sidebar-link, .app-sidebar .sidebar-acc-btn').forEach(function (el) {
+        if (!el.getAttribute('title')) {
+            var sp = el.querySelector('.sidebar-acc-left > span, span');
+            var txt = sp ? (sp.textContent || '').trim() : '';
+            if (txt) el.setAttribute('title', txt);
+        }
+    });
 
     // Accordion submenus
     var accState = {};

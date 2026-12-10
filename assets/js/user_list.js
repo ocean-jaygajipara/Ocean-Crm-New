@@ -46,12 +46,30 @@
         }
     }
 
-    function applyLiveFilter() {
+    var usersDt = null;
+
+    function rowMatchesFilter(tr) {
+        if (!tr) return true;
         var q = String($('#flt_q').val() || '').trim().toLowerCase();
         var dept = String($('#flt_department_id').val() || '');
         var desig = String($('#flt_designation_id').val() || '');
         var role = String($('#flt_role_id').val() || '');
         var reportsTo = String($('#flt_reports_to').val() || '');
+
+        var $tr = $(tr);
+        if (q && String($tr.attr('data-search') || '').indexOf(q) === -1) return false;
+        if (dept && String($tr.attr('data-dept') || '') !== dept) return false;
+        if (desig && String($tr.attr('data-desig') || '') !== desig) return false;
+        if (role && String($tr.attr('data-role') || '') !== role) return false;
+        if (reportsTo && String($tr.attr('data-reports-to') || '') !== reportsTo) return false;
+        return true;
+    }
+
+    function applyLiveFilter() {
+        if (usersDt) {
+            usersDt.draw();
+            return;
+        }
 
         var $rows = $('#usersTable tbody tr.js-user-row');
         if (!$rows.length) return;
@@ -59,14 +77,7 @@
         var visibleCount = 0;
         $rows.each(function () {
             var $tr = $(this);
-            var ok = true;
-            if (q && String($tr.attr('data-search') || '').indexOf(q) === -1) ok = false;
-            if (ok && dept && String($tr.attr('data-dept') || '') !== dept) ok = false;
-            if (ok && desig && String($tr.attr('data-desig') || '') !== desig) ok = false;
-            if (ok && role && String($tr.attr('data-role') || '') !== role) ok = false;
-            if (ok && reportsTo && String($tr.attr('data-reports-to') || '') !== reportsTo) ok = false;
-
-            if (ok) {
+            if (rowMatchesFilter(this)) {
                 visibleCount++;
                 $tr.removeAttr('hidden').show();
                 $tr.find('.js-user-sr').text(visibleCount);
@@ -74,22 +85,76 @@
                 $tr.attr('hidden', 'hidden').hide();
             }
         });
-
-        var $empty = $('#userNoFilterRows');
-        if ($empty.length) {
-            if (visibleCount === 0) {
-                $empty.removeAttr('hidden').show();
-            } else {
-                $empty.attr('hidden', 'hidden').hide();
-            }
-        }
     }
 
     $(function () {
+        if ($.fn && $.fn.DataTable && $('#usersTable').length) {
+            if ($.fn.dataTable && $.fn.dataTable.ext && $.fn.dataTable.ext.search) {
+                $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+                    if (!settings || !settings.nTable || settings.nTable.id !== 'usersTable') {
+                        return true;
+                    }
+                    var rowMeta = settings.aoData && settings.aoData[dataIndex];
+                    return rowMatchesFilter(rowMeta ? rowMeta.nTr : null);
+                });
+            }
+
+            usersDt = $('#usersTable').DataTable({
+                paging: true,
+                pageLength: 10,
+                lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+                autoWidth: false,
+                scrollX: false,
+                order: [],
+                columnDefs: [
+                    { orderable: false, searchable: false, targets: [0, 7, 8] },
+                    { className: 'crm-col-sr text-center', targets: 0 },
+                    { className: 'text-center', targets: 7 },
+                    { className: 'crm-col-action text-center', targets: 8 },
+                    { width: '44px', targets: 0 },
+                    { width: '128px', targets: 8 }
+                ],
+                createdRow: function (row) {
+                    $(row).addClass('crm-dt-row');
+                },
+                language: {
+                    search: '',
+                    searchPlaceholder: 'Search team person...',
+                    lengthMenu: '_MENU_ per page',
+                    info: 'Showing _START_–_END_ of _TOTAL_',
+                    infoEmpty: 'No records to show',
+                    infoFiltered: '(filtered from _MAX_)',
+                    zeroRecords: 'No matching team persons found',
+                    emptyTable: 'No team persons found',
+                    paginate: {
+                        previous: '<i class="fa-solid fa-chevron-left"></i>',
+                        next: '<i class="fa-solid fa-chevron-right"></i>'
+                    }
+                },
+                dom: '<"crm-dt-toolbar"<"crm-dt-left"l><"crm-dt-right"f>>rt<"crm-dt-footer"<"crm-dt-info"i><"crm-dt-pager"p>>',
+                drawCallback: function () {
+                    var api = this.api();
+                    var info = api.page.info();
+                    api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
+                        cell.innerHTML = '<span class="crm-sr">' + (info.start + i + 1) + '</span>';
+                    });
+                    $(api.table().container()).find('.dataTables_filter input')
+                        .attr('placeholder', 'Search team person...')
+                        .addClass('crm-dt-search');
+                }
+            });
+        }
+
         fillDesignations($('#flt_department_id').val() || '', initialDesig);
         if (window.CrmSelect2 && typeof window.CrmSelect2.init === 'function') {
             window.CrmSelect2.init($(form));
         }
+
+        // Prevent GET reload on form submit; all filters except Record Status run live client-side
+        $(form).on('submit', function (e) {
+            e.preventDefault();
+            applyLiveFilter();
+        });
 
         $('#userFilterToggle').on('click', function () {
             var card = document.getElementById('userFilterCard');
@@ -277,15 +342,27 @@
             }
         }
 
+        function getExportRowNodes() {
+            if (usersDt) {
+                return usersDt.rows({ search: 'applied' }).nodes().toArray();
+            }
+            var list = [];
+            $('#usersTable tbody tr.js-user-row').each(function () {
+                if (!$(this).is(':hidden') && !$(this).attr('hidden')) {
+                    list.push(this);
+                }
+            });
+            return list;
+        }
+
         function exportUserExcel() {
             closeSettingsMenu();
             var headers = ['Sr', 'Name', 'Emp. Code', 'Username', 'Department', 'Role', 'Reports To', 'Status'];
             var rows = [];
             var sr = 0;
-            $('#usersTable tbody tr.js-user-row').each(function () {
-                if ($(this).is(':hidden') || $(this).attr('hidden')) return;
+            getExportRowNodes().forEach(function (tr) {
                 sr++;
-                var cells = $(this).find('td');
+                var cells = $(tr).find('td');
                 var line = [String(sr)];
                 for (var c = 1; c <= 7; c++) {
                     line.push($.trim($(cells[c]).text()));
@@ -315,10 +392,9 @@
             var headers = ['Sr', 'Name', 'Emp. Code', 'Username', 'Department', 'Role', 'Reports To', 'Status'];
             var bodyRows = [];
             var sr = 0;
-            $('#usersTable tbody tr.js-user-row').each(function () {
-                if ($(this).is(':hidden') || $(this).attr('hidden')) return;
+            getExportRowNodes().forEach(function (tr) {
                 sr++;
-                var cells = $(this).find('td');
+                var cells = $(tr).find('td');
                 var tds = '<td>' + sr + '</td>';
                 for (var c = 1; c <= 7; c++) {
                     tds += '<td>' + $('<div/>').text($.trim($(cells[c]).text())).html() + '</td>';

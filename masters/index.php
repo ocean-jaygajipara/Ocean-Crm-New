@@ -10,7 +10,10 @@ require_once __DIR__ . '/../includes/permission_helper.php';
 
 requireAccess('masters', 'view');
 ensureMasterTables();
-$masters = getMastersConfig();
+if (!function_exists('getMastersConfigByGroup')) {
+    require_once __DIR__ . '/../includes/masters_config.php';
+}
+$masters = getMastersConfigByGroup('general');
 
 $useSidebar = true;
 $sidebarActive = 'hub';

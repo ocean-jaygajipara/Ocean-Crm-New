@@ -31,6 +31,11 @@ function getAppPermissionModules()
             'label' => 'Quotation',
             'icon'  => 'fa-file-invoice-dollar',
         ],
+        'sales_order' => [
+            'key'   => 'sales_order',
+            'label' => 'Sales Order',
+            'icon'  => 'fa-file-lines',
+        ],
         'product_category' => [
             'key'   => 'product_category',
             'label' => 'Product Category',
@@ -336,7 +341,7 @@ function appApiPermissionsPayload(array $authUser, $requestedRoleId = null)
     $matrix = getAppRolePermissionMatrix($targetRoleId);
     $modulesOut = [];
     foreach ($matrix as $modKey => $flags) {
-        // Rights nathi (view off) → module API response ma j nathi — app show nahi kare
+        // No view rights → omit module from API response so the app does not show it
         if (empty($flags['view'])) {
             continue;
         }

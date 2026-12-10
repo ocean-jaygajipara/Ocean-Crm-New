@@ -60,7 +60,7 @@ function ensureSalesPersonDefaultPermissions($conn = null)
         if ($m && (int) ($m['can_view'] ?? 0) === 1) {
             return; // Admin customized — leave as-is
         }
-        if ($count >= 5) {
+        if ($count >= 6) {
             return;
         }
     }
@@ -68,6 +68,9 @@ function ensureSalesPersonDefaultPermissions($conn = null)
         'inquiry'   => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 1, 'personal_data' => 1, 'all_data' => 0],
         'customers' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
         'quotation' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
+        'sales_order' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
+        'dispatch' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
+        'inventory' => ['view' => 1, 'add' => 1, 'edit' => 1, 'delete' => 0, 'personal_data' => 1, 'all_data' => 0],
         'masters'   => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
         'users'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
         'roles'     => ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0],
@@ -246,7 +249,7 @@ function getRolePermissionMatrix($roleId, $departmentId = 0)
     $departmentId = (int) $departmentId;
     $matrix = [];
     foreach (getPermissionModules() as $key => $mod) {
-        $matrix[$key] = ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'personal_data' => 0, 'all_data' => 0];
+        $matrix[$key] = ['view' => 0, 'add' => 0, 'edit' => 0, 'delete' => 0, 'approve' => 0, 'personal_data' => 0, 'all_data' => 0];
     }
     if ($roleId <= 0) {
         return $matrix;
@@ -255,7 +258,7 @@ function getRolePermissionMatrix($roleId, $departmentId = 0)
     ensureRoleTables();
     $conn = getDBConnection();
     $res = $conn->query(
-        'SELECT module_key, can_view, can_add, can_edit, can_delete, can_personal_data, can_all_data
+        'SELECT module_key, can_view, can_add, can_edit, can_delete, can_approve, can_personal_data, can_all_data
          FROM role_permissions
          WHERE role_id = ' . (int) $roleId . ' AND department_id = ' . (int) $departmentId
     );
@@ -270,6 +273,7 @@ function getRolePermissionMatrix($roleId, $departmentId = 0)
             'add'           => (int) $row['can_add'] ? 1 : 0,
             'edit'          => (int) $row['can_edit'] ? 1 : 0,
             'delete'        => (int) $row['can_delete'] ? 1 : 0,
+            'approve'       => (int) ($row['can_approve'] ?? 0) ? 1 : 0,
             'personal_data' => (int) ($row['can_personal_data'] ?? 0) ? 1 : 0,
             'all_data'      => (int) ($row['can_all_data'] ?? 0) ? 1 : 0,
         ];
@@ -307,18 +311,19 @@ function saveRolePermissionMatrix($roleId, $departmentId, array $perms)
             $a  = !empty($p['add']) ? 1 : 0;
             $e  = !empty($p['edit']) ? 1 : 0;
             $d  = !empty($p['delete']) ? 1 : 0;
+            $ap = !empty($p['approve']) ? 1 : 0;
             $pd = !empty($p['personal_data']) ? 1 : 0;
             $ad = !empty($p['all_data']) ? 1 : 0;
             // Skip completely empty rows to keep table lean
-            if ($v + $a + $e + $d + $pd + $ad === 0) {
+            if ($v + $a + $e + $d + $ap + $pd + $ad === 0) {
                 continue;
             }
             $keyEsc = $conn->real_escape_string($key);
             $conn->query(
                 'INSERT INTO role_permissions
-                    (role_id, module_key, department_id, can_view, can_add, can_edit, can_delete, can_personal_data, can_all_data)
+                    (role_id, module_key, department_id, can_view, can_add, can_edit, can_delete, can_approve, can_personal_data, can_all_data)
                  VALUES ('
-                . (int) $roleId . ", '{$keyEsc}', " . (int) $departmentId . ', ' . (int) $v . ', ' . (int) $a . ', ' . (int) $e . ', ' . (int) $d . ', ' . (int) $pd . ', ' . (int) $ad . ')'
+                . (int) $roleId . ", '{$keyEsc}', " . (int) $departmentId . ', ' . (int) $v . ', ' . (int) $a . ', ' . (int) $e . ', ' . (int) $d . ', ' . (int) $ap . ', ' . (int) $pd . ', ' . (int) $ad . ')'
             );
         }
         $conn->commit();
@@ -359,7 +364,7 @@ function loadUserPermissionsIntoSession($roleId, $force = false)
     ensureRoleTables();
     $conn = getDBConnection();
     $res = $conn->query(
-        'SELECT module_key, department_id, can_view, can_add, can_edit, can_delete, can_personal_data, can_all_data
+        'SELECT module_key, department_id, can_view, can_add, can_edit, can_delete, can_approve, can_personal_data, can_all_data
          FROM role_permissions WHERE role_id = ' . (int) $roleId
     );
     $map = [];
@@ -372,6 +377,7 @@ function loadUserPermissionsIntoSession($roleId, $force = false)
             'add'           => (int) $row['can_add'] === 1,
             'edit'          => (int) $row['can_edit'] === 1,
             'delete'        => (int) $row['can_delete'] === 1,
+            'approve'       => (int) ($row['can_approve'] ?? 0) === 1,
             'personal_data' => (int) ($row['can_personal_data'] ?? 0) === 1,
             'all_data'      => (int) ($row['can_all_data'] ?? 0) === 1,
         ];

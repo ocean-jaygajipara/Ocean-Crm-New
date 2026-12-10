@@ -596,10 +596,9 @@
         }
     };
 
-    // Fast poll — other browser/user adds inquiry → toast + OS notify ~1s
     setInterval(function () {
         refreshList({ toast: true });
-    }, 1000);
+    }, 30000);
 
     // Tab/browser switch back → check immediately (no wait for next tick)
     document.addEventListener('visibilitychange', function () {

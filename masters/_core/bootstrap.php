@@ -27,10 +27,12 @@ ensureMasterTables();
 
 $masterBase    = 'masters/' . $master['folder'];
 $masterListUrl = app_url($masterBase . '/index.php');
-$masterAddUrl  = app_url($masterBase . '/edit.php');
+$masterAddUrl  = app_url($masterBase . '/add.php');
 $masterSaveUrl = app_url($masterBase . '/save.php');
 $masterAjaxUrl = app_url($masterBase . '/ajax_list.php');
-$mastersHubUrl = app_url('masters/index.php');
+$isProductMaster = !empty($master['module_group']) && $master['module_group'] === 'products';
+$mastersHubUrl = $isProductMaster ? app_url('products/index.php') : app_url('masters/index.php');
+$mastersHubLabel = $isProductMaster ? 'Products' : 'Masters';
 
 $canMasterAdd    = canAccess('masters', 'add');
 $canMasterEdit   = canAccess('masters', 'edit');

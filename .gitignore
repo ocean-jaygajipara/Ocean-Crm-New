@@ -9,6 +9,7 @@
 .env.local
 .env.production
 .env.*.local
+config/config.php
 
 # OS / editor
 .DS_Store

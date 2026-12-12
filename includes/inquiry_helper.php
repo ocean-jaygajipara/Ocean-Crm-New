@@ -1408,19 +1408,23 @@ function inquiryGridStatusSelectHtml($inquiryId, $field, $selectedId, array $row
     $inquiryId = (int) $inquiryId;
     $selectedId = (int) $selectedId;
     $field = $field === 'follow_up_status_id' ? 'follow_up_status_id' : 'inquiry_status_id';
-    $cls = 'inq-grid-status-select js-inq-grid-status'
-        . ($field === 'follow_up_status_id' ? ' is-follow-up' : ' is-inquiry');
 
-    $html = '<select class="' . $cls . '"'
-        . ' data-id="' . $inquiryId . '"'
-        . ' data-field="' . htmlspecialchars($field) . '"'
-        . ' data-prev="' . $selectedId . '"'
-        . ' onclick="event.stopPropagation();"'
-        . ' title="Change status">';
-
-    if ($allowEmpty) {
-        $html .= '<option value="0"' . ($selectedId === 0 ? ' selected' : '') . '>— None —</option>';
+    $selName = $allowEmpty ? '— None —' : '— Select —';
+    $selColor = '#94a3b8';
+    foreach ($rows as $row) {
+        if ((int) ($row['id'] ?? 0) === $selectedId) {
+            $selName = (string) ($row['name'] ?? '');
+            $selColor = trim((string) ($row['color'] ?? '')) ?: '#94a3b8';
+            break;
+        }
     }
+
+    $html = '<div class="inq-status-dd" data-id="' . $inquiryId . '" data-field="' . htmlspecialchars($field) . '" data-prev="' . $selectedId . '">'
+        . '<button type="button" class="inq-status-dd-btn" style="background:' . htmlspecialchars($selColor) . ';">'
+        . '<span>' . htmlspecialchars($selName) . '</span>'
+        . '<i class="fa-solid fa-chevron-down"></i>'
+        . '</button>'
+        . '<ul class="inq-status-dd-list">';
 
     foreach ($rows as $row) {
         $oid = (int) ($row['id'] ?? 0);
@@ -1428,13 +1432,12 @@ function inquiryGridStatusSelectHtml($inquiryId, $field, $selectedId, array $row
             continue;
         }
         $name = (string) ($row['name'] ?? '');
-        $color = trim((string) ($row['color'] ?? ''));
-        $html .= '<option value="' . $oid . '"'
-            . ($oid === $selectedId ? ' selected' : '')
-            . ($color !== '' ? ' data-color="' . htmlspecialchars($color) . '"' : '')
-            . '>' . htmlspecialchars($name) . '</option>';
+        $color = trim((string) ($row['color'] ?? '')) ?: '#94a3b8';
+        $active = $oid === $selectedId ? ' class="active"' : '';
+        $html .= '<li data-value="' . $oid . '" data-color="' . htmlspecialchars($color) . '" style="--dot-color:' . htmlspecialchars($color) . ';"' . $active . '>'
+            . htmlspecialchars($name) . '</li>';
     }
-    $html .= '</select>';
+    $html .= '</ul></div>';
     return $html;
 }
 
@@ -2158,6 +2161,7 @@ function inquiryAjaxListJson()
                         . ' role="menuitem">'
                         . '<i class="fa-solid fa-list"></i><span>Followup List</span></button></li>';
                 }
+                $lis .= '<li class="crm-action-divider" role="separator"></li>';
                 if ($linkedCustomerId > 0 && (canAccess('customers', 'view') || $canView)) {
                     $lis .= '<li role="none"><a href="' . htmlspecialchars(app_url('customers/view.php?id=' . $linkedCustomerId)) . '" class="crm-action-item is-success" role="menuitem">'
                         . '<i class="fa-solid fa-user-check"></i><span>View Customer</span></a></li>';
@@ -2166,6 +2170,7 @@ function inquiryAjaxListJson()
                         . '<i class="fa-solid fa-user-plus"></i><span>Convert to Customer</span></a></li>';
                 }
                 if ($canDelete) {
+                    $lis .= '<li class="crm-action-divider" role="separator"></li>';
                     $lis .= '<li role="none"><a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-trash"></i><span>Delete</span></a></li>';
                 }

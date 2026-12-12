@@ -946,6 +946,34 @@ function getDbSchemaSql()
                 INDEX idx_fu_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+        'customer_follow_ups' =>
+            "CREATE TABLE IF NOT EXISTS customer_follow_ups (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                customer_id INT NOT NULL,
+                follow_up_date DATE NOT NULL,
+                follow_up_time TIME DEFAULT NULL,
+                follow_up_status_id INT NOT NULL DEFAULT 0,
+                follow_up_reason_id INT NOT NULL DEFAULT 0,
+                follow_up_through_id INT NOT NULL DEFAULT 0,
+                follow_up_through VARCHAR(40) DEFAULT NULL,
+                follow_up_details TEXT DEFAULT NULL,
+                notes TEXT DEFAULT NULL,
+                response TEXT DEFAULT NULL,
+                follow_up_action VARCHAR(40) DEFAULT NULL,
+                response_at DATETIME DEFAULT NULL,
+                response_by INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_by INT NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                updated_by INT NOT NULL DEFAULT 0,
+                deleted_at DATETIME NULL DEFAULT NULL,
+                deleted_by INT NOT NULL DEFAULT 0,
+                INDEX idx_cfu_customer (customer_id),
+                INDEX idx_cfu_date (follow_up_date),
+                INDEX idx_cfu_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
         'customers' =>
             "CREATE TABLE IF NOT EXISTS customers (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1795,6 +1823,7 @@ function syncDatabase($conn = null, $withSeed = true)
         'login_logo'      => 'VARCHAR(255) DEFAULT NULL',
         'dashboard_logo'  => 'VARCHAR(255) DEFAULT NULL',
         'letterhead'         => 'VARCHAR(255) DEFAULT NULL',
+        'letterhead_image'   => 'VARCHAR(255) DEFAULT NULL',
         'inquiry_no_prefix'  => "VARCHAR(40) NOT NULL DEFAULT 'INQ'",
         'inquiry_no_mode'    => "VARCHAR(20) NOT NULL DEFAULT 'auto'",
         'employee_code_prefix' => "VARCHAR(40) NOT NULL DEFAULT 'EMP'",

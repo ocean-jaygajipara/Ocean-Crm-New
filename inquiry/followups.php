@@ -35,7 +35,7 @@ $fuStatuses = getActiveMasterRows('follow_up_statuses', 'sort_order ASC, name AS
 $fuStatusOptions = getFollowUpStatuses();
 
 // Filter params
-$filterStatus = trim($_GET['status'] ?? 'upcoming');
+$filterFuType = trim($_GET['fu_type'] ?? 'all');
 $filterInqStatusId = (int) ($_GET['inq_status_id'] ?? 0);
 $filterFuStatusId = (int) ($_GET['fu_status_id'] ?? 0);
 $recordStatus = apiNormalizeRecordStatusFilter($_GET['record_status'] ?? 'active');
@@ -54,14 +54,13 @@ if ($recordStatus === 'active') {
     $where[] = "f.status = 'inactive'";
 }
 
-if ($recordStatus !== 'inactive') {
-    if ($filterStatus === 'upcoming') {
-        $where[] = "f.follow_up_date >= '" . $todayEsc . "'";
-    } elseif ($filterStatus === 'overdue') {
-        $where[] = "f.follow_up_date < '" . $todayEsc . "'";
-    } elseif ($filterStatus === 'today') {
-        $where[] = "f.follow_up_date = '" . $todayEsc . "'";
-    }
+if ($filterFuType === 'today_all') {
+    $where[] = "f.follow_up_date = '" . $todayEsc . "'";
+} elseif ($filterFuType === 'today_pending') {
+    $where[] = "f.follow_up_date = '" . $todayEsc . "'";
+    $where[] = "(f.response IS NULL OR TRIM(f.response) = '')";
+} elseif ($filterFuType === 'pending_all') {
+    $where[] = "(f.response IS NULL OR TRIM(f.response) = '')";
 }
 
 if ($filterInqStatusId > 0) {
@@ -95,7 +94,7 @@ $sql = "SELECT f.*,
         LEFT JOIN users ua ON ua.id = i.assign_to
         LEFT JOIN users uc ON uc.id = f.created_by
         WHERE " . implode(' AND ', $where) . "
-        ORDER BY f.follow_up_date ASC, f.follow_up_time ASC, f.id DESC
+        ORDER BY f.id DESC
         LIMIT 500";
 
 $res = $conn->query($sql);
@@ -163,12 +162,12 @@ function fuListFormatDt($date, $time = '')
             <div class="crm-row">
                 <div class="col-md-3">
                     <div class="form-group crm-filter-item">
-                        <label for="flt_status">Period</label>
-                        <select id="flt_status" name="status" class="form-control">
-                            <option value="all" <?php echo $filterStatus === 'all' ? 'selected' : ''; ?>>All</option>
-                            <option value="today" <?php echo $filterStatus === 'today' ? 'selected' : ''; ?>>Today</option>
-                            <option value="upcoming" <?php echo $filterStatus === 'upcoming' ? 'selected' : ''; ?>>Upcoming</option>
-                            <option value="overdue" <?php echo $filterStatus === 'overdue' ? 'selected' : ''; ?>>Overdue</option>
+                        <label for="flt_fu_type">Filter by Follow Up Type</label>
+                        <select id="flt_fu_type" name="fu_type" class="form-control">
+                            <option value="all" <?php echo $filterFuType === 'all' ? 'selected' : ''; ?>>All Follow Up</option>
+                            <option value="pending_all" <?php echo $filterFuType === 'pending_all' ? 'selected' : ''; ?>>Pending All Follow Up</option>
+                            <option value="today_all" <?php echo $filterFuType === 'today_all' ? 'selected' : ''; ?>>Today All Follow Up</option>
+                            <option value="today_pending" <?php echo $filterFuType === 'today_pending' ? 'selected' : ''; ?>>Today Pending Follow Up</option>
                         </select>
                     </div>
                 </div>
@@ -287,7 +286,36 @@ function fuListFormatDt($date, $time = '')
                             <?php echo inquiryStatusBadge($inqStId > 0 ? $inqStId : ($r['inq_status_name'] ?? '')); ?>
                         </td>
                         <td>
-                            <?php echo followUpStatusBadge($stId > 0 ? $stId : ($r['fu_status_name'] ?? '')); ?>
+                            <?php if ($canEdit && $recordStatus !== 'inactive'):
+                                $selName = 'No Response';
+                                $selColor = '#94a3b8';
+                                foreach ($fuStatuses as $fs) {
+                                    if ((int) $fs['id'] === $stId) {
+                                        $selName = $fs['name'];
+                                        $selColor = trim($fs['color'] ?? '') ?: '#94a3b8';
+                                        break;
+                                    }
+                                }
+                            ?>
+                                <div class="fu-status-dd" data-fu-id="<?php echo $fuId; ?>" data-inquiry-id="<?php echo $inqId; ?>" data-prev="<?php echo $stId; ?>">
+                                    <button type="button" class="fu-status-dd-btn" style="background:<?php echo htmlspecialchars($selColor); ?>;">
+                                        <span><?php echo htmlspecialchars($selName); ?></span>
+                                        <i class="fa-solid fa-chevron-down"></i>
+                                    </button>
+                                    <ul class="fu-status-dd-list">
+                                        <?php foreach ($fuStatuses as $fs):
+                                            $fsId = (int) $fs['id'];
+                                            $fsColor = trim($fs['color'] ?? '') ?: '#94a3b8';
+                                        ?>
+                                        <li data-value="<?php echo $fsId; ?>" data-color="<?php echo htmlspecialchars($fsColor); ?>" style="--dot-color:<?php echo htmlspecialchars($fsColor); ?>"<?php echo $fsId === $stId ? ' class="active"' : ''; ?>>
+                                            <?php echo htmlspecialchars($fs['name']); ?>
+                                        </li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                </div>
+                            <?php else: ?>
+                                <?php echo followUpStatusBadge($stId > 0 ? $stId : ($r['fu_status_name'] ?? '')); ?>
+                            <?php endif; ?>
                         </td>
                         <td><?php echo htmlspecialchars($teamName !== '' ? $teamName : '—'); ?></td>
                         <td class="fu-cust-cell">
@@ -434,6 +462,42 @@ function fuListFormatDt($date, $time = '')
 .fu-col-response .btn-sm {
     white-space: nowrap;
 }
+.fu-status-dd { position: relative; display: inline-block; }
+.fu-status-dd-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 14px; border-radius: 20px; border: none;
+    font-size: 13px; font-weight: 600; color: #fff;
+    cursor: pointer; white-space: nowrap;
+}
+.fu-status-dd-btn i { font-size: 9px; opacity: .85; }
+.fu-status-dd-btn:hover { opacity: .88; }
+.fu-status-dd-list {
+    display: none; position: absolute; top: calc(100% + 4px); left: 50%;
+    transform: translateX(-50%);
+    margin: 0; padding: 6px 0; list-style: none;
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.14); z-index: 999;
+    min-width: 150px; max-height: none;
+}
+.fu-status-dd.open .fu-status-dd-list { display: block; }
+.fu-status-dd-list li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 16px; font-size: 13.5px; font-weight: 500;
+    color: #334155; cursor: pointer; white-space: nowrap;
+    transition: background .15s;
+}
+.fu-status-dd-list li::before {
+    content: ''; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--dot-color, #94a3b8); flex-shrink: 0;
+}
+.fu-status-dd-list li:hover { background: #f8fafc; }
+.fu-status-dd-list li.active { font-weight: 700; background: #f1f5f9; }
+.fu-status-dd.is-loading .fu-status-dd-btn { opacity: .6; pointer-events: none; }
+.fu-board-table td { overflow: visible; position: relative; }
+.fu-board-table { overflow: visible !important; }
+.table-wrap { overflow: visible !important; }
+.dataTables_wrapper { overflow: visible !important; }
+.data-card { overflow: visible !important; }
 </style>
 <script>
 window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
@@ -453,6 +517,10 @@ require_once __DIR__ . '/../includes/footer.php';
 ?>
 <script>
 jQuery(function ($) {
+    $('.crm-filter-bar select').on('change', function () {
+        $(this).closest('form').submit();
+    });
+
     var $table = $('#followupsTable');
     if ($.fn.DataTable && $table.length) {
         $table.DataTable({
@@ -469,6 +537,46 @@ jQuery(function ($) {
             dom: '<"crm-dt-toolbar"<"crm-dt-left"l><"crm-dt-right"f>>rt<"crm-dt-footer"<"crm-dt-info"i><"crm-dt-pager"p>>'
         });
     }
+
+    // Custom UL/LI status dropdown
+    $(document).on('click', '.fu-status-dd-btn', function (e) {
+        e.stopPropagation();
+        var $dd = $(this).closest('.fu-status-dd');
+        $('.fu-status-dd.open').not($dd).removeClass('open');
+        $dd.toggleClass('open');
+    });
+    $(document).on('click', function () { $('.fu-status-dd.open').removeClass('open'); });
+
+    $(document).on('click', '.fu-status-dd-list li', function (e) {
+        e.stopPropagation();
+        var $li = $(this);
+        var $dd = $li.closest('.fu-status-dd');
+        var fuId = $dd.data('fu-id');
+        var newVal = parseInt($li.data('value'), 10);
+        var newColor = $li.data('color') || '#94a3b8';
+        var newName = $li.text().trim();
+        var prevVal = parseInt($dd.data('prev'), 10);
+        $dd.removeClass('open').addClass('is-loading');
+        $.post(window.INQUIRY_FOLLOWUP_URL, {
+            action: 'update_status',
+            id: fuId,
+            follow_up_status_id: newVal
+        }, function (data) {
+            if (data && data.ok) {
+                $dd.data('prev', newVal);
+                $dd.find('.fu-status-dd-btn').css('background', newColor).find('span').text(newName);
+                $dd.find('li').removeClass('active');
+                $li.addClass('active');
+                toast('success', data.message || 'Status updated.');
+            } else {
+                toast('error', data.error || 'Update failed.');
+            }
+        }, 'json').fail(function () {
+            toast('error', 'Update failed.');
+        }).always(function () {
+            $dd.removeClass('is-loading');
+        });
+    });
 
     var $modal = $('#fuBoardResponseModal');
     if (!$modal.length) return;
@@ -490,7 +598,8 @@ jQuery(function ($) {
     }
 
     function toggleStatus() {
-        var show = $('#fuBoardRespAction').val() === 'Next Follow-up';
+        var val = $('#fuBoardRespAction').val();
+        var show = val === 'Next Follow-up' || val === 'End Follow up';
         $('#fuBoardRespStatusWrap').prop('hidden', !show);
         $('#fuBoardRespStatus').prop('required', show);
     }
@@ -534,7 +643,8 @@ jQuery(function ($) {
 
     $('#fuBoardResponseForm').on('submit', function (e) {
         e.preventDefault();
-        if ($('#fuBoardRespAction').val() === 'Next Follow-up' && parseInt($('#fuBoardRespStatus').val(), 10) <= 0) {
+        var actVal = $('#fuBoardRespAction').val();
+        if ((actVal === 'Next Follow-up' || actVal === 'End Follow up') && parseInt($('#fuBoardRespStatus').val(), 10) <= 0) {
             toast('error', 'Please select Follow-Up Status.');
             return;
         }

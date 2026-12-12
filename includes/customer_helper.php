@@ -580,7 +580,18 @@ function customerAjaxListJson()
                 if ($canEdit) {
                     $menuItems .= '<a href="' . htmlspecialchars($editUrl) . '" class="crm-action-item" role="menuitem">'
                         . '<i class="fa-solid fa-pen"></i><span>Edit</span></a>';
+                    $menuItems .= '<button type="button" class="crm-action-item js-cust-add-followup" role="menuitem"'
+                        . ' data-id="' . $id . '"'
+                        . ' data-code="' . htmlspecialchars((string) $row['customer_code']) . '"'
+                        . ' data-name="' . $escLabel . '"'
+                        . ' data-phone="' . htmlspecialchars((string) ($row['phone'] ?? '')) . '"'
+                        . '><i class="fa-solid fa-plus"></i><span>Add Follow-Up</span></button>';
                 }
+                $menuItems .= '<button type="button" class="crm-action-item js-cust-fulist" role="menuitem"'
+                    . ' data-id="' . $id . '"'
+                    . ' data-code="' . htmlspecialchars((string) $row['customer_code']) . '"'
+                    . ' data-name="' . $escLabel . '"'
+                    . '><i class="fa-solid fa-clock-rotate-left"></i><span>Follow-Up List</span></button>';
                 if ($canDelete) {
                     $menuItems .= '<a href="' . htmlspecialchars($delUrl) . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
                         . '<i class="fa-solid fa-trash"></i><span>Delete</span></a>';
@@ -613,8 +624,8 @@ function customerAjaxListJson()
                 htmlspecialchars((string) ($typeName !== '' ? $typeName : '—')),
                 '<span class="crm-name-cell">' . htmlspecialchars((string) $row['customer_name']) . '</span>',
                 htmlspecialchars((string) (($row['company_name'] ?? '') !== '' ? $row['company_name'] : '—')),
-                htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—')),
-                htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')),
+                '<div>' . htmlspecialchars((string) (($row['phone'] ?? '') !== '' ? $row['phone'] : '—'))
+                    . '<br><small style="color:#64748b;">' . htmlspecialchars((string) ($cityName !== '' ? $cityName : '—')) . '</small></div>',
                 $statusBadge,
                 $actions,
             ];

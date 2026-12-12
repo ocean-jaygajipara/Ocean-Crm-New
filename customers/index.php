@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/permission_helper.php';
 require_once __DIR__ . '/../includes/customer_helper.php';
 require_once __DIR__ . '/../includes/master_helper.php';
+require_once __DIR__ . '/../includes/inquiry_helper.php';
+require_once __DIR__ . '/../includes/followup_helper.php';
 
 requireLogin();
 requireAccess('customers', 'view');
@@ -37,6 +39,12 @@ if (isset($_GET['msg'])) {
 
 $countries = getMasterSelectOptions('countries');
 $customerTypes = getCustomerTypeOptions();
+$canEdit = canAccess('customers', 'edit');
+$fuStatuses = getActiveMasterRows('follow_up_statuses', 'sort_order ASC, name ASC');
+$fuReasons = getActiveMasterRows('follow_up_reasons', 'sort_order ASC, name ASC');
+$fuThroughRows = getActiveMasterRows('follow_up_through', 'sort_order ASC, name ASC');
+$fuStatusOptions = function_exists('getFollowUpStatuses') ? getFollowUpStatuses() : [];
+$fuThroughOptions = function_exists('getFollowUpThroughOptions') ? getFollowUpThroughOptions() : [];
 ?>
 <main class="dashboard-main">
     <div class="page-toolbar flex-between">
@@ -152,8 +160,7 @@ $customerTypes = getCustomerTypeOptions();
                         <th>Type</th>
                         <th>Name</th>
                         <th>Company</th>
-                        <th>Phone</th>
-                        <th>City</th>
+                        <th>Phone / City</th>
                         <th>Status</th>
                         <th>Action</th>
                     </tr>
@@ -163,6 +170,146 @@ $customerTypes = getCustomerTypeOptions();
         </div>
     </div>
 </main>
+
+<?php if ($canEdit): ?>
+<!-- Add Follow-Up Modal -->
+<div class="confirm-modal is-brand" id="custFollowupModal" hidden aria-hidden="true" role="dialog">
+    <div class="confirm-modal-backdrop" data-close-cust-fu></div>
+    <div class="confirm-modal-box is-followup-modal" style="max-width:650px;">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                <div><h3>Add Follow-Up</h3></div>
+            </div>
+            <button type="button" class="fu-modal-close" data-close-cust-fu aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="fu-modal-info" id="custFuInfo"></div>
+        <form id="custFollowupForm" autocomplete="off" style="padding:16px;">
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="customer_id" id="custFuCustomerId" value="0">
+            <div class="crm-row">
+                <div class="col-md-6">
+                    <div class="form-group"><label>Date <span class="req">*</span></label>
+                        <input type="date" name="follow_up_date" required value="<?php echo date('d-m-Y'); ?>">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group"><label>Time</label>
+                        <input type="time" name="follow_up_time" value="<?php echo date('H:i'); ?>">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group"><label>Follow-Up Status</label>
+                        <select name="follow_up_status_id" class="form-control">
+                            <option value="0">Select</option>
+                            <?php foreach ($fuStatuses as $fs): ?>
+                            <option value="<?php echo (int) $fs['id']; ?>"><?php echo htmlspecialchars($fs['name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group"><label>Reason</label>
+                        <select name="follow_up_reason_id" class="form-control">
+                            <option value="0">Select</option>
+                            <?php foreach ($fuReasons as $fr): ?>
+                            <option value="<?php echo (int) $fr['id']; ?>"><?php echo htmlspecialchars($fr['name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group"><label>Through</label>
+                        <select name="follow_up_through" class="form-control">
+                            <option value="">Select</option>
+                            <?php foreach ($fuThroughOptions as $ftKey => $ftName): ?>
+                            <option value="<?php echo htmlspecialchars((string) $ftKey); ?>"><?php echo htmlspecialchars($ftName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-12">
+                    <div class="form-group"><label>Details</label>
+                        <input type="text" name="follow_up_details" class="form-control" placeholder="Follow-up details..." maxlength="1000">
+                    </div>
+                </div>
+            </div>
+            <div class="confirm-modal-actions fu-modal-actions">
+                <button type="button" class="btn-secondary" data-close-cust-fu>Close</button>
+                <button type="submit" class="btn-primary"><i class="fa-solid fa-plus"></i> Add Follow-Up</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Follow-Up List Modal -->
+<div class="confirm-modal is-brand" id="custFuListModal" hidden aria-hidden="true" role="dialog">
+    <div class="confirm-modal-backdrop" data-close-cust-fulist></div>
+    <div class="confirm-modal-box is-followup-modal" style="max-width:900px;">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                <div><h3 id="custFuListTitle">Follow-Up History</h3></div>
+            </div>
+            <button type="button" class="fu-modal-close" data-close-cust-fulist aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="fu-modal-info" id="custFuListInfo"></div>
+        <div id="custFuListContent" style="padding:16px;max-height:60vh;overflow-y:auto;">
+            <p class="crm-view-empty">Loading...</p>
+        </div>
+        <div class="confirm-modal-actions fu-modal-actions">
+            <button type="button" class="btn-secondary" data-close-cust-fulist>Close</button>
+            <button type="button" class="btn-primary" id="custFuListAddBtn"><i class="fa-solid fa-plus"></i> Add Follow-Up</button>
+        </div>
+    </div>
+</div>
+
+<!-- Response Modal -->
+<div class="confirm-modal is-brand" id="custFuResponseModal" hidden aria-hidden="true" role="dialog">
+    <div class="confirm-modal-backdrop" data-close-cust-resp></div>
+    <div class="confirm-modal-box is-followup-modal" style="max-width:650px;">
+        <div class="fu-modal-head">
+            <div class="fu-modal-title-wrap">
+                <div class="fu-modal-icon"><i class="fa-solid fa-reply"></i></div>
+                <div><h3>Add Followup Response</h3></div>
+            </div>
+            <button type="button" class="fu-modal-close" data-close-cust-resp aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="fu-modal-info" id="custRespInfo"></div>
+        <form id="custResponseForm" autocomplete="off" style="padding:16px;">
+            <input type="hidden" name="action" value="add_response">
+            <input type="hidden" name="customer_id" id="custRespCustomerId" value="0">
+            <input type="hidden" name="id" id="custRespFuId" value="0">
+            <div class="form-group">
+                <label>Response <span class="req">*</span></label>
+                <textarea name="response" class="form-control" rows="4" required placeholder="Response"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Follow-up Action</label>
+                <select name="follow_up_action" id="custRespAction" class="form-control">
+                    <option value="">Follow-up Action</option>
+                    <option value="Next Follow-up">Next Follow-up</option>
+                    <option value="End Follow up">End Follow up</option>
+                </select>
+            </div>
+            <div class="form-group" id="custRespStatusWrap" hidden>
+                <label>Follow-Up Status <span class="req">*</span></label>
+                <select name="follow_up_status_id" id="custRespStatus" class="form-control">
+                    <option value="0">Select Status</option>
+                    <?php foreach ($fuStatusOptions as $sid => $sname): ?>
+                    <option value="<?php echo (int) $sid; ?>"><?php echo htmlspecialchars((string) $sname); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="confirm-modal-actions fu-modal-actions">
+                <button type="button" class="btn-secondary" data-close-cust-resp>Close</button>
+                <button type="submit" class="btn-primary"><i class="fa-solid fa-paper-plane"></i> Submit</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>
     window.CRM_TOAST_MSG = <?php echo json_encode($toastMsg); ?>;
     window.CRM_TOAST_MAP = {
@@ -175,6 +322,7 @@ $customerTypes = getCustomerTypeOptions();
     };
     window.CUSTOMER_TOAST_MSG = window.CRM_TOAST_MSG;
     window.CUSTOMER_AJAX_URL = <?php echo json_encode(app_url('customers/ajax_list.php')); ?>;
+    window.CUSTOMER_FOLLOWUP_URL = <?php echo json_encode(app_url('customers/ajax_followup.php')); ?>;
     window.LOCATION_OPTIONS_URL = <?php echo json_encode(app_url('api/location/options.php')); ?>;
 </script>
 <?php

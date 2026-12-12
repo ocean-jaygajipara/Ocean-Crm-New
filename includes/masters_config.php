@@ -106,6 +106,7 @@ function getMastersConfig()
             'list_columns' => [
                 ['key' => 'name', 'label' => 'City'],
                 ['key' => 'state_id', 'label' => 'State', 'fk_table' => 'states'],
+                ['key' => '_country', 'label' => 'Country'],
             ],
             'fields' => [
                 ['name' => 'state_id', 'label' => 'State', 'type' => 'select', 'required' => true, 'span' => 1,
@@ -130,6 +131,8 @@ function getMastersConfig()
             'list_columns' => [
                 ['key' => 'name', 'label' => 'Area'],
                 ['key' => 'city_id', 'label' => 'City', 'fk_table' => 'cities'],
+                ['key' => '_state', 'label' => 'State'],
+                ['key' => '_country', 'label' => 'Country'],
             ],
             'fields' => [
                 ['name' => 'city_id', 'label' => 'City', 'type' => 'select', 'required' => true, 'span' => 1,
@@ -536,6 +539,7 @@ function getMastersConfig()
             'title'           => 'Product Variant',
             'singular'        => 'Product Variant',
             'module_group'    => 'products',
+            'hide_in_sidebar' => true,
             'table'        => 'master_product_variants',
             'folder'       => 'product_variants',
             'icon'         => 'fa-cubes',

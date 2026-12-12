@@ -11,11 +11,6 @@ requireLogin();
 ensureQuotationTables();
 
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-$printDesign = (int) ($_GET['design'] ?? 1);
-if ($printDesign < 1 || $printDesign > 5) {
-    $printDesign = 1;
-}
-$designOpts = printDocDesignOptions();
 if ($id <= 0) {
     header('Location: ' . app_url('quotation/index.php'));
     exit;
@@ -39,9 +34,6 @@ $companyState = (string) ($company['state'] ?? '');
 $companyPincode = (string) ($company['pincode'] ?? '');
 $companyGstin = (string) ($company['gstin'] ?? '');
 $companyWebsite = (string) ($company['website'] ?? '');
-$letterhead = function_exists('getCompanyLetterheadImage')
-    ? getCompanyLetterheadImage()
-    : getCompanyLetterhead();
 $logoPath = getCompanyLogo();
 
 $companyAddr = array_filter([$companyAddress, $companyCity, $companyState, $companyPincode]);
@@ -85,50 +77,41 @@ $remarksHtml = function_exists('sanitizeQuotationHtml')
 <head>
     <meta charset="UTF-8">
     <title>Quotation - <?php echo $quotationNo; ?></title>
-    <style><?php echo printDocStyles('quo', $printDesign); ?></style>
+    <style><?php echo printDocStyles('quo', 1); ?></style>
 </head>
 <body>
     <div class="no-print print-actions">
-        <div class="print-design-label">Modern designs — pick one, then Print</div>
-        <?php foreach ($designOpts as $opt):
-            $did = (int) $opt['id'];
-            $href = app_url('quotation/print.php?id=' . $id . '&design=' . $did);
-            $cls = $did === $printDesign ? 'design-btn is-active' : 'design-btn';
-        ?>
-        <a class="<?php echo $cls; ?>" href="<?php echo htmlspecialchars($href); ?>" title="<?php echo htmlspecialchars($opt['hint']); ?>">
-            <?php echo htmlspecialchars($opt['name']); ?>
-        </a>
-        <?php endforeach; ?>
         <button class="btn-print" onclick="window.print()">Print</button>
         <button class="btn-close" onclick="window.close()">Close</button>
     </div>
 
-    <div class="quo-print">
-        <?php if ($letterhead): ?>
-            <div class="quo-letterhead">
-                <img src="<?php echo app_url($letterhead); ?>" alt="Letterhead">
-            </div>
-        <?php else: ?>
-            <div class="quo-header">
-                <div class="quo-header-left">
-                    <div class="quo-company-name"><?php echo htmlspecialchars($companyName); ?></div>
-                    <div class="quo-company-info">
-                        <?php if ($headerDetails): ?>
-                            <?php echo nl2br(htmlspecialchars($headerDetails)); ?>
-                        <?php else: ?>
-                            <?php if ($companyAddr): echo htmlspecialchars(implode(', ', $companyAddr)); echo '<br>'; endif; ?>
-                            <?php if ($companyPhone): ?>Phone: <?php echo htmlspecialchars($companyPhone); ?><br><?php endif; ?>
-                            <?php if ($companyEmail): ?>Email: <?php echo htmlspecialchars($companyEmail); ?><br><?php endif; ?>
-                            <?php if ($companyGstin): ?>GSTIN: <?php echo htmlspecialchars($companyGstin); ?><br><?php endif; ?>
-                            <?php if ($companyWebsite): ?><?php echo htmlspecialchars($companyWebsite); ?><?php endif; ?>
-                        <?php endif; ?>
+    <?php $letterheadImg = getCompanyLetterheadImage(); ?>
+    <div class="quo-print<?php echo $letterheadImg ? ' has-letterhead' : ''; ?>"<?php if ($letterheadImg): ?> style="background-image: url('<?php echo app_url($letterheadImg); ?>');"<?php endif; ?>>
+        <?php if (!$letterheadImg): ?>
+            <div class="quo-lh">
+                <div class="quo-lh-accent"></div>
+                <div class="quo-lh-body">
+                    <div class="quo-lh-left">
+                        <div class="quo-lh-company"><?php echo htmlspecialchars($companyName); ?></div>
+                        <div class="quo-lh-details">
+                            <?php if ($headerDetails): ?>
+                                <?php echo nl2br(htmlspecialchars($headerDetails)); ?>
+                            <?php else: ?>
+                                <?php if ($companyAddr): ?><span><?php echo htmlspecialchars(implode(', ', $companyAddr)); ?></span><?php endif; ?>
+                                <?php if ($companyPhone): ?><span><strong>Ph:</strong> <?php echo htmlspecialchars($companyPhone); ?></span><?php endif; ?>
+                                <?php if ($companyEmail): ?><span><strong>Email:</strong> <?php echo htmlspecialchars($companyEmail); ?></span><?php endif; ?>
+                                <?php if ($companyGstin): ?><span><strong>GSTIN:</strong> <?php echo htmlspecialchars($companyGstin); ?></span><?php endif; ?>
+                                <?php if ($companyWebsite): ?><span><?php echo htmlspecialchars($companyWebsite); ?></span><?php endif; ?>
+                            <?php endif; ?>
+                        </div>
                     </div>
+                    <?php if ($logoPath): ?>
+                    <div class="quo-lh-logo">
+                        <img src="<?php echo app_url($logoPath); ?>" alt="Logo">
+                    </div>
+                    <?php endif; ?>
                 </div>
-                <?php if ($logoPath): ?>
-                <div class="quo-header-right">
-                    <img src="<?php echo app_url($logoPath); ?>" alt="Logo">
-                </div>
-                <?php endif; ?>
+                <div class="quo-lh-line"></div>
             </div>
         <?php endif; ?>
 

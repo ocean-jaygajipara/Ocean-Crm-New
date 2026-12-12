@@ -115,12 +115,12 @@ require_once __DIR__ . '/../includes/header.php';
                     <tr>
                         <th>Sr.</th>
                         <th>Date</th>
-                        <th>Employee</th>
+                        <th>Team Person</th>
                         <th>Status</th>
-                        <th>In</th>
-                        <th>Out</th>
-                        <th>Remarks</th>
-                        <th>Active</th>
+                        <th>Punch In</th>
+                        <th>Punch Out</th>
+                        <th>Working Hours</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody></tbody>

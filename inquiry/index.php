@@ -299,7 +299,7 @@ $assignUsers = getInquiryUserOptions();
             <div class="fu-modal-grid">
                 <div class="form-group">
                     <label for="fuModalDate">Follow-Up Date <span class="req">*</span></label>
-                    <input type="date" id="fuModalDate" name="follow_up_date" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
+                    <input type="date" id="fuModalDate" name="follow_up_date" class="form-control" required value="<?php echo date('d-m-Y'); ?>">
                 </div>
                 <div class="form-group">
                     <label for="fuModalTime">Follow-Up Time</label>

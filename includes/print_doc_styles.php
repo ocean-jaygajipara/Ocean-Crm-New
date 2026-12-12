@@ -40,6 +40,62 @@ body {
 {$p}-header-right img { max-height: 52px; max-width: 130px; object-fit: contain; }
 {$p}-letterhead { text-align: center; margin-bottom: 8px; }
 {$p}-letterhead img { max-width: 100%; max-height: 72px; object-fit: contain; }
+{$p}-print.has-letterhead {
+    max-width: none;
+    width: 794px;
+    min-height: 1123px;
+    margin: 0 auto;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: top center;
+    padding: 190px 50px 100px;
+}
+{$p}-print.has-letterhead {$p}-title-bar { margin-top: 0; }
+{$p}-print.has-letterhead {$p}-meta-row { gap: 6px; }
+{$p}-print.has-letterhead {$p}-meta-box { font-size: 10px; padding: 5px 7px; }
+{$p}-print.has-letterhead {$p}-info-box, {$p}-print.has-letterhead {$p}-addr-box {
+    padding: 6px 8px; border-color: #d4d4d8;
+}
+{$p}-print.has-letterhead {$p}-items-table th { padding: 5px 6px; font-size: 8px; }
+{$p}-print.has-letterhead {$p}-items-table td { padding: 5px 6px; font-size: 10px; }
+{$p}-print.has-letterhead {$p}-footer { margin-top: 10px; }
+{$p}-lh { margin-bottom: 10px; }
+{$p}-lh-accent {
+    height: 4px;
+    background: linear-gradient(90deg, #18181b 0%, #18181b 60%, #e08a0a 60%, #e08a0a 100%);
+}
+{$p}-lh-body {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 0 10px; gap: 16px;
+}
+{$p}-lh-left { flex: 1; }
+{$p}-lh-company {
+    font-size: 22px; font-weight: 800; color: #09090b;
+    letter-spacing: -0.03em; margin-bottom: 4px; line-height: 1.2;
+}
+{$p}-lh-details {
+    display: flex; flex-direction: column; gap: 1px;
+    font-size: 9.5px; color: #52525b; line-height: 1.5;
+}
+{$p}-lh-details strong { font-weight: 600; color: #3f3f46; }
+{$p}-lh-logo img {
+    max-height: 56px; max-width: 140px; object-fit: contain;
+}
+{$p}-lh-line {
+    height: 2px;
+    background: linear-gradient(90deg, #18181b, #a1a1aa 50%, transparent 100%);
+    opacity: 0.3;
+}
+@media print {
+    {$p}-lh-accent, {$p}-lh-line {
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    {$p}-print.has-letterhead {
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        width: 100%; padding-left: 40px; padding-right: 40px;
+        background-size: 100% 100%;
+    }
+}
 {$p}-items-table .text-right { text-align: right; font-variant-numeric: tabular-nums; }
 {$p}-items-table .text-center { text-align: center; }
 {$p}-section-body p { margin: 0 0 3px; }

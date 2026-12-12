@@ -43,7 +43,7 @@
                 defs.push({ className: 'crm-col-code', targets: idx });
             } else if (key === 'name') {
                 defs.push({ className: 'crm-col-name', targets: idx });
-            } else if (key === 'country_id' || key === 'state_id' || key === 'city_id' || key === 'department_id') {
+            } else if (key === 'country_id' || key === '_country' || key === 'state_id' || key === '_state' || key === 'city_id' || key === 'department_id') {
                 defs.push({ className: 'text-center', targets: idx });
             }
         });

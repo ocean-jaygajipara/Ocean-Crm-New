@@ -433,3 +433,6 @@ if ($miniLogoSrc !== '') {
         <?php endif; ?>
     </div>
 </aside>
+<button type="button" class="sidebar-fab" id="sidebarFab" title="Open menu" aria-label="Open sidebar menu">
+    <i class="fa-solid fa-bars"></i>
+</button>

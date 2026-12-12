@@ -1588,7 +1588,18 @@ textarea.is-synced-addr {
     }
 
     .header-status-line {
-        font-size: 13px;
+        font-size: 12px;
+    }
+
+    .header-status-item > i {
+        width: 22px;
+        height: 22px;
+        font-size: 10px;
+        border-radius: 6px;
+    }
+
+    .header-status-divider {
+        height: 18px;
     }
 
     .dashboard-main {
@@ -1649,6 +1660,54 @@ textarea.is-synced-addr {
 
     .brand-text {
         font-size: 16px;
+    }
+
+    .top-header {
+        padding: 8px 10px;
+        gap: 8px;
+    }
+
+    /* Hide day item and all dividers, keep only time and logged-in user */
+    .header-status-item:nth-child(3),
+    .header-status-item:nth-child(3) + .header-status-divider,
+    .header-status-item:nth-child(5),
+    .header-status-item:nth-child(5) + .header-status-divider {
+        display: none;
+    }
+    .header-status-divider {
+        display: none;
+    }
+    .header-status {
+        padding: 5px 8px;
+        gap: 6px;
+        border-radius: 10px;
+    }
+    .header-status-line {
+        font-size: 11px;
+    }
+    .header-status-line strong {
+        font-size: 11px;
+    }
+    .header-status-item > i {
+        width: 20px;
+        height: 20px;
+        font-size: 9px;
+    }
+
+    .header-bell-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
+    }
+    .user-avatar {
+        width: 34px;
+        height: 34px;
+        font-size: 13px;
+    }
+    .header-sidebar-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
     }
 }
 
@@ -6196,7 +6255,7 @@ body.confirm-modal-open {
     position: fixed;
     left: 14px;
     bottom: 64px;
-    z-index: 60;
+    z-index: 120;
     width: 46px;
     height: 46px;
     border: none;
@@ -6208,6 +6267,26 @@ body.confirm-modal-open {
     align-items: center;
     justify-content: center;
     font-size: 19px;
+}
+.header-sidebar-btn {
+    display: none;
+    width: 38px;
+    height: 38px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+    font-size: 16px;
+    flex-shrink: 0;
+    transition: background .15s, color .15s, border-color .15s;
+}
+.header-sidebar-btn:hover {
+    background: #FFF6E8;
+    color: #e08a0a;
+    border-color: rgba(224, 138, 10, 0.4);
 }
 
 .sidebar-fab:hover {
@@ -6339,6 +6418,14 @@ body.confirm-modal-open {
         inset: 0;
         background: rgba(15, 23, 42, 0.35);
         z-index: 125;
+    }
+
+    .app-shell.sidebar-collapsed .sidebar-fab {
+        display: flex;
+    }
+
+    .header-sidebar-btn {
+        display: inline-flex;
     }
 }
 
@@ -11869,12 +11956,27 @@ body.co-about-open { overflow: hidden; }
     .page-toolbar.flex-between {
         flex-direction: column;
         align-items: stretch;
+        gap: 8px;
     }
     .page-toolbar .btn-primary,
-    .page-toolbar .btn-secondary,
     .page-toolbar .back-link {
         width: 100%;
         justify-content: center;
+    }
+    .page-toolbar .toolbar-actions {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .page-toolbar .toolbar-actions .btn-primary {
+        flex: 1 1 100%;
+        order: 10;
+    }
+    .page-toolbar .toolbar-actions .btn-secondary {
+        font-size: 12px;
+        padding: 7px 10px;
     }
     .data-table {
         min-width: 560px;
@@ -11945,6 +12047,163 @@ body.co-about-open { overflow: hidden; }
     .btn-ghost {
         font-size: 13px;
         padding: 7px 9px;
+    }
+}
+
+/* ===== Attendance employee cell ===== */
+.att-emp-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.att-emp-name {
+    font-weight: 600;
+    color: #0f172a;
+    font-size: 14px;
+}
+.att-emp-phone {
+    font-size: 12.5px;
+    color: #64748b;
+    font-weight: 500;
+}
+.att-emp-phone i {
+    font-size: 10px;
+    margin-right: 3px;
+    color: #94a3b8;
+}
+.att-hrs {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+}
+button.js-att-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fff;
+    color: #dc2626;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0;
+    transition: background .15s, border-color .15s;
+}
+button.js-att-delete:hover {
+    background: #fef2f2;
+    border-color: #f87171;
+}
+
+/* ===== Mobile responsive: tables & list pages ===== */
+@media (max-width: 768px) {
+    .crm-dt-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .crm-dt-shell .crm-dt-table {
+        table-layout: auto;
+        min-width: 900px;
+    }
+    .crm-dt-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+    .crm-dt-left,
+    .crm-dt-right {
+        justify-content: space-between;
+    }
+    .dataTables_wrapper .crm-dt-search,
+    .dataTables_wrapper .dataTables_filter input.crm-dt-search {
+        min-width: 0;
+        width: 100%;
+    }
+    .crm-dt-footer {
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+    .toolbar-actions.crm-list-tools {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .data-card-pad {
+        padding: 10px;
+    }
+    .list-header h1 {
+        font-size: 20px;
+    }
+    .list-header p {
+        font-size: 13px;
+    }
+    .master-list-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        font-size: 16px;
+    }
+    .master-list-title {
+        gap: 10px;
+    }
+}
+
+@media (max-width: 480px) {
+    .page-toolbar .back-link {
+        font-size: 13px;
+        padding: 6px 10px;
+    }
+    .page-toolbar .btn-primary {
+        font-size: 13px;
+        padding: 8px 14px;
+    }
+    .crm-dt-shell {
+        border-radius: 10px;
+    }
+    .crm-dt-table thead th {
+        font-size: 12px !important;
+        padding: 10px 8px !important;
+    }
+    .crm-dt-table tbody td {
+        font-size: 13px;
+        padding: 8px !important;
+    }
+    .list-header h1 {
+        font-size: 18px;
+    }
+    .master-list-icon {
+        width: 36px;
+        height: 36px;
+        font-size: 15px;
+    }
+    .crm-tool-btn {
+        width: 36px;
+        height: 36px;
+    }
+    .btn-secondary {
+        font-size: 12px;
+        padding: 6px 10px;
+    }
+    .data-card,
+    .form-page-card {
+        border-radius: 12px;
+    }
+    .page-toolbar {
+        margin-bottom: 12px;
+    }
+    .list-header {
+        margin-bottom: 12px;
+    }
+    .sidebar-fab {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        font-size: 17px;
+        bottom: 72px;
+        left: 10px;
     }
 }
 
@@ -12582,17 +12841,22 @@ body.co-about-open { overflow: hidden; }
 }
 .crm-action-dropdown {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + 6px);
     right: 0;
-    min-width: 210px;
+    min-width: 180px;
     margin: 0;
-    padding: 6px;
+    padding: 4px;
     list-style: none;
-    border-radius: 12px;
-    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    border: 1px solid #e5e7eb;
     background: #fff;
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
     z-index: 60;
+    animation: crmDropIn .15s ease-out;
+}
+@keyframes crmDropIn {
+    from { opacity: 0; transform: translateY(-6px) scale(.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 /* Portal mode: fixed so table overflow does not clip the ul menu */
 .crm-action-dropdown.is-portal {
@@ -12612,40 +12876,44 @@ body.co-about-open { overflow: hidden; }
 }
 .crm-action-item {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    align-items: center;
+    gap: 9px;
     width: 100%;
-    padding: 9px 11px;
-    border-radius: 8px;
+    padding: 7px 12px;
+    border-radius: 7px;
     border: 0;
     background: transparent;
-    color: #0f172a;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.35;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
     text-decoration: none;
     cursor: pointer;
     box-sizing: border-box;
+    transition: background .12s ease, color .12s ease;
 }
 .crm-action-item > span {
-    flex: 1 1 auto;
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: break-word;
+    white-space: nowrap;
 }
 .crm-action-item:hover {
     background: #FFF6E8;
     color: #e08a0a;
 }
 .crm-action-item i {
-    width: 14px;
-    flex: 0 0 14px;
-    margin-top: 2px;
+    width: 16px;
+    flex: 0 0 16px;
     text-align: center;
-    color: #64748b;
+    font-size: 13px;
+    color: #94a3b8;
+}
+.crm-action-divider {
+    height: 1px;
+    margin: 3px 10px;
+    background: #e5e7eb;
+    list-style: none;
 }
 .crm-action-item:hover i {
-    color: #e08a0a;
+    color: inherit;
 }
 .crm-action-item.is-danger {
     color: #b91c1c;
@@ -12655,7 +12923,7 @@ body.co-about-open { overflow: hidden; }
 }
 .crm-action-item.is-danger:hover {
     background: #fef2f2;
-    color: #991b1b;
+    color: #dc2626;
 }
 .crm-action-item.is-success {
     color: #047857;
@@ -12983,6 +13251,41 @@ button.crm-action-item {
     color: #b91c1c;
     min-width: 96px;
 }
+
+/* Inquiry grid UL/LI status dropdown */
+.inq-status-dd { position: relative; display: inline-block; }
+.inq-status-dd-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 14px; border-radius: 20px; border: none;
+    font-size: 12px; font-weight: 600; color: #fff;
+    cursor: pointer; white-space: nowrap;
+}
+.inq-status-dd-btn i { font-size: 9px; opacity: .85; }
+.inq-status-dd-btn:hover { opacity: .88; }
+.inq-status-dd-list {
+    display: none; position: absolute; top: calc(100% + 4px); left: 50%;
+    transform: translateX(-50%);
+    margin: 0; padding: 6px 0; list-style: none;
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.14); z-index: 999;
+    min-width: 150px;
+}
+.inq-status-dd.open .inq-status-dd-list { display: block; }
+.inq-status-dd-list li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 16px; font-size: 13px; font-weight: 500;
+    color: #334155; cursor: pointer; white-space: nowrap;
+    transition: background .15s;
+}
+.inq-status-dd-list li::before {
+    content: ''; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--dot-color, #94a3b8); flex-shrink: 0;
+}
+.inq-status-dd-list li:hover { background: #f8fafc; }
+.inq-status-dd-list li.active { font-weight: 700; background: #f1f5f9; }
+.inq-status-dd.is-loading .inq-status-dd-btn { opacity: .6; pointer-events: none; }
+#inquiryTable td { overflow: visible; }
+.crm-dt-shell, .crm-dt-shell .dataTables_wrapper, .crm-dt-shell .data-card { overflow: visible !important; }
 
 /* Custom ul/li status dropdown pill (Users list) */
 .crm-status-menu {

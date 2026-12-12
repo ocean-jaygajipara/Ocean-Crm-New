@@ -243,7 +243,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="fu-form-row">
                     <div class="fu-form-field">
                         <label>Date <span class="req">*</span></label>
-                        <input type="date" name="follow_up_date" required value="<?php echo date('Y-m-d'); ?>">
+                        <input type="date" name="follow_up_date" required value="<?php echo date('d-m-Y'); ?>">
                     </div>
                     <div class="fu-form-field">
                         <label>Time</label>
@@ -500,7 +500,10 @@ require_once __DIR__ . '/../includes/header.php';
                 .then(function (d) {
                     if (d.ok) {
                         form.reset();
-                        form.querySelector('[name="follow_up_date"]').value = new Date().toISOString().slice(0, 10);
+                        var _now = new Date();
+                        var _dd = ('0'+_now.getDate()).slice(-2) + '-' + ('0'+(_now.getMonth()+1)).slice(-2) + '-' + _now.getFullYear();
+                        var $fDate = form.querySelector('[name="follow_up_date"]');
+                        if ($fDate._flatpickr) { $fDate._flatpickr.setDate(_now, true); } else { $fDate.value = _dd; }
                         var now = new Date();
                         form.querySelector('[name="follow_up_time"]').value = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
                         loadFollowUps();

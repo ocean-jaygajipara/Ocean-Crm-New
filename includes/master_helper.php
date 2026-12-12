@@ -1579,6 +1579,33 @@ function masterAjaxListJson(array $config)
         }
     }
 
+    // Pre-fetch state/country maps for cities & areas lists
+    $stateCountryNameMap = [];
+    $cityStateNameMap = [];
+    $cityCountryNameMap = [];
+    if ($key === 'cities' || $key === 'areas') {
+        $countryNames = getMasterNameMap('countries');
+        $stateNames = getMasterNameMap('states');
+        $stRes = $conn->query("SELECT id, country_id FROM master_states");
+        if ($stRes) {
+            while ($srRow = $stRes->fetch_assoc()) {
+                $cid = (int) ($srRow['country_id'] ?? 0);
+                $stateCountryNameMap[(int) $srRow['id']] = $countryNames[$cid] ?? '';
+            }
+        }
+        if ($key === 'areas') {
+            $ctRes = $conn->query("SELECT id, state_id FROM master_cities");
+            if ($ctRes) {
+                while ($crRow = $ctRes->fetch_assoc()) {
+                    $ctId = (int) ($crRow['id'] ?? 0);
+                    $stId = (int) ($crRow['state_id'] ?? 0);
+                    $cityStateNameMap[$ctId] = $stateNames[$stId] ?? '';
+                    $cityCountryNameMap[$ctId] = $stateCountryNameMap[$stId] ?? '';
+                }
+            }
+        }
+    }
+
     $data = [];
     $sr = 1;
     if ($result) {
@@ -1593,7 +1620,22 @@ function masterAjaxListJson(array $config)
 
             $item = ['<span class="crm-sr">' . ($sr++) . '</span>'];
             foreach ($listCols as $c) {
-                if (($c['key'] ?? '') === '_variants' && $key === 'products') {
+                if (($c['key'] ?? '') === '_country' && $key === 'cities') {
+                    $cName = $stateCountryNameMap[(int) ($row['state_id'] ?? 0)] ?? '';
+                    $item[] = $cName !== ''
+                        ? '<span class="crm-name-cell">' . htmlspecialchars($cName) . '</span>'
+                        : '<span class="crm-cell-empty">—</span>';
+                } elseif (($c['key'] ?? '') === '_state' && $key === 'areas') {
+                    $sName = $cityStateNameMap[(int) ($row['city_id'] ?? 0)] ?? '';
+                    $item[] = $sName !== ''
+                        ? '<span class="crm-name-cell">' . htmlspecialchars($sName) . '</span>'
+                        : '<span class="crm-cell-empty">—</span>';
+                } elseif (($c['key'] ?? '') === '_country' && $key === 'areas') {
+                    $cName = $cityCountryNameMap[(int) ($row['city_id'] ?? 0)] ?? '';
+                    $item[] = $cName !== ''
+                        ? '<span class="crm-name-cell">' . htmlspecialchars($cName) . '</span>'
+                        : '<span class="crm-cell-empty">—</span>';
+                } elseif (($c['key'] ?? '') === '_variants' && $key === 'products') {
                     $variants = $variantsByProduct[$id] ?? [];
                     if (empty($variants)) {
                         $item[] = '<span class="crm-cell-empty">—</span>';

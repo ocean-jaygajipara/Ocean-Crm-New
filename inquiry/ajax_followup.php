@@ -198,11 +198,18 @@ if ($action === 'add_response') {
         );
     }
 
+    $currentInqStatusId = 0;
+    $inqRow = getInquiryRow($inquiryId);
+    if ($inqRow) {
+        $currentInqStatusId = (int) ($inqRow['inquiry_status_id'] ?? 0);
+    }
+
     jsonResponse([
         'ok' => (bool) $ok,
         'message' => 'Response saved.',
         'follow_up_action' => $followUpAction,
         'follow_up_status_id' => $fuStatusId,
+        'inquiry_status_id' => $currentInqStatusId,
     ]);
 }
 
@@ -229,6 +236,24 @@ if ($action === 'restore') {
     jsonResponse([
         'ok' => (bool) $ok,
         'message' => $ok ? 'Follow-up restored.' : 'Restore failed. Record may already be active.',
+    ], $ok ? 200 : 500);
+}
+
+if ($action === 'update_status') {
+    requireAccess('inquiry', 'edit');
+    $fuId = (int) ($_POST['id'] ?? 0);
+    $statusId = (int) ($_POST['follow_up_status_id'] ?? 0);
+    if ($fuId <= 0) {
+        jsonResponse(['ok' => false, 'error' => 'Invalid follow-up.'], 400);
+    }
+    $conn = getDBConnection();
+    $stmt = $conn->prepare("UPDATE inquiry_follow_ups SET follow_up_status_id = ?, updated_at = NOW() WHERE id = ? AND status = 'active'");
+    $stmt->bind_param('ii', $statusId, $fuId);
+    $ok = $stmt->execute();
+    $stmt->close();
+    jsonResponse([
+        'ok' => $ok,
+        'message' => $ok ? 'Status updated.' : 'Update failed.',
     ], $ok ? 200 : 500);
 }
 

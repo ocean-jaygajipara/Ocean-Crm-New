@@ -45,9 +45,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0] },
-            { className: 'text-center', targets: [0, 3, 7] },
-            { width: '46px', targets: 0 }
+            { orderable: false, searchable: false, targets: [0, 7] },
+            { className: 'text-center', targets: [0, 3, 4, 5, 6, 7] },
+            { width: '46px', targets: 0 },
+            { width: '60px', targets: 7 }
         ],
         language: {
             search: '',
@@ -122,12 +123,12 @@
 
     function exportExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Date', 'Employee', 'Status', 'In', 'Out', 'Remarks', 'Active'];
+        var headers = ['Sr.', 'Date', 'Team Person', 'Status', 'Punch In', 'Punch Out', 'Working Hours'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 8; c++) {
+            for (var c = 0; c < 7; c++) {
                 line.push(c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]));
             }
             rows.push(line);
@@ -151,12 +152,12 @@
 
     function printList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Date', 'Employee', 'Status', 'In', 'Out', 'Remarks', 'Active'];
+        var headers = ['Sr.', 'Date', 'Team Person', 'Status', 'Punch In', 'Punch Out', 'Working Hours'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 8; c++) {
+            for (var c = 0; c < 7; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
@@ -207,6 +208,31 @@
         if (jQuery('#flt_user_id').length) jQuery('#flt_user_id').val('').trigger('change');
         if (jQuery('#flt_att_status').length) jQuery('#flt_att_status').val('').trigger('change');
         table.ajax.reload();
+    });
+
+    // Delete attendance record
+    jQuery('#attendanceTable').on('click', '.js-att-delete', function () {
+        var btn = jQuery(this);
+        var id = btn.data('id');
+        var name = btn.data('name') || '';
+        if (!confirm('Delete attendance record' + (name ? ' for ' + name : '') + '?')) return;
+        jQuery.ajax({
+            url: window.ATTENDANCE_AJAX_URL,
+            type: 'POST',
+            data: { action: 'delete', id: id },
+            dataType: 'json',
+            success: function (resp) {
+                if (resp && resp.success) {
+                    table.ajax.reload(null, false);
+                    if (window.toastr) toastr.success(resp.message || 'Deleted successfully.');
+                } else {
+                    if (window.toastr) toastr.error(resp.message || 'Delete failed.');
+                }
+            },
+            error: function () {
+                if (window.toastr) toastr.error('Server error.');
+            }
+        });
     });
 })();
 

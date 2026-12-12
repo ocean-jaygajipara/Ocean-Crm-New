@@ -53,6 +53,17 @@
         }
     });
 
+    // Auto-close sidebar on mobile when a link is clicked
+    var sidebar = document.querySelector('.app-sidebar');
+    if (sidebar) {
+        sidebar.addEventListener('click', function (e) {
+            var link = e.target.closest('a.sidebar-link');
+            if (link && link.href && window.matchMedia('(max-width: 900px)').matches) {
+                setCollapsed(true);
+            }
+        });
+    }
+
     try {
         if (localStorage.getItem(KEY) === null && window.matchMedia('(max-width: 900px)').matches) {
             setCollapsed(true);

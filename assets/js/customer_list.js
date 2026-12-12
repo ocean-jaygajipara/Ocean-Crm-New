@@ -59,10 +59,10 @@
             dataSrc: 'data'
         },
         columnDefs: [
-            { orderable: false, searchable: false, targets: [0, 8] },
-            { className: 'text-center', targets: [0, 7, 8] },
+            { orderable: false, searchable: false, targets: [0, 7] },
+            { className: 'text-center', targets: [0, 6, 7] },
             { width: '42px', targets: 0 },
-            { width: '78px', targets: 8 }
+            { width: '78px', targets: 7 }
         ],
         language: {
             search: '',
@@ -137,12 +137,12 @@
 
     function exportCustomerExcel() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City', 'Status'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone / City', 'Status'];
         var rows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var line = [];
-            for (var c = 0; c < 8; c++) {
+            for (var c = 0; c < 7; c++) {
                 line.push(cellPlainText(d[c]));
             }
             line[0] = String(rowIdx + 1);
@@ -172,12 +172,12 @@
 
     function printCustomerList() {
         closeSettingsMenu();
-        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone', 'City', 'Status'];
+        var headers = ['Sr.', 'Customer Code', 'Type', 'Name', 'Company', 'Phone / City', 'Status'];
         var bodyRows = [];
         table.rows({ search: 'applied' }).every(function (rowIdx) {
             var d = this.data() || [];
             var tds = '';
-            for (var c = 0; c < 8; c++) {
+            for (var c = 0; c < 7; c++) {
                 var txt = c === 0 ? String(rowIdx + 1) : cellPlainText(d[c]);
                 tds += '<td>' + jQuery('<div/>').text(txt).html() + '</td>';
             }
@@ -385,4 +385,149 @@
             );
         }
     }, true);
+
+    /* ── Customer Follow-Up ─────────────────────────────── */
+    var CUST_FU_URL = window.CUSTOMER_FOLLOWUP_URL || '';
+    if (!CUST_FU_URL) return;
+
+    function openCustModal(id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.removeAttribute('hidden');
+        el.setAttribute('aria-hidden', 'false');
+    }
+    function closeCustModal(id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.setAttribute('hidden', 'hidden');
+        el.setAttribute('aria-hidden', 'true');
+    }
+
+    // Add Follow-Up button
+    jQuery(document).on('click', '.js-cust-add-followup', function () {
+        closeAllActionMenus();
+        var id = jQuery(this).data('id');
+        var code = jQuery(this).data('code') || '';
+        var name = jQuery(this).data('name') || '';
+        jQuery('#custFuCustomerId').val(id);
+        jQuery('#custFuInfo').html('<strong>' + jQuery('<span/>').text(code).html() + '</strong> — ' + jQuery('<span/>').text(name).html());
+        jQuery('#custFollowupForm')[0].reset();
+        jQuery('#custFuCustomerId').val(id);
+        openCustModal('custFollowupModal');
+    });
+    jQuery(document).on('click', '[data-close-cust-fu]', function () {
+        closeCustModal('custFollowupModal');
+    });
+
+    // Submit Add Follow-Up
+    jQuery('#custFollowupForm').on('submit', function (e) {
+        e.preventDefault();
+        var $form = jQuery(this);
+        var fd = new FormData($form[0]);
+        jQuery.ajax({
+            url: CUST_FU_URL,
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function (res) {
+                if (res.ok) {
+                    if (window.toastr) toastr.success(res.message || 'Follow-up added.');
+                    closeCustModal('custFollowupModal');
+                    table.ajax.reload(null, false);
+                } else {
+                    if (window.toastr) toastr.error(res.message || res.error || 'Error.');
+                }
+            },
+            error: function () { if (window.toastr) toastr.error('Network error.'); }
+        });
+    });
+
+    // Follow-Up List button
+    var _custFuListId = 0;
+    var _custFuListCode = '';
+    var _custFuListName = '';
+    jQuery(document).on('click', '.js-cust-fulist', function () {
+        closeAllActionMenus();
+        _custFuListId = jQuery(this).data('id');
+        _custFuListCode = jQuery(this).data('code') || '';
+        _custFuListName = jQuery(this).data('name') || '';
+        jQuery('#custFuListTitle').text('Follow-Up History');
+        jQuery('#custFuListInfo').html('<strong>' + jQuery('<span/>').text(_custFuListCode).html() + '</strong> — ' + jQuery('<span/>').text(_custFuListName).html());
+        jQuery('#custFuListContent').html('<p class="crm-view-empty">Loading...</p>');
+        openCustModal('custFuListModal');
+        loadCustFuList(_custFuListId);
+    });
+    jQuery(document).on('click', '[data-close-cust-fulist]', function () {
+        closeCustModal('custFuListModal');
+    });
+    jQuery('#custFuListAddBtn').on('click', function () {
+        closeCustModal('custFuListModal');
+        jQuery('#custFuCustomerId').val(_custFuListId);
+        jQuery('#custFuInfo').html('<strong>' + jQuery('<span/>').text(_custFuListCode).html() + '</strong> — ' + jQuery('<span/>').text(_custFuListName).html());
+        jQuery('#custFollowupForm')[0].reset();
+        jQuery('#custFuCustomerId').val(_custFuListId);
+        openCustModal('custFollowupModal');
+    });
+
+    function loadCustFuList(customerId) {
+        jQuery.ajax({
+            url: CUST_FU_URL,
+            type: 'POST',
+            data: { action: 'list', customer_id: customerId },
+            dataType: 'json',
+            success: function (res) {
+                if (res.ok) {
+                    jQuery('#custFuListContent').html(res.html);
+                } else {
+                    jQuery('#custFuListContent').html('<p class="crm-view-empty">Could not load follow-ups.</p>');
+                }
+            },
+            error: function () {
+                jQuery('#custFuListContent').html('<p class="crm-view-empty">Network error.</p>');
+            }
+        });
+    }
+
+    // Response modal
+    jQuery(document).on('click', '[data-close-cust-resp]', function () {
+        closeCustModal('custFuResponseModal');
+    });
+    jQuery('#custRespAction').on('change', function () {
+        var val = jQuery(this).val();
+        var show = val === 'Next Follow-up' || val === 'End Follow up';
+        if (show) {
+            jQuery('#custRespStatusWrap').removeAttr('hidden');
+        } else {
+            jQuery('#custRespStatusWrap').attr('hidden', 'hidden');
+        }
+    });
+    jQuery('#custResponseForm').on('submit', function (e) {
+        e.preventDefault();
+        var action = jQuery('#custRespAction').val();
+        if ((action === 'Next Follow-up' || action === 'End Follow up') && !parseInt(jQuery('#custRespStatus').val())) {
+            if (window.toastr) toastr.error('Please select a Follow-Up Status.');
+            return;
+        }
+        var fd = new FormData(this);
+        jQuery.ajax({
+            url: CUST_FU_URL,
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function (res) {
+                if (res.ok) {
+                    if (window.toastr) toastr.success(res.message || 'Response saved.');
+                    closeCustModal('custFuResponseModal');
+                    table.ajax.reload(null, false);
+                } else {
+                    if (window.toastr) toastr.error(res.message || res.error || 'Error.');
+                }
+            },
+            error: function () { if (window.toastr) toastr.error('Network error.'); }
+        });
+    });
 })();

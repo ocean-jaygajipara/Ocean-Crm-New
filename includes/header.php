@@ -70,6 +70,11 @@ try {
     <!-- Top Header Bar -->
     <header class="top-header anim-header">
         <div class="header-left">
+            <?php if (!empty($useSidebar)): ?>
+                <button type="button" class="header-sidebar-btn" id="headerSidebarBtn" title="Menu" aria-label="Toggle sidebar">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+            <?php endif; ?>
             <?php if (empty($useSidebar)): ?>
                 <a href="<?php echo app_url('dashboard.php'); ?>" class="brand">
                     <img src="<?php echo htmlspecialchars($logoSrc); ?>"

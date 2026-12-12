@@ -24,6 +24,7 @@ $current = [
     'dashboard_logo'       => null,
     'sidebar_mini_logo'    => null,
     'letterhead'           => null,
+    'letterhead_image'     => null,
     'inquiry_no_prefix'    => 'INQ',
     'inquiry_no_mode'      => 'auto',
     'employee_code_prefix' => 'EMP',
@@ -46,6 +47,7 @@ $applyCompanyRow = static function (array &$current, array $row) {
     $current['dashboard_logo']    = !empty($row['dashboard_logo']) ? $row['dashboard_logo'] : ($row['company_logo'] ?? null);
     $current['sidebar_mini_logo'] = !empty($row['sidebar_mini_logo']) ? $row['sidebar_mini_logo'] : null;
     $current['letterhead']        = !empty($row['letterhead']) ? $row['letterhead'] : null;
+    $current['letterhead_image']  = !empty($row['letterhead_image']) ? $row['letterhead_image'] : null;
     $pfx = strtoupper(trim((string) ($row['inquiry_no_prefix'] ?? 'INQ')));
     $pfx = preg_replace('/[^A-Z0-9_-]/', '', $pfx);
     $current['inquiry_no_prefix'] = $pfx !== '' ? $pfx : 'INQ';
@@ -85,7 +87,7 @@ $applyCompanyRow = static function (array &$current, array $row) {
 };
 
 $res = $conn->query(
-    "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead,
+    "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead, letterhead_image,
             inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
             customer_code_prefix, customer_code_mode,
             quotation_no_prefix, quotation_no_mode,
@@ -234,6 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $removeDash  = isset($_POST['remove_dashboard_logo']);
     $removeMini  = isset($_POST['remove_sidebar_mini_logo']);
     $removeLetterhead = isset($_POST['remove_letterhead']);
+    $removeLetterheadImage = isset($_POST['remove_letterhead_image']);
 
     if ($companyName === '') {
         $message = 'Company name is required.';
@@ -257,10 +260,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $dashLogo  = $current['dashboard_logo'];
         $miniLogo  = $current['sidebar_mini_logo'];
         $letterhead = $current['letterhead'];
+        $letterheadImage = $current['letterhead_image'];
         $oldLogin  = $loginLogo;
         $oldDash   = $dashLogo;
         $oldMini   = $miniLogo;
         $oldLetterhead = $letterhead;
+        $oldLetterheadImage = $letterheadImage;
         $uploadError = '';
 
         if ($removeLogin) {
@@ -274,6 +279,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($removeLetterhead) {
             $letterhead = null;
+        }
+        if ($removeLetterheadImage) {
+            $letterheadImage = null;
         }
 
         $loginLogo = handleLogoUpload('login_logo', $loginLogo, 'login_logo', $uploadError, $dashLogo ?: $oldDash);
@@ -291,6 +299,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $uploadError,
                 null,
                 ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'doc', 'docx']
+            );
+        }
+        if ($uploadError === '') {
+            $letterheadImage = handleLogoUpload(
+                'letterhead_image',
+                $letterheadImage,
+                'letterhead_image',
+                $uploadError,
+                null
             );
         }
 
@@ -311,13 +328,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $current['header_details'] = $headerDetails;
             $current['footer_details'] = $footerDetails;
         } else {
-            foreach ([$oldLogin, $oldDash, $oldMini, $oldLetterhead] as $oldPath) {
+            foreach ([$oldLogin, $oldDash, $oldMini, $oldLetterhead, $oldLetterheadImage] as $oldPath) {
                 if (
                     !empty($oldPath)
                     && $oldPath !== $loginLogo
                     && $oldPath !== $dashLogo
                     && $oldPath !== $miniLogo
                     && $oldPath !== $letterhead
+                    && $oldPath !== $letterheadImage
                     && strpos($oldPath, 'assets/uploads/logo/') === 0
                 ) {
                     removeUploadedLogo($oldPath);
@@ -336,6 +354,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      sidebar_mini_logo = '" . $esc($miniLogo) . "',
                      company_logo = '" . $esc($legacy) . "',
                      letterhead = '" . $esc($letterhead) . "',
+                     letterhead_image = '" . $esc($letterheadImage) . "',
                      inquiry_no_prefix = '" . $esc($inquiryPrefix) . "',
                      inquiry_no_mode = '" . $esc($inquiryMode) . "',
                      employee_code_prefix = '" . $esc($employeeCodePrefix) . "',
@@ -383,7 +402,7 @@ if (isset($_GET['saved']) && $_GET['saved'] == '1') {
     $message = 'Company settings saved successfully.';
     $messageType = 'success';
     $res = $conn->query(
-        "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead,
+        "SELECT company_name, login_logo, dashboard_logo, sidebar_mini_logo, company_logo, letterhead, letterhead_image,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
                 quotation_no_prefix, quotation_no_mode,
@@ -418,6 +437,8 @@ $previewLetterhead = $hasLetterhead ? $current['letterhead'] : '';
 $letterheadExt = $hasLetterhead ? strtolower(pathinfo((string) $previewLetterhead, PATHINFO_EXTENSION)) : '';
 $letterheadIsImage = $hasLetterhead && in_array($letterheadExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
 $letterheadIsDoc = $hasLetterhead && in_array($letterheadExt, ['doc', 'docx'], true);
+$hasLetterheadImage = !empty($current['letterhead_image']) && file_exists(__DIR__ . '/' . $current['letterhead_image']);
+$previewLetterheadImage = $hasLetterheadImage ? $current['letterhead_image'] : '';
 ?>
 
 <main class="dashboard-main">
@@ -788,6 +809,36 @@ $hasCustomMini = isCustomLogo($current['sidebar_mini_logo'] ?? '');
                         'Choose or drop file',
                         'jpg,jpeg,png,gif,webp,svg,doc,docx'
                     ); ?>
+
+                    <div class="logo-split-title" style="margin-top:18px;">
+                        <i class="fa-solid fa-image"></i>
+                        <div>
+                            <strong>Letterhead Image (Print Background)</strong>
+                            <span>Full-page letterhead image used as background on quotation / invoice print</span>
+                        </div>
+                    </div>
+
+                    <div class="logo-mini-preview logo-mini-preview--letterhead-image" id="csMiniLetterheadImage">
+                        <?php if ($hasLetterheadImage): ?>
+                            <img src="<?php echo htmlspecialchars($previewLetterheadImage); ?>?v=<?php echo time(); ?>" alt="Letterhead Image" data-orig-src="<?php echo htmlspecialchars($previewLetterheadImage); ?>?v=<?php echo time(); ?>">
+                        <?php else: ?>
+                            <div class="doc-preview-text muted" style="padding:18px;text-align:center;">No letterhead image uploaded</div>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php $renderLogoUploader(
+                        'letterhead_image',
+                        'remove_letterhead_image',
+                        'Upload Letterhead Image',
+                        $hasLetterheadImage,
+                        'csQuickLetterheadImage',
+                        'csMiniLetterheadImage',
+                        'Remove letterhead image',
+                        '.jpg,.jpeg,.png,.gif,.webp,.svg,image/*',
+                        'JPG, PNG, GIF, WEBP, SVG · Max 5 MB',
+                        'Choose or drop image',
+                        'jpg,jpeg,png,gif,webp,svg'
+                    ); ?>
                 </div>
 
                 <div class="doc-brand-block">
@@ -845,6 +896,15 @@ $hasCustomMini = isCustomLogo($current['sidebar_mini_logo'] ?? '');
             </div>
 
             <p class="preview-label" style="margin-top:14px;">Letterhead</p>
+            <div class="logo-preview-box logo-preview-box--letterhead-image" id="csQuickLetterheadImage">
+                <?php if ($hasLetterheadImage): ?>
+                    <img src="<?php echo htmlspecialchars($previewLetterheadImage); ?>?v=<?php echo time(); ?>"
+                         alt="Letterhead Image" class="logo-preview-img" data-orig-src="<?php echo htmlspecialchars($previewLetterheadImage); ?>?v=<?php echo time(); ?>">
+                <?php else: ?>
+                    <div class="doc-preview-text muted" style="padding:20px;text-align:center;">Not uploaded</div>
+                <?php endif; ?>
+            </div>
+
             <div class="logo-preview-box logo-preview-box--letterhead" id="csQuickLetterhead">
                 <?php if ($letterheadIsImage): ?>
                     <img src="<?php echo htmlspecialchars($previewLetterhead); ?>?v=<?php echo time(); ?>"

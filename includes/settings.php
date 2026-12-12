@@ -33,6 +33,7 @@ function getCompanySettings()
         'sidebar_mini_logo' => '',
         'company_logo'      => $defaultLogo, // legacy
         'letterhead'         => '',
+        'letterhead_image'   => '',
         'inquiry_no_prefix'  => 'INQ',
         'inquiry_no_mode'    => 'auto',
         'employee_code_prefix' => 'EMP',
@@ -57,7 +58,7 @@ function getCompanySettings()
     ensureCompanySettingsSchema($conn);
 
     $result = $conn->query(
-        "SELECT company_name, company_logo, login_logo, dashboard_logo, sidebar_mini_logo, letterhead,
+        "SELECT company_name, company_logo, login_logo, dashboard_logo, sidebar_mini_logo, letterhead, letterhead_image,
                 inquiry_no_prefix, inquiry_no_mode, employee_code_prefix, employee_code_mode,
                 customer_code_prefix, customer_code_mode,
                 quotation_no_prefix, quotation_no_mode,
@@ -86,6 +87,9 @@ function getCompanySettings()
         }
         if (!empty($row['letterhead']) && file_exists(__DIR__ . '/../' . $row['letterhead'])) {
             $settings['letterhead'] = $row['letterhead'];
+        }
+        if (!empty($row['letterhead_image']) && file_exists(__DIR__ . '/../' . $row['letterhead_image'])) {
+            $settings['letterhead_image'] = $row['letterhead_image'];
         }
         $prefix = strtoupper(trim((string) ($row['inquiry_no_prefix'] ?? 'INQ')));
         $prefix = preg_replace('/[^A-Z0-9_-]/', '', $prefix);
@@ -186,6 +190,11 @@ function getCompanyLetterhead()
  */
 function getCompanyLetterheadImage()
 {
+    $settings = getCompanySettings();
+    $path = (string) ($settings['letterhead_image'] ?? '');
+    if ($path !== '') {
+        return $path;
+    }
     $path = getCompanyLetterhead();
     if ($path === '') {
         return '';

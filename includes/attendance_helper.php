@@ -205,7 +205,8 @@ function attendanceAjaxListJson()
 
     $sql = "SELECT a.*,
                    COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(u.username), ''), CONCAT('#', a.user_id)) AS employee_name,
-                   u.employee_code
+                   u.employee_code,
+                   u.phone AS employee_phone
             FROM team_attendance a
             LEFT JOIN users u ON u.id = a.user_id
             WHERE " . implode(' AND ', $where) . "
@@ -224,23 +225,39 @@ function attendanceAjaxListJson()
             if ($empCode !== '') {
                 $empCell .= ' <span class="code-badge">' . htmlspecialchars($empCode) . '</span>';
             }
+            $empPhone = trim((string) ($row['employee_phone'] ?? ''));
             $inStr = !empty($row['check_in_at']) ? date('h:i A', strtotime($row['check_in_at'])) : '—';
             $outStr = !empty($row['check_out_at']) ? date('h:i A', strtotime($row['check_out_at'])) : '—';
-            $remarks = trim((string) ($row['remarks'] ?? ''));
-            $isActive = function_exists('dbIsStatusActive') ? dbIsStatusActive($row['status'] ?? 1) : (($row['status'] ?? 'active') === 'active');
-            $activeBadge = $isActive
-                ? '<span class="crm-status-badge is-active">Active</span>'
-                : '<span class="crm-status-badge is-deleted">Inactive</span>';
+            $workingHrs = '—';
+            if (!empty($row['check_in_at']) && !empty($row['check_out_at'])) {
+                $inTime = strtotime($row['check_in_at']);
+                $outTime = strtotime($row['check_out_at']);
+                if ($outTime > $inTime) {
+                    $diff = $outTime - $inTime;
+                    $h = floor($diff / 3600);
+                    $m = floor(($diff % 3600) / 60);
+                    $workingHrs = $h . 'h ' . str_pad((string) $m, 2, '0', STR_PAD_LEFT) . 'm';
+                }
+            }
+            $empHtml = '<div class="att-emp-cell">'
+                . '<strong class="att-emp-name">' . htmlspecialchars($empName) . '</strong>';
+            if ($empCode !== '') {
+                $empHtml .= '<span class="code-badge">' . htmlspecialchars($empCode) . '</span>';
+            }
+            if ($empPhone !== '') {
+                $empHtml .= '<span class="att-emp-phone"><i class="fa-solid fa-phone"></i> ' . htmlspecialchars($empPhone) . '</span>';
+            }
+            $empHtml .= '</div>';
 
             $data[] = [
                 '<span class="crm-sr">' . ($sr++) . '</span>',
                 htmlspecialchars($dateStr),
-                $empCell,
+                $empHtml,
                 attendanceStatusBadge($row['attendance_status'] ?? 'present'),
                 htmlspecialchars($inStr),
                 htmlspecialchars($outStr),
-                htmlspecialchars($remarks !== '' ? $remarks : '—'),
-                $activeBadge,
+                '<span class="att-hrs">' . htmlspecialchars($workingHrs) . '</span>',
+                '<button type="button" class="crm-action-item is-danger js-att-delete" data-id="' . (int) $row['id'] . '" data-name="' . htmlspecialchars($empName . ' — ' . $dateStr) . '" title="Delete"><i class="fa-solid fa-trash"></i></button>',
             ];
         }
     }

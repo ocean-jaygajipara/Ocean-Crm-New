@@ -121,7 +121,8 @@ if ($editId > 0) {
     } elseif (!empty($_POST['remove_attachment']) && $_POST['remove_attachment'] === '1') {
         $sets[] = "attachment = ''";
     }
-    $ok = $conn->query("UPDATE leave_applications SET " . implode(', ', $sets) . " WHERE id = {$editId} AND status = 'active' AND approval_status = 'pending'");
+    $pendingCond = isAdmin() ? '' : " AND approval_status = 'pending'";
+    $ok = $conn->query("UPDATE leave_applications SET " . implode(', ', $sets) . " WHERE id = {$editId} AND status = 'active'{$pendingCond}");
     $result = ['ok' => (bool) $ok, 'id' => $editId];
     $msg = $ok ? 'Leave application updated successfully.' : 'Failed to update.';
     $redirect = app_url('leave/index.php?msg=updated');

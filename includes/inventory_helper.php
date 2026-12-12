@@ -639,21 +639,16 @@ function productStockHistoryAjaxListJson()
             $escLabel = htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
             $delUrl = app_url('inventory/product_stock_history/delete.php?id=' . $id);
             $restoreUrl = app_url('inventory/product_stock_history/restore.php?id=' . $id);
-            $menuItems = '';
+            $actions = '<span class="crm-cell-empty">—</span>';
             if ($canDelete && $isActive) {
-                $menuItems .= '<a href="' . htmlspecialchars($delUrl, ENT_QUOTES, 'UTF-8') . '" class="crm-action-item is-danger btn-delete" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                    . '<i class="fa-solid fa-trash"></i><span>Delete</span></a>';
+                $actions = '<div class="action-links">'
+                    . '<a href="' . htmlspecialchars($delUrl, ENT_QUOTES, 'UTF-8') . '" class="action-btn delete btn-delete" data-ajax="1" data-name="' . $escLabel . '" title="Delete">'
+                    . '<i class="fa-solid fa-trash"></i></a></div>';
+            } elseif ($canDelete && !$isActive) {
+                $actions = '<div class="action-links">'
+                    . '<a href="' . htmlspecialchars($restoreUrl, ENT_QUOTES, 'UTF-8') . '" class="action-btn restore btn-restore" data-ajax="1" data-name="' . $escLabel . '" title="Restore">'
+                    . '<i class="fa-solid fa-rotate-left"></i></a></div>';
             }
-            if ($canDelete && !$isActive) {
-                $menuItems .= '<a href="' . htmlspecialchars($restoreUrl, ENT_QUOTES, 'UTF-8') . '" class="crm-action-item is-success btn-restore" data-ajax="1" data-name="' . $escLabel . '" role="menuitem">'
-                    . '<i class="fa-solid fa-rotate-left"></i><span>Restore</span></a>';
-            }
-            $actions = $menuItems === ''
-                ? '<span class="crm-cell-empty">—</span>'
-                : '<div class="crm-action-menu">'
-                    . '<button type="button" class="crm-action-dots" title="Actions" aria-label="Actions" aria-expanded="false" aria-haspopup="true">'
-                    . '<i class="fa-solid fa-ellipsis-vertical"></i></button>'
-                    . '<div class="crm-action-dropdown" role="menu" hidden>' . $menuItems . '</div></div>';
 
             $entryDate = (string) ($row['entry_date'] ?? '');
             if ($entryDate !== '') {

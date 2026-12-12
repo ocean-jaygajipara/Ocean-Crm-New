@@ -73,12 +73,19 @@
             { data: 'quantity', className: 'text-center' },
             { data: 'credit', className: 'text-center' },
             { data: 'debit', className: 'text-center' },
-            { data: 'entry_date', className: 'text-center' },
+            { data: 'entry_date', className: 'crm-col-date text-center' },
             { data: 'remark' },
-            { data: 'action', orderable: false, searchable: false, className: 'text-center' }
+            { data: 'action', orderable: false, searchable: false, className: 'crm-col-action text-center' }
         ],
         columnDefs: [
-            { width: '78px', targets: 9 },
+            { width: '115px', targets: 0 },
+            { width: '120px', targets: 1 },
+            { width: '120px', targets: 2 },
+            { width: '68px', targets: 4 },
+            { width: '60px', targets: 5 },
+            { width: '56px', targets: 6 },
+            { width: '92px', targets: 7 },
+            { width: '60px', targets: 9 },
             {
                 targets: [8, 9],
                 render: function (data) {

@@ -316,38 +316,37 @@
         }
     }
 
-    function refreshGridStatusColors(ctx) {
-        var root = ctx || document;
-        var nodes = root.querySelectorAll
-            ? root.querySelectorAll('#inquiryTable .js-inq-grid-status')
-            : [];
-        for (var i = 0; i < nodes.length; i++) {
-            paintStatusSelect(nodes[i]);
-        }
-    }
-
-    $table.on('draw.dt', function () {
-        refreshGridStatusColors(document);
+    // UL/LI status dropdown toggle
+    jQuery(document).on('click', '.inq-status-dd-btn', function (e) {
+        e.stopPropagation();
+        var $dd = jQuery(this).closest('.inq-status-dd');
+        jQuery('.inq-status-dd.open').not($dd).removeClass('open');
+        $dd.toggleClass('open');
+    });
+    jQuery(document).on('click', function () {
+        jQuery('.inq-status-dd.open').removeClass('open');
     });
 
-    jQuery(document).on('change', '#inquiryTable .js-inq-grid-status', function () {
-        var sel = this;
+    // UL/LI status dropdown item click
+    jQuery(document).on('click', '.inq-status-dd-list li', function (e) {
+        e.stopPropagation();
         if (!window.INQUIRY_CAN_EDIT || !window.INQUIRY_STATUS_URL) {
             return;
         }
-        var id = parseInt(sel.getAttribute('data-id') || '0', 10);
-        var field = (sel.getAttribute('data-field') || '').toString();
-        var prev = (sel.getAttribute('data-prev') || '0').toString();
-        var statusId = (sel.value || '0').toString();
+        var $li = jQuery(this);
+        var $dd = $li.closest('.inq-status-dd');
+        var id = parseInt($dd.attr('data-id') || '0', 10);
+        var field = ($dd.attr('data-field') || '').toString();
+        var prev = ($dd.attr('data-prev') || '0').toString();
+        var statusId = String($li.data('value') || '0');
+        var newColor = $li.data('color') || '#94a3b8';
+        var newName = $li.text().trim();
+
         if (!id || (field !== 'inquiry_status_id' && field !== 'follow_up_status_id')) {
             return;
         }
-        if (statusId === prev) {
-            paintStatusSelect(sel);
-            return;
-        }
+        $dd.removeClass('open').addClass('is-loading');
 
-        sel.disabled = true;
         var body = new FormData();
         body.append('id', String(id));
         body.append('field', field);
@@ -369,21 +368,19 @@
             })
             .then(function (pack) {
                 var data = pack.data || {};
-                sel.disabled = false;
+                $dd.removeClass('is-loading');
                 if (data.ok) {
-                    sel.setAttribute('data-prev', statusId);
-                    paintStatusSelect(sel);
+                    $dd.attr('data-prev', statusId);
+                    $dd.find('.inq-status-dd-btn').css('background', newColor).find('span').text(newName);
+                    $dd.find('li').removeClass('active');
+                    $li.addClass('active');
                     toast('success', data.message || 'Status updated.');
                 } else {
-                    sel.value = prev;
-                    paintStatusSelect(sel);
                     toast('error', data.message || 'Status update failed.');
                 }
             })
             .catch(function () {
-                sel.disabled = false;
-                sel.value = prev;
-                paintStatusSelect(sel);
+                $dd.removeClass('is-loading');
                 toast('error', 'Network error. Please try again.');
             });
     });
@@ -896,16 +893,22 @@
             _fuCurrentInq = {
                 id: inqId, inqNo: inqNo, inqDate: inqDate,
                 customer: customer, phone: phone, whatsapp: whatsapp, company: company,
+                inquiryStatusId: parseInt(inqStatusId, 10) || 0,
                 followUpStatusId: parseInt(fuStatusId, 10) || 0
             };
 
             var now = new Date();
-            var todayStr = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+            var todayStr = pad2(now.getDate()) + '-' + pad2(now.getMonth() + 1) + '-' + now.getFullYear();
             var timeStr = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
 
             $fuForm[0].reset();
             jQuery('#fuModalInquiryId').val(inqId);
-            jQuery('#fuModalDate').val(todayStr);
+            var $dateEl = jQuery('#fuModalDate');
+            if ($dateEl[0]._flatpickr) {
+                $dateEl[0]._flatpickr.setDate(now, true);
+            } else {
+                $dateEl.val(todayStr);
+            }
             jQuery('#fuModalTime').val(timeStr);
             jQuery('#fuModalDetails').val('');
 
@@ -926,6 +929,7 @@
 
             $fuModal.prop('hidden', false).attr('aria-hidden', 'false');
             document.body.classList.add('confirm-modal-open');
+            if (window.CrmInitDates) CrmInitDates($fuModal[0]);
         }
 
         function closeFollowupModal() {
@@ -953,6 +957,7 @@
                 phone: btn.getAttribute('data-phone') || '',
                 whatsapp: btn.getAttribute('data-whatsapp') || '',
                 company: btn.getAttribute('data-company') || '',
+                inquiryStatusId: parseInt(btn.getAttribute('data-inquiry-status-id') || '0', 10) || 0,
                 followUpStatusId: parseInt(btn.getAttribute('data-follow-up-status-id') || '0', 10) || 0
             };
             openFuListModal(_fuCurrentInq);
@@ -1074,7 +1079,7 @@
             fakeBtn.setAttribute('data-phone', _fuCurrentInq.phone || '');
             fakeBtn.setAttribute('data-whatsapp', _fuCurrentInq.whatsapp || '');
             fakeBtn.setAttribute('data-company', _fuCurrentInq.company || '');
-            fakeBtn.setAttribute('data-inquiry-status-id', '0');
+            fakeBtn.setAttribute('data-inquiry-status-id', String(parseInt(_fuCurrentInq.inquiryStatusId, 10) || 0));
             fakeBtn.setAttribute('data-follow-up-status-id', String(parseInt(followUpStatusId, 10) || 0));
             openFollowupModal(fakeBtn);
         }
@@ -1108,7 +1113,8 @@
         }
 
         function toggleFuRespStatus() {
-            var isNext = jQuery('#fuRespAction').val() === 'Next Follow-up';
+            var actionVal = jQuery('#fuRespAction').val();
+            var isNext = actionVal === 'Next Follow-up' || actionVal === 'End Follow up';
             var $wrap = jQuery('#fuRespStatusWrap');
             var $status = jQuery('#fuRespStatus');
             if (isNext) {
@@ -1119,7 +1125,6 @@
                 if (lastId > 0 && cur <= 0) {
                     setFuRespStatusValue(lastId, true);
                 }
-                // Action select close pachhi focus status par jai ne open thatu — bandh rakho
                 setTimeout(function () {
                     try {
                         if ($status.data('select2')) {
@@ -1163,6 +1168,7 @@
             toggleFuRespStatus();
             $fuRespModal.prop('hidden', false).attr('aria-hidden', 'false');
             document.body.classList.add('confirm-modal-open');
+            if (window.CrmInitDates) CrmInitDates($fuRespModal[0]);
         }
 
         function closeFuResponseModal() {
@@ -1179,7 +1185,7 @@
         jQuery('#fuResponseForm').on('submit', function (e) {
             e.preventDefault();
             var actionVal = jQuery('#fuRespAction').val();
-            if (actionVal === 'Next Follow-up' && parseInt(jQuery('#fuRespStatus').val(), 10) <= 0) {
+            if ((actionVal === 'Next Follow-up' || actionVal === 'End Follow up') && parseInt(jQuery('#fuRespStatus').val(), 10) <= 0) {
                 toast('error', 'Please select Follow-Up Status.');
                 return;
             }
@@ -1207,9 +1213,10 @@
                     table.ajax.reload(null, false);
 
                     if (data.follow_up_action === 'Next Follow-up') {
+                        if (data.inquiry_status_id) {
+                            _fuCurrentInq.inquiryStatusId = data.inquiry_status_id;
+                        }
                         reopenAddFollowup(data.follow_up_status_id || nextStatusId);
-                    } else {
-                        openFuListModal(_fuCurrentInq);
                     }
                 })
                 .catch(function () {

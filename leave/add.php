@@ -12,7 +12,8 @@ $editId = (int) ($_GET['id'] ?? 0);
 $editRow = null;
 if ($editId > 0) {
     $conn = getDBConnection();
-    $res = $conn->query("SELECT * FROM leave_applications WHERE id = {$editId} AND status = 'active' AND approval_status = 'pending' LIMIT 1");
+    $pendingCond = isAdmin() ? '' : " AND approval_status = 'pending'";
+    $res = $conn->query("SELECT * FROM leave_applications WHERE id = {$editId} AND status = 'active'{$pendingCond} LIMIT 1");
     $editRow = $res ? $res->fetch_assoc() : null;
     if (!$editRow) {
         header('Location: ' . app_url('leave/index.php'));

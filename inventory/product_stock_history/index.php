@@ -122,18 +122,6 @@ if (isset($_GET['msg'])) {
                         <input type="text" id="flt_q" name="q" class="form-control" placeholder="Product / Remark">
                     </div>
                 </div>
-                <?php if ($canDelete): ?>
-                <div class="col-md-3">
-                    <div class="form-group crm-filter-item">
-                        <label for="flt_record_status">Status</label>
-                        <select id="flt_record_status" name="record_status" class="form-control">
-                            <option value="all">All</option>
-                            <option value="active" selected>Active</option>
-                            <option value="inactive">Inactive</option>
-                        </select>
-                    </div>
-                </div>
-                <?php endif; ?>
                 <div class="col-md-3 crm-filter-actions">
                     <button type="button" class="btn-secondary" id="stockHistFilterReset"><i class="fa-solid fa-rotate-left"></i> Reset</button>
                 </div>
@@ -147,10 +135,10 @@ if (isset($_GET['msg'])) {
                 <thead>
                     <tr>
                         <th>Warehouse</th>
-                        <th>Product Category</th>
-                        <th>Product Sub Category</th>
+                        <th>Category</th>
+                        <th>Sub Category</th>
                         <th>Product (Variant)</th>
-                        <th>Quantity</th>
+                        <th>Qty</th>
                         <th>Credit</th>
                         <th>Debit</th>
                         <th>Date</th>
